@@ -13,7 +13,7 @@ Using mods does not disable achievements in Mudborne.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
 
 ### Mudcow Dream Appearance (`MudcowDreamAppearance`)
-Press **F7** in game for a full colour picker:
+Open any bed and press **Dream Appearance** (under Commune) for a full colour picker:
 - **Skin:** pick one colour and the light and shadow shades are worked out from it.
 - **Eyes** and **Dream eyes:** picked separately for the awake and dream worlds.
 - **Blush:** the cheek colour.

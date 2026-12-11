@@ -1,5 +1,6 @@
 -- Mudcow Dream Appearance
--- Pick your frog's colours from a full colour picker. Press F7 in game to open it.
+-- Pick your frog's colours from a full colour picker. Open it from any bed's
+-- "Dream Appearance" button (under Commune).
 --
 -- Skin: you pick one colour, the light and shadow shades are worked out from it.
 -- Blush: the cheek colour.
@@ -16,29 +17,10 @@
 
 local M = {}
 
-local cfg = { open_key = 'f7' }
-
--- register with the Mudcow QoL settings menu (works without it too:
--- saved values are still applied on load)
-local function mudcowSettings(id, title, cfg, items, changed)
-  local short = tostring(id):gsub('^mods/', '')
-  local file = 'mudcow_settings_' .. short .. '.json'
-  local saved = mod.load(file)
-  if type(saved) == 'table' then
-    for _, it in ipairs(items) do
-      local v = saved[it.key]
-      if v ~= nil and type(v) == type(cfg[it.key]) then cfg[it.key] = v end
-    end
-  end
-  game.g.mudcow = game.g.mudcow or {}
-  game.g.mudcow.settings = game.g.mudcow.settings or {}
-  game.g.mudcow.settings[short] = { title = title, cfg = cfg, items = items, file = file, changed = changed }
-end
-
-local TARGETS = { 'skin', 'blush', 'belly', 'overalls', 'tongue', 'eyes', 'deyes', 'sclera', 'mouth' }
+local TARGETS = { 'overalls', 'skin', 'belly', 'blush', 'sclera', 'eyes', 'deyes', 'mouth', 'tongue' }
 local LABELS = {
   skin = 'Skin', blush = 'Blush', belly = 'Underbelly', overalls = 'Overalls',
-  eyes = 'Eyes', deyes = 'Dream eyes', sclera = 'Sclera', mouth = 'Mouth', tongue = 'Tongue',
+  eyes = 'Eyes', deyes = 'Dream Eyes', sclera = 'Sclera', mouth = 'Mouth', tongue = 'Tongue',
 }
 -- parts painted into the spritesheets (skin + blush use the game's palette instead)
 local PAINTED = { eyes = true, deyes = true, sclera = true, belly = true, overalls = true, mouth = true, tongue = true }
@@ -69,11 +51,17 @@ local fresh_world = false
 local sv_img, sv_hue = nil, -1
 local hue_img = nil
 
--- layout
-local PW, PH = 256, 148
-local px, py = 0, 0
-local SV = { x = 8, y = 46, w = 72, h = 72 }
-local HUE = { x = 84, y = 46, w = 10, h = 72 }
+-- menu layout (all positions are inside the menu)
+local MENU_W, MENU_H = 316, 189   -- footer: 1px above, between and below the preset rows
+local ROW_X, ROW_Y, ROW_STEP = 9, 20, 15             -- part buttons down the left
+local BTN_W, BTN_H = 62, 13                          -- 9-slice sp_button, drawn at this size
+local SW_X, SW_STEP = 74, 13                         -- swatches beside each button
+local SV = { x = 126, y = 36, w = 72, h = 72 }       -- saturation/value square
+local HUE = { x = 208, y = 36, w = 8, h = 72 }       -- hue bar
+local FROG_X, FROG_Y = 222, 24                       -- preview frog (4x)
+local HEX_X, HEX_Y = 145, 116                        -- hex text box (sp_button_name, 140x16)
+local note_text, note_text2, note_until = '', nil, 0   -- short message under the hex box
+local picker = nil                                   -- the game menu (built on demand)
 
 ----------------------------------------------------------------------------
 -- colour maths
@@ -175,6 +163,7 @@ local function applySkin()
   local new = { light, mid, dark, copyCol(mid), copyCol(dark), copyCol(pal[6]) }
   game.g.player.props.palette = new
   sendPalette(new)
+  live_dirty = true          -- the tongue sprite's skin pixel carries the colour itself
 end
 
 local function applyBlush()
@@ -185,6 +174,7 @@ local function applyBlush()
   new[6] = to255(r, g, b)
   game.g.player.props.palette = new
   sendPalette(new)
+  live_dirty = true          -- the tongue sprite's cheek pixel carries the blush itself
 end
 
 local function syncFromPalette()
@@ -211,11 +201,16 @@ local OVERALLS = {                    -- every overalls shade, awake and dream
   [79 * 65536 + 67 * 256 + 86] = true, [69 * 65536 + 56 * 256 + 77] = true,
   [59 * 65536 + 50 * 256 + 69] = true,
 }
+-- the same shades as colours, lightest first (the menu shows 1, 2 and 4)
+local OVERALLS_SHADES = { { 125, 96, 110 }, { 99, 80, 99 }, { 79, 67, 86 }, { 69, 56, 77 }, { 59, 50, 69 } }
 local OUTLINE = { awake = { 32, 48, 54 }, dream = { 39, 31, 69 } }
 -- tongue + its shadow; the light pink is also hand-drawn on the cheering cheeks,
 -- so it only counts in frames that also have the shadow (eating) or the tongue sprite
 local TONGUE = { 204, 102, 119 }
 local TONGUE_SHADE = { 182, 90, 112 }
+local BLUSH_KEY = { 255, 0, 255 }     -- the palette shader's blush key
+-- the tongue sprite's hand-painted dark skin pixel (it's drawn without the shader)
+local TONGUE_SKIN = { awake = { 45, 77, 75 }, dream = { 60, 50, 99 } }
 local KEY_COLOURS = {                 -- palette-shader keys mark the frog body frames
   [255 * 65536] = true, [255 * 256] = true, [255] = true,
   [255 * 256 + 255] = true, [255 * 65536 + 255 * 256] = true, [255 * 65536 + 255] = true,
@@ -294,13 +289,37 @@ local function buildEyeMask()
                 local ar, ag, ab, aa = px255(awake, xx, yy)
                 local dr, dg, db, da = px255(dream, xx, yy)
                 local ca, cd = nil, nil
-                local function isTongue(r, g, b, a)
-                  return tongue_frame and a > 0.99 and (same(r, g, b, TONGUE) or same(r, g, b, TONGUE_SHADE))
+                -- tongue pixels touch other tongue pixels; a lone pink pixel of the
+                -- same colour is a hand-painted cheek (the tongue sprite has one,
+                -- the cheering frames have them), which should follow Blush instead
+                local function pinkAt(sheet, nx, ny)
+                  if nx < x or ny < y or nx >= x + w or ny >= y + h then return false end
+                  local r, g, b, a = px255(sheet, nx, ny)
+                  return a > 0.99 and (same(r, g, b, TONGUE) or same(r, g, b, TONGUE_SHADE))
+                end
+                local function pinkPart(sheet, r, g, b, a)
+                  if a < 0.99 then return nil end
+                  local shade = same(r, g, b, TONGUE_SHADE)
+                  if not shade and not same(r, g, b, TONGUE) then return nil end
+                  if tongue_frame and (pinkAt(sheet, xx - 1, yy) or pinkAt(sheet, xx + 1, yy)
+                    or pinkAt(sheet, xx, yy - 1) or pinkAt(sheet, xx, yy + 1)) then
+                    return 'tongue'
+                  end
+                  if shade then return nil end
+                  -- body frames go through the palette shader, the tongue sprite doesn't
+                  if frog then return 'cheek' end
+                  if name == 'sp_player_tongue' then return 'cheek_raw' end
+                  return nil
+                end
+                local pa = pinkPart(awake, ar, ag, ab, aa)
+                local pd = pinkPart(dream, dr, dg, db, da)
+                if name == 'sp_player_tongue' then
+                  if aa > 0.99 and same(ar, ag, ab, TONGUE_SKIN.awake) then pa = 'skin_raw' end
+                  if da > 0.99 and same(dr, dg, db, TONGUE_SKIN.dream) then pd = 'skin_raw' end
                 end
                 if eyes[key] then ca = 'eyes' cd = 'deyes'
-                elseif isTongue(ar, ag, ab, aa) or isTongue(dr, dg, db, da) then
-                  if isTongue(ar, ag, ab, aa) then ca = 'tongue' end
-                  if isTongue(dr, dg, db, da) then cd = 'tongue' end
+                elseif pa or pd then
+                  ca, cd = pa, pd
                 elseif frog then
                   if aa > 0.99 then
                     if same(ar, ag, ab, OUTLINE.awake) and isMouth(xx, yy) then ca = 'mouth'
@@ -366,7 +385,6 @@ end
 local function paintEyes()
   if not eye_mask then eye_mask = buildEyeMask() end
   if #eye_mask == 0 or not sheet_data or not mask_box then return end
-  if not anyCustom() and not painted then return end
   love.graphics.push('all')
   love.graphics.origin()
   love.graphics.setShader()
@@ -380,7 +398,13 @@ local function paintEyes()
       local orig = p[world]
       local part = p.part[world]
       local c = orig
-      if part and custom[part] and orig[4] > 0.99 then
+      if part == 'cheek' then
+        c = BLUSH_KEY                          -- the shader turns this into your blush
+      elseif part == 'cheek_raw' then
+        c = game.g.player.props.palette[6]     -- drawn without the shader: use blush itself
+      elseif part == 'skin_raw' then
+        c = game.g.player.props.palette[3]     -- same, with the dark skin shade
+      elseif part and custom[part] and orig[4] > 0.99 then
         c = partColour(part, orig, custom[part])
       end
       local r, g, b = c[1] / 255, c[2] / 255, c[3] / 255
@@ -430,27 +454,6 @@ end
 -- UI
 ----------------------------------------------------------------------------
 
-local function inside(mx, my, x, y, w, h)
-  return mx >= x and mx < x + w and my >= y and my < y + h
-end
-
-local function layout()
-  px = math.floor((game.g.game_width - PW) / 2)
-  py = math.floor((game.g.game_height - PH) / 2)
-end
-
-local TAB_W = { 34, 34, 58, 50, 42, 34, 62, 42, 38 }
-local TAB_ROW = { 1, 1, 1, 1, 1, 2, 2, 2, 2 }
-local function tabRect(i)
-  local x = px + 8
-  for j = 1, i - 1 do
-    if TAB_ROW[j] == TAB_ROW[i] then x = x + TAB_W[j] + 4 end
-  end
-  return x, py + 16 + (TAB_ROW[i] - 1) * 14, TAB_W[i], 12
-end
-local function resetRect() return px + PW - 100, py + PH - 18, 44, 12 end
-local function doneRect() return px + PW - 52, py + PH - 18, 44, 12 end
-
 local function buildHueImg()
   local data = love.image.newImageData(1, HUE.h)
   for y = 0, HUE.h - 1 do
@@ -492,133 +495,159 @@ local function applyCurrent()
 end
 
 local function updateDrag()
-  local mx, my = game.g.mouse.x, game.g.mouse.y
+  if not picker then return end
+  -- mouse position inside the menu
+  local mx, my = tn.mouse.rx - picker.x, tn.mouse.ry - picker.y
   local c = hsv[target]
   if drag == 'sv' then
-    c[2] = clamp((mx - (px + SV.x)) / (SV.w - 1), 0, 1)
-    c[3] = clamp(1 - (my - (py + SV.y)) / (SV.h - 1), 0, 1)
+    c[2] = clamp((mx - SV.x) / (SV.w - 1), 0, 1)
+    c[3] = clamp(1 - (my - SV.y) / (SV.h - 1), 0, 1)
     applyCurrent()
   elseif drag == 'hue' then
-    c[1] = clamp((my - (py + HUE.y)) / HUE.h, 0, 0.999)
+    c[1] = clamp((my - HUE.y) / HUE.h, 0, 0.999)
     applyCurrent()
   end
 end
 
-local function resetTarget()
-  local def = game.g.colors.player
-  local pal = game.g.player.props.palette
-  if target == 'skin' then
-    local new = { copyCol(def[1]), copyCol(def[2]), copyCol(def[3]), copyCol(def[4]), copyCol(def[5]), copyCol(pal[6]) }
-    game.g.player.props.palette = new
-    sendPalette(new)
-  elseif target == 'blush' then
-    local new = {}
-    for i = 1, 5 do new[i] = copyCol(pal[i]) end
-    new[6] = copyCol(def[6])
-    game.g.player.props.palette = new
-    sendPalette(new)
-  else
-    custom[target] = nil
-    paintEyes()
-    saveEyes()
-  end
+-- what the frog looked like when the picker opened (Revert goes back to it)
+local snapshot = nil
+
+local function copyPalette(pal)
+  local out = {}
+  for i = 1, 6 do out[i] = copyCol(pal[i]) end
+  return out
+end
+
+local function copyCustom(src)
+  local out = {}
+  for k, v in pairs(src) do out[k] = { v[1], v[2], v[3] } end
+  return out
+end
+
+local function takeSnapshot()
+  snapshot = { palette = copyPalette(game.g.player.props.palette), custom = copyCustom(custom) }
+end
+
+-- set the whole look at once: skin + blush palette and every painted part
+local function setLook(palette, parts)
+  game.g.player.props.palette = copyPalette(palette)
+  sendPalette(game.g.player.props.palette)
+  custom = copyCustom(parts)
+  paintEyes()
+  saveEyes()
+  eyes_dirty = false
   syncFromPalette()
 end
 
-local function drawPanel()
-  layout()
-  local mx, my = game.g.mouse.x, game.g.mouse.y
-  local white = game.g.colors.font_white
-  local grey = game.g.colors.font_lbgrey
+local function revertLook()
+  if snapshot then setLook(snapshot.palette, snapshot.custom) end
+end
 
-  love.graphics.setColor(0, 0, 0, 0.45)
-  love.graphics.rectangle('fill', 0, 0, game.g.game_width, game.g.game_height)
-  love.graphics.setColor(1, 1, 1, 1)
-  tn.draw.slice('sp_tooltip', 2, px, py, PW, PH)
-  tn.draw.text('Frog colours', px + 8, py + 4, white)
+-- the New Game screen's 8 colour presets, in its order and with its letters
+local PRESETS = {
+  { 'player', 'M' }, { 'mushroom1', 'A' }, { 'mushroom5', 'N' }, { 'mushroom2', 'O' },
+  { 'mushroom3', 'U' }, { 'mushroom12', 'R' }, { 'mushroom8', 'E' }, { 'mushroom4', 'S' },
+}
 
-  -- tabs
-  for i, t in ipairs(TARGETS) do
-    local x, y, w, h = tabRect(i)
-    local a = 0.08
-    if t == target then a = 0.28 elseif inside(mx, my, x, y, w, h) then a = 0.16 end
-    love.graphics.setColor(1, 1, 1, a)
-    love.graphics.rectangle('fill', x, y, w, h)
-    love.graphics.setColor(1, 1, 1, 1)
-    tn.draw.text(LABELS[t], x, y + 1, white, nil, w, 'center')
+-- a preset is the game's look from scratch: its skin + blush, every other part default
+local function applyPreset(name)
+  local pal = game.g.colors[name]
+  if pal then setLook(pal, {}) end
+end
+
+local function isPreset(name)
+  local pal, cur = game.g.colors[name], game.g.player.props.palette
+  if not pal or next(custom) then return false end
+  for _, i in ipairs({ 1, 2, 3, 6 }) do
+    local a, b = pal[i], cur[i]
+    if math.floor(a[1] + 0.5) ~= math.floor(b[1] + 0.5) or math.floor(a[2] + 0.5) ~= math.floor(b[2] + 0.5)
+      or math.floor(a[3] + 0.5) ~= math.floor(b[3] + 0.5) then
+      return false
+    end
   end
+  return true
+end
 
-  -- sv square + hue bar
-  local c = hsv[target]
-  if not hue_img then buildHueImg() end
-  if not sv_img or sv_hue ~= c[1] then buildSvImg(c[1]) end
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(sv_img, px + SV.x, py + SV.y)
-  love.graphics.draw(hue_img, px + HUE.x, py + HUE.y, 0, HUE.w, 1)
+----------------------------------------------------------------------------
+-- the picker menu (a real game menu, built from the game's own sprites)
+----------------------------------------------------------------------------
 
-  -- markers
-  local sx = px + SV.x + math.floor(c[2] * (SV.w - 1))
-  local sy = py + SV.y + math.floor((1 - c[3]) * (SV.h - 1))
-  love.graphics.setColor(0, 0, 0, 1)
-  love.graphics.rectangle('line', sx - 2.5, sy - 2.5, 5, 5)
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.rectangle('line', sx - 1.5, sy - 1.5, 3, 3)
-  local hy = py + HUE.y + math.floor(c[1] * HUE.h)
-  love.graphics.setColor(0, 0, 0, 1)
-  love.graphics.rectangle('line', px + HUE.x - 1.5, hy - 1.5, HUE.w + 3, 3)
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.rectangle('line', px + HUE.x - 0.5, hy - 0.5, HUE.w + 1, 1)
+-- the colour a part's button stands for
+local function partRgb(part)
+  if part == 'skin' or part == 'blush' then
+    local c = hsv[part]
+    local r, g, b = hsvToRgb(c[1], c[2], c[3])
+    return to255(r, g, b)
+  end
+  return custom[part] or DEFAULT_RGB[part]
+end
 
-  -- swatch + hex
-  local cur = currentRgb255()
-  love.graphics.setColor(cur[1] / 255, cur[2] / 255, cur[3] / 255, 1)
-  love.graphics.rectangle('fill', px + SV.x, py + SV.y + SV.h + 6, 12, 10)
-  love.graphics.setColor(1, 1, 1, 1)
-  local label = hex(cur)
-  if PAINTED[target] and custom[target] == nil then label = 'default' end
-  tn.draw.text(label, px + SV.x + 16, py + SV.y + SV.h + 7, grey)
-
-  -- skin shade strip
-  if target == 'skin' then
+-- the game's own shades each swatch row shows (shaded parts follow your pick)
+local SWATCH_SHADES = {
+  belly = { LIGHT, SHADOW },
+  overalls = { OVERALLS_SHADES[1], OVERALLS_SHADES[2], OVERALLS_SHADES[4] },
+  tongue = { TONGUE, TONGUE_SHADE },
+}
+local function swatches(part)
+  if part == 'skin' then
     local pal = game.g.player.props.palette
-    for i = 1, 3 do
-      local p = pal[i]
-      love.graphics.setColor(p[1] / 255, p[2] / 255, p[3] / 255, 1)
-      love.graphics.rectangle('fill', px + SV.x + 56 + (i - 1) * 8, py + SV.y + SV.h + 6, 8, 10)
-    end
-    love.graphics.setColor(1, 1, 1, 1)
+    return { pal[1], pal[2], pal[3] }
   end
+  local shades = SWATCH_SHADES[part]
+  if not shades then return { partRgb(part) } end
+  local out = {}
+  for i, orig in ipairs(shades) do
+    out[i] = custom[part] and partColour(part, orig, custom[part]) or orig
+  end
+  return out
+end
 
-  -- frog preview (uses the real player sprite + palette shader)
-  sendPalette(game.g.player.props.palette)
-  love.graphics.setShader(game.g.shader_player)
-  local frame = math.floor(love.timer.getTime() * 4) % 4 + 1
-  tn.draw.sprite('sp_player_idle', frame, px + 132, py + 48, 0, 4, 4)
+-- draw plain colours/gradients without whatever shader the game has active
+local function plain(fn)
+  local prev = love.graphics.getShader()
   love.graphics.setShader()
-  if PAINTED[target] then
-    local msg = nil
-    local only = ONLY_WORLD[target]
-    if only and only ~= (game.g.world == 'dream' and 'dream' or 'awake') then
-      msg = target == 'sclera' and '(awake frog only)' or '(shows in the other world)'
-    end
-    tn.draw.text(msg, px + 104, py + PH - 32, grey, nil, PW - 112, 'center')
-  end
-
-  -- buttons
-  local x, y, w, h = resetRect()
-  love.graphics.setColor(1, 1, 1, inside(mx, my, x, y, w, h) and 0.2 or 0.1)
-  love.graphics.rectangle('fill', x, y, w, h)
-  love.graphics.setColor(1, 1, 1, 1)
-  tn.draw.text('Reset', x, y + 1, white, nil, w, 'center')
-  x, y, w, h = doneRect()
-  love.graphics.setColor(1, 1, 1, inside(mx, my, x, y, w, h) and 0.2 or 0.1)
-  love.graphics.rectangle('fill', x, y, w, h)
-  love.graphics.setColor(1, 1, 1, 1)
-  tn.draw.text('Done', x, y + 1, white, nil, w, 'center')
+  fn()
+  love.graphics.setShader(prev)
   love.graphics.setColor(1, 1, 1, 1)
 end
 
+local function fill(c, x, y, w, h)
+  love.graphics.setColor(c[1] / 255, c[2] / 255, c[3] / 255, 1)
+  love.graphics.rectangle('fill', x, y, w, h)
+end
+
+----------------------------------------------------------------------------
+-- hex text box
+----------------------------------------------------------------------------
+
+local editing = false
+local edit_buf = ''
+local edit_fresh = false    -- box still shows the old code; the first key replaces it
+local hex_ui = nil
+
+local function startEdit()
+  editing = true
+  edit_buf = hex(currentRgb255()):sub(2)
+  edit_fresh = true
+  love.keyboard.setTextInput(true)
+end
+
+local function finishEdit(apply)
+  if not editing then return end
+  editing = false
+  love.keyboard.setTextInput(false)
+  local b = edit_buf
+  if #b == 3 then b = b:sub(1, 1):rep(2) .. b:sub(2, 2):rep(2) .. b:sub(3, 3):rep(2) end
+  if apply and #b == 6 then
+    local r, g, bl = tonumber(b:sub(1, 2), 16), tonumber(b:sub(3, 4), 16), tonumber(b:sub(5, 6), 16)
+    hsv[target] = { rgbToHsv(r / 255, g / 255, bl / 255) }
+    applyCurrent()
+    if eyes_dirty then eyes_dirty = false; saveEyes() end
+  end
+end
+
 local function closePanel()
+  finishEdit(true)
   open = false
   drag = nil
   if eyes_dirty then
@@ -627,60 +656,335 @@ local function closePanel()
   end
 end
 
-local function patchEvents()
-  local orig_key = game.event.key
-  game.event.key = function(k, s, r)
-    if k == cfg.open_key and game.g.game_state == 'GAME' and (game.g.console or '') == '' and game.g.player then
-      if open then closePanel() else
-        open = true
-        syncFromPalette()
-      end
-      return nil
-    end
-    if open then
-      if k == 'escape' then closePanel() end
-      return nil
-    end
-    return orig_key(k, s, r)
+----------------------------------------------------------------------------
+-- the picker menu (a real game menu, built from the game's own sprites)
+----------------------------------------------------------------------------
+
+local function menuDraw(menu, mx, my, bg)
+  local white = game.g.colors.font_white
+  local grey = game.g.colors.font_lbgrey
+  if bg == true then
+    -- part list + picker area, like the bed's inset panels
+    tn.draw.slice('sp_menu_bg', 1, mx + 6, my + 16, 106, 137)
+    tn.draw.slice('sp_menu_bg', 1, mx + 120, my + 16, MENU_W - 130, 137)
+    -- dark frames behind the square and the hue bar
+    tn.draw.slice('sp_menu_bg', 3, mx + SV.x - 2, my + SV.y - 2, SV.w, SV.h)
+    tn.draw.slice('sp_menu_bg', 3, mx + HUE.x - 2, my + HUE.y - 2, HUE.w, HUE.h)
+    tn.draw.text(LABELS[target], mx + SV.x - 2, my + 20, white, nil, SV.w + 4, 'center')
+    return
   end
 
-  local orig_mouse = game.event.mouse
-  game.event.mouse = function(mtype, x, y, btn, ...)
-    if not open then return orig_mouse(mtype, x, y, btn, ...) end
-    -- the engine clicks highlighted UI right after this event; stop that
-    tn.highlighted.ui = nil
-    tn.highlighted.menu = nil
-    tn.highlighted.obj = nil
-    layout()
-    if mtype == 'pressed' and btn == 1 then
-      local mx, my = game.g.mouse.x, game.g.mouse.y
-      for i, t in ipairs(TARGETS) do
-        if inside(mx, my, tabRect(i)) then
-          target = t
-          drag = nil
-          return nil
+  -- title bar, same as object menus
+  local labelcol = 'label_wood'
+  if tn.highlighted.menu == menu.id then labelcol = 'label_wood_light' end
+  if tn.dragging.menu == menu.id then labelcol = 'outline' end
+  tn.draw.text(menu.label, mx, my + 5, game.g.colors[labelcol], game.g.font_sym, menu.w + 1, 'center')
+  tn.draw.sprite('sp_menu_decal1', 1, mx + 5, my + 5)
+  tn.draw.sprite('sp_menu_decal1', 2, mx + menu.w - 8, my + 5)
+
+  -- frog preview (the real player sprites + palette shader); tongue plays the eat
+  local prev = love.graphics.getShader()
+  sendPalette(game.g.player.props.palette)
+  love.graphics.setShader(game.g.shader_player)
+  local t = love.timer.getTime()
+  if target == 'tongue' and t % 1 < 0.5 then
+    tn.draw.sprite('sp_player_nom', 1, mx + FROG_X, my + FROG_Y, 0, 4, 4)
+    tn.draw.sprite('sp_player_tongue', 1, mx + FROG_X + 13 * 4, my + FROG_Y + 10 * 4, 0, 4, 4)
+  else
+    tn.draw.sprite('sp_player_idle', math.floor(t * 4) % 4 + 1, mx + FROG_X, my + FROG_Y, 0, 4, 4)
+  end
+  love.graphics.setShader(prev)
+
+  -- notes for parts the current frog doesn't show
+  local only = ONLY_WORLD[target]
+  local noting = note_until > love.timer.getTime()
+  if not noting and only and only ~= (game.g.world == 'dream' and 'dream' or 'awake') then
+    local msg = target == 'sclera' and '(awake frog only)' or '(shows in the other world)'
+    tn.draw.text(msg, mx + 120, my + 144, grey, nil, MENU_W - 126, 'center')
+  end
+  if noting then
+    tn.draw.text(note_text, mx + 120, my + 132, grey, nil, MENU_W - 126, 'center')
+    if note_text2 then tn.draw.text(note_text2, mx + 120, my + 144, grey, nil, MENU_W - 126, 'center') end
+  end
+end
+
+-- a part button (teal when selected, like the game's active buttons) + its swatches
+local function partDraw(ui, sx, sy)
+  local frame = ui.props.part == target and 1 or 4
+  if tn.highlighted.ui == ui.id then frame = frame + 1 end
+  tn.draw.slice('sp_button', frame, sx, sy, BTN_W - 6, BTN_H - 6)
+  tn.draw.text(LABELS[ui.props.part], sx + 1, sy, game.g.colors.font_white, nil, BTN_W, 'center')
+  local cols = swatches(ui.props.part)
+  for j, c in ipairs(cols) do
+    local x = sx - ROW_X + SW_X + (j - 1) * SW_STEP
+    tn.draw.sprite('sp_button_color', 1, x, sy)
+    plain(function() fill(c, x + 2, sy + 2, 9, 9) end)
+  end
+end
+
+local function svDraw(ui, sx, sy)
+  local c = hsv[target]
+  if not sv_img or sv_hue ~= c[1] then buildSvImg(c[1]) end
+  plain(function() love.graphics.draw(sv_img, sx, sy) end)
+  -- selector: the cauldron's peg
+  local px = sx + math.floor(c[2] * (SV.w - 1))
+  local py = sy + math.floor((1 - c[3]) * (SV.h - 1))
+  local lit = tn.highlighted.ui == ui.id or drag == 'sv'
+  tn.draw.sprite('sp_mechanism2', lit and 2 or 1, px - 5, py - 5)
+end
+
+local function hueDraw(ui, sx, sy)
+  if not hue_img then buildHueImg() end
+  plain(function() love.graphics.draw(hue_img, sx, sy, 0, HUE.w, 1) end)
+  -- the crusher's handle, crossing the bar at the picked hue
+  local hy = sy + math.floor(hsv[target][1] * HUE.h)
+  local lit = tn.highlighted.ui == ui.id or drag == 'hue'
+  tn.draw.sprite('sp_mechanism1', lit and 2 or 1, sx + math.floor(HUE.w / 2) - 7, hy - 4)
+end
+
+local function hexDraw(ui, sx, sy)
+  local lit = editing or tn.highlighted.ui == ui.id
+  tn.draw.sprite('sp_button_name', lit and 2 or 1, sx, sy)
+  local text
+  if editing then
+    local cursor = (love.timer.getTime() % 1 < 0.5) and '_' or ' '
+    text = '#' .. edit_buf .. cursor
+  else
+    text = hex(currentRgb255())
+    if PAINTED[target] and custom[target] == nil then text = 'default' end
+  end
+  tn.draw.text(text, sx + 1, sy + 1, game.g.colors.font_white, nil, 140, 'center')
+end
+
+----------------------------------------------------------------------------
+-- your own presets: 8 shared slots holding a whole look
+----------------------------------------------------------------------------
+
+local MY_PRESETS_FILE = 'dream_presets.json'
+local my_presets = nil       -- [1..8] = { palette = {6 colours}, custom = {...} } or false
+local selected_slot = nil   -- the slot you clicked (Save uses it only if it's empty)
+
+local function showNote(text, text2)
+  note_text = text
+  note_text2 = text2
+  note_until = love.timer.getTime() + 3
+end
+
+local function loadMyPresets()
+  my_presets = {}
+  local data = mod.load(MY_PRESETS_FILE)
+  local slots = type(data) == 'table' and type(data.slots) == 'table' and data.slots or {}
+  for i = 1, 8 do
+    local sl = slots[i]
+    if type(sl) == 'table' and type(sl.palette) == 'table' and #sl.palette == 6 then
+      local parts = {}
+      if type(sl.custom) == 'table' then
+        for part in pairs(PAINTED) do
+          local c = sl.custom[part]
+          if type(c) == 'table' and #c >= 3 then parts[part] = { c[1], c[2], c[3] } end
         end
       end
-      if inside(mx, my, px + SV.x, py + SV.y, SV.w, SV.h) then
-        drag = 'sv'; updateDrag()
-      elseif inside(mx, my, px + HUE.x - 2, py + HUE.y, HUE.w + 4, HUE.h) then
-        drag = 'hue'; updateDrag()
-      elseif inside(mx, my, resetRect()) then
-        resetTarget()
-      elseif inside(mx, my, doneRect()) then
-        closePanel()
-      end
-    elseif mtype == 'released' and btn == 1 then
-      drag = nil
+      my_presets[i] = { palette = copyPalette(sl.palette), custom = parts }
+    else
+      my_presets[i] = false
     end
-    return nil
+  end
+end
+
+local function saveMyPresets()
+  local slots = {}
+  for i = 1, 8 do slots[i] = my_presets[i] or { empty = true } end
+  mod.save({ slots = slots }, MY_PRESETS_FILE)
+end
+
+local function saveCurrentLook()
+  if not my_presets then loadMyPresets() end
+  -- new looks only ever go into empty slots: a selected empty slot, else the first empty
+  local slot = selected_slot
+  if slot and my_presets[slot] then slot = nil end
+  if not slot then
+    for i = 1, 8 do
+      if not my_presets[i] then slot = i; break end
+    end
+  end
+  if not slot then
+    showNote('No empty preset slots', 'Right click one to clear it')
+    return false
+  end
+  my_presets[slot] = { palette = copyPalette(game.g.player.props.palette), custom = copyCustom(custom) }
+  saveMyPresets()
+  return true
+end
+
+local function round(v) return math.floor(v + 0.5) end
+local function sameCol(a, b)
+  return a and b and round(a[1]) == round(b[1]) and round(a[2]) == round(b[2]) and round(a[3]) == round(b[3])
+end
+
+-- is this saved look the one the frog has right now?
+local function isMyPreset(sl)
+  local cur = game.g.player.props.palette
+  for _, i in ipairs({ 1, 2, 3, 6 }) do
+    if not sameCol(sl.palette[i], cur[i]) then return false end
+  end
+  for part in pairs(PAINTED) do
+    local a, b = sl.custom[part], custom[part]
+    if (a == nil) ~= (b == nil) or (a and not sameCol(a, b)) then return false end
+  end
+  return true
+end
+
+-- every preset sits in the dark slot, with its colour as a smaller square inside
+local function presetSlot(sx, sy, lit, col)
+  tn.draw.sprite('sp_button_color', lit and 2 or 1, sx, sy)
+  if col then plain(function() fill(col, sx + 2, sy + 2, 9, 9) end) end
+end
+
+local function myPresetDraw(ui, sx, sy)
+  if not my_presets then loadMyPresets() end
+  local sl = my_presets[ui.props.slot]
+  local lit = tn.highlighted.ui == ui.id or selected_slot == ui.props.slot
+  presetSlot(sx, sy, lit, sl and sl.palette[2])
+end
+
+-- a preset button drawn the way the New Game screen does it
+local function presetDraw(ui, sx, sy)
+  if not game.g.colors[ui.props.preset] then return end
+  local lit = isPreset(ui.props.preset) or tn.highlighted.ui == ui.id
+  presetSlot(sx, sy, lit, game.g.colors[ui.props.preset][2])
+  tn.draw.text(ui.props.letter, sx + 5, sy + 5, game.g.colors.font_white, game.g.font_sym)
+end
+
+-- a click area with no sprite of its own
+local function area(menu, x, y, w, h, kind)
+  local ui = tn.class.ui:new(x, y, 'sp_none', menu, kind)
+  ui.width, ui.height = w, h
+  ui.bbox = { l = 0, t = 0, r = w - 1, b = h - 1, w = w - 1, h = h - 1 }
+  return ui
+end
+
+local function buildPicker()
+  game.g.locale.mudcow_revert = 'Revert'
+  game.g.locale.mudcow_save = 'Save'
+  game.g.locale.mudcow_done = 'Done'
+  local menu = tn.class.menu:new(0, 0, MENU_W, MENU_H, 'sp_menu3', true, true, 'mudcow_dream')
+  menu.label = 'DREAM APPEARANCE'
+  menu.bbox_mods.l = -12                         -- include the close button
+  menu:relative(math.floor((game.g.game_width - MENU_W) / 2), math.floor((game.g.game_height - MENU_H) / 2))
+  -- keep its spot on screen after you drag it (like the backpack)
+  menu.scripts.move = function(m)
+    m.rel_x = m.x - tn.internals.view.draw_x
+    m.rel_y = m.y - tn.internals.view.draw_y
+  end
+  menu.scripts.draw = menuDraw
+  menu.scripts.open = function()
+    open = true
+    drag = nil
+    syncFromPalette()
+    takeSnapshot()
+    selected_slot = nil
+  end
+  menu.scripts.close = function()
+    closePanel()
+    game.g.mouse.props.held = false
   end
 
-  -- freeze movement etc. while the picker is open
+  local close = tn.class.ui:new(-13, 0, 'sp_button_close', menu, 'close')
+  close.scripts.click = function() menu:close() end
+
+  for i, part in ipairs(TARGETS) do
+    local btn = area(menu, ROW_X, ROW_Y + (i - 1) * ROW_STEP, BTN_W, BTN_H, 'mudcow_part')
+    btn.props.part = part
+    btn.scripts.draw = partDraw
+    btn.scripts.click = function()
+      target = part
+      drag = nil
+    end
+  end
+
+  local sv = area(menu, SV.x, SV.y, SV.w, SV.h, 'mudcow_sv')
+  sv.scripts.draw = svDraw
+  sv.scripts.click = function() drag = 'sv'; updateDrag() end
+
+  -- the bar plus a few pixels either side so the handle is easy to grab
+  local hue = area(menu, HUE.x - 3, HUE.y, HUE.w + 6, HUE.h, 'mudcow_hue')
+  hue.scripts.draw = function(ui, sx, sy) hueDraw(ui, sx + 3, sy) end
+  hue.scripts.click = function() drag = 'hue'; updateDrag() end
+
+  hex_ui = area(menu, HEX_X, HEX_Y, 140, 16, 'mudcow_hex')
+  hex_ui.scripts.draw = hexDraw
+  hex_ui.scripts.click = function() if not editing then startEdit() end end
+
+  -- the 8 New Game presets along the footer
+  for i, pr in ipairs(PRESETS) do
+    local b = tn.class.ui:new(8 + (i - 1) * 14, 158, 'sp_button_color', menu, 'mudcow_preset')
+    b.props.preset = pr[1]
+    b.props.letter = pr[2]
+    b.scripts.draw = presetDraw
+    b.scripts.click = function() applyPreset(pr[1]) end
+  end
+
+  -- your own 8 slots underneath; left click loads, right click clears
+  for i = 1, 8 do
+    local b = tn.class.ui:new(8 + (i - 1) * 14, 172, 'sp_button_color', menu, 'mudcow_mypreset')
+    b.props.slot = i
+    b.scripts.draw = myPresetDraw
+    b.scripts.click = function(_, btn)
+      if not my_presets then loadMyPresets() end
+      if btn == 2 then
+        if my_presets[i] then my_presets[i] = false; saveMyPresets() end
+      elseif btn == 1 or btn == nil then
+        -- select it (Save writes here); a filled one also loads its look
+        selected_slot = i
+        local sl = my_presets[i]
+        if sl then setLook(sl.palette, sl.custom) end
+      end
+    end
+  end
+
+  local save = game.class.ui_button:new(MENU_W - 172, 162, 'sp_button_bed1', menu, 'mudcow_save', 'mudcow_save')
+  save.scripts.click = function() saveCurrentLook() end
+
+  local revert = game.class.ui_button:new(MENU_W - 117, 162, 'sp_button_bed1', menu, 'mudcow_revert', 'mudcow_revert')
+  revert.scripts.click = function() revertLook() end
+  local done = game.class.ui_button:new(MENU_W - 62, 162, 'sp_button_bed1', menu, 'mudcow_done', 'mudcow_done')
+  done.scripts.click = function() menu:close() end
+
+  picker = menu
+end
+
+-- the game repeats clicks while it thinks the mouse is held; the bed click that
+-- opens the picker would otherwise keep clicking through it
+local function releaseMouse()
+  if game.g.mouse and game.g.mouse.props then game.g.mouse.props.held = false end
+end
+
+local function patchEvents()
+  -- while typing in the hex box, keys go to the box, not the game
+  local orig_key = game.event.key
+  game.event.key = function(k, sc, r)
+    if editing then
+      if k == 'backspace' then
+        if edit_fresh then edit_buf = '' else edit_buf = edit_buf:sub(1, -2) end
+        edit_fresh = false
+      elseif k == 'return' or k == 'kpenter' then finishEdit(true)
+      elseif k == 'escape' then finishEdit(false) end
+      return nil
+    end
+    return orig_key(k, sc, r)
+  end
   local orig_held = tn.class.input.held
   tn.class.input.held = function(self, key)
-    if open and self == game.g.input then return false end
+    if editing and self == game.g.input then return false end
     return orig_held(self, key)
+  end
+  -- clicking anywhere but the box applies what was typed
+  local orig_mouse = game.event.mouse
+  game.event.mouse = function(mtype, ...)
+    if editing and mtype == 'pressed' and not (hex_ui and tn.highlighted.ui == hex_ui.id) then
+      finishEdit(true)
+    end
+    return orig_mouse(mtype, ...)
   end
 
   -- a brand new world in this slot starts with default eyes
@@ -695,22 +999,81 @@ end
 -- mod events
 ----------------------------------------------------------------------------
 
-M.load = function(id)
-  local raw = mod.read(id, 'settings.json')
-  if raw then
-    local ok, data = pcall(tn.internals.json.decode, raw)
-    if ok and type(data) == 'table' and type(data.open_key) == 'string' then
-      cfg.open_key = data.open_key:lower()
+----------------------------------------------------------------------------
+-- bed menu button
+----------------------------------------------------------------------------
+
+local BED_EXTRA = 19            -- one button row (18) + the 1px gap
+local LABEL_KEY = 'mudcow_dream_appearance'
+
+local function openPicker()
+  if not game.g.player then return end
+  releaseMouse()
+  -- the game can throw away all menus (e.g. loading a save); rebuild then
+  if not picker or tn.internals.menus[picker.id] ~= picker then buildPicker() end
+  if not picker.is_open then picker:open() end
+end
+
+local function bedDraw(menu, mx, my, bg)
+  if bg == true then
+    tn.draw.slice('sp_menu_bg', 1, mx + 6, my + 16, 109, 75 + BED_EXTRA)
+    tn.draw.text(game.g.locale['bed_sleep_label'], mx + 9, my + 19, nil, nil, 108, 'center')
+    tn.draw.slice('sp_menu_bg', 1, mx + 6, my + 98 + BED_EXTRA, 109, 31)
+    tn.draw.text(game.g.locale['ui_label_forecast'], mx + 9, my + 99 + BED_EXTRA, nil, nil, 108, 'center')
+  end
+end
+
+-- add the button to one bed's menu (each bed builds its own menu)
+local function patchBed(obj)
+  local menu = obj and obj.menu
+  if not menu or menu.mudcow_dream then return end
+  menu.mudcow_dream = true
+  -- push the forecast down to make room
+  for _, ui in ipairs(menu.ui) do
+    if ui.type == 'bforecast' then
+      ui.oy = ui.oy + BED_EXTRA
+      ui.ry = ui.ry + BED_EXTRA
+      ui.y = ui.y + BED_EXTRA
     end
   end
-  mudcowSettings(id, 'Mudcow Dream Appearance', cfg, {
-    { key = 'open_key', label = 'Open picker key', type = 'key' },
-  })
+  local btn = game.class.ui_button:new(8, 94, 'sp_mudcow_button_dream', menu, 'mudcow_dream', LABEL_KEY)
+  btn.scripts.click = function()
+    menu:close()
+    if game.g.player then game.g.player:call('closeInventory') end
+    if game.g.gamepad then
+      game.g.highlighted_menu = nil
+      game.g.highlighted_ui = nil
+    end
+    openPicker()
+  end
+  menu:resize(menu.w, menu.h + BED_EXTRA)
+  menu.scripts.draw = bedDraw
+end
+
+local function patchBeds(id)
+  tn.class.texture:new('mudcow_dream_ui', id .. '/dream_button.png')
+  tn.class.sprite:new('sp_mudcow_button_dream', 'mudcow_dream_ui', 0, 0, 108, 18, 2)
+  game.g.locale[LABEL_KEY] = 'Dream Appearance'
+  -- beds made from now on
+  local orig_new = game.class.bed.new
+  game.class.bed.new = function(...)
+    local obj = orig_new(...)
+    patchBed(obj)
+    return obj
+  end
+  -- beds that already exist (the save is loaded before mods)
+  for _, obj in ipairs(game.g.npc_beds or {}) do patchBed(obj) end
+end
+
+M.load = function(id)
   patchEvents()
+  patchBeds(id)
   return true
 end
 
 M.start = function()
+  game.g.locale['mudcow_dream_appearance'] = 'Dream Appearance'
+  for _, obj in ipairs(game.g.npc_beds or {}) do patchBed(obj) end
   if fresh_world then
     fresh_world = false
     custom = {}
@@ -728,6 +1091,7 @@ M.step = function(dt)
     live_dirty = false
     paintEyes()
   end
+  if picker and open and not picker.is_open then closePanel() end
   if not open then return end
   if drag then
     if love.mouse.isDown(1) then
@@ -742,17 +1106,16 @@ M.step = function(dt)
   end
 end
 
-M.save = function()
-  saveEyes()
+M.textinput = function(text)
+  if not editing then return end
+  for ch in tostring(text):gmatch('%x') do
+    if edit_fresh then edit_buf = ''; edit_fresh = false end
+    if #edit_buf < 6 then edit_buf = edit_buf .. ch:lower() end
+  end
 end
 
-M.draw = function(kind)
-  if kind == 'ui' and open and game.g.player then
-    love.graphics.push('all')
-    love.graphics.setShader()
-    drawPanel()
-    love.graphics.pop()
-  end
+M.save = function()
+  saveEyes()
 end
 
 return M

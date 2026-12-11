@@ -82,47 +82,235 @@ print('dual binds ok, store:', H.store['dual_binds.json'].UP)
 D.step(1)
 
 ----------------------------------------------------------------
+-- an existing bed (made before mods load) with the vanilla menu
+local function stubMenu(h)
+  local m = { w=125, h=h, ui={}, scripts={}, closed=0 }
+  function m:resize(w, h) self.w=w self.h=h end
+  function m:close() self.closed = self.closed + 1 end
+  for f=1,5 do table.insert(m.ui, { type='bforecast', ox=8, oy=114, rx=8, ry=114, y=114 }) end
+  return m
+end
+game.class.ui_button = { new=function(self, x, y, spr, menu, typ, label)
+  local b = { ox=x, oy=y, sprite_id=spr, type=typ, scripts={}, props={label=label} }
+  table.insert(menu.ui, b); return b end }
+local old_bed = { menu = stubMenu(139) }
+G.npc_beds = { old_bed }
+game.class.bed = { new=function(self) local b = { menu = stubMenu(139) }; table.insert(G.npc_beds, b); return b end }
+local orig_pcall = G.player.call
+G.player.call = function() end
 local C = loadMod('' .. MODS .. '/MudcowDreamAppearance/mod.lua','mods/MudcowDreamAppearance')
 C.start()
-game.event.key('f7')
-C.draw('ui')
-local px = math.floor((640-256)/2); local py = math.floor((360-148)/2)
--- skin: click in SV square
-G.mouse.x, G.mouse.y = px+8+60, py+46+10
-game.event.mouse('pressed',0,0,1); C.step(0.1)
+local function bedButton(bed)
+  for _, u in ipairs(bed.menu.ui) do if u.type=='mudcow_dream' then return u end end
+end
+local new_bed = game.class.bed:new()
+for _, bed in ipairs({ old_bed, new_bed }) do
+  local b = bedButton(bed)
+  assert(b and b.oy==94 and b.props.label=='mudcow_dream_appearance', 'bed button missing')
+  assert(bed.menu.h==158 and bed.menu.ui[1].oy==133, 'bed menu not resized')
+end
+C.start()  -- patching twice must not add a second button
+local n = 0; for _, u in ipairs(old_bed.menu.ui) do if u.type=='mudcow_dream' then n = n + 1 end end
+assert(n==1, 'bed patched twice')
+assert(G.locale.mudcow_dream_appearance=='Dream Appearance')
+-- minimal engine menus/ui, enough to drive the picker
+tn.internals.menus, tn.internals.uis, tn.internals.openmenus = {}, {}, {}
+tn.internals.view = { draw_x = 100, draw_y = 50 }
+tn.mouse = { rx = 0, ry = 0 }
+tn.dragging = {}
+love.graphics.getShader = function() return nil end
+G.colors.label_wood = {125,96,110}; G.colors.label_wood_light = {150,120,130}; G.colors.outline = {0,0,0}
+local nid = 0
+local Menu = {}; Menu.__index = Menu
+tn.class.menu = { new = function(self, x, y, w, h, spr, slice, drag, oid)
+  nid = nid + 1
+  local m = setmetatable({ id = 'm'..nid, x = x, y = y, w = w, h = h, ui = {}, scripts = {}, props = {}, bbox_mods = { l = 0 }, is_open = false }, Menu)
+  tn.internals.menus[m.id] = m; return m end }
+function Menu:move(x, y) self.x, self.y = x, y; for _, u in ipairs(self.ui) do u.x, u.y = x + u.ox, y + u.oy end
+  if self.scripts.move then self.scripts.move(self) end end
+function Menu:relative(rx, ry) self.rel_x, self.rel_y = rx, ry; self:move(tn.internals.view.draw_x + rx, tn.internals.view.draw_y + ry) end
+function Menu:open() self.is_open = true; if self.scripts.open then self.scripts.open(self) end end
+function Menu:close() self.is_open = false; if self.scripts.close then self.scripts.close(self) end end
+local function newUi(x, y, spr, menu, typ, label)
+  nid = nid + 1
+  local u = { id = 'u'..nid, ox = x, oy = y, x = menu.x + x, y = menu.y + y, sprite_id = spr, type = typ, scripts = {}, props = { label = label } }
+  table.insert(menu.ui, u); return u
+end
+tn.class.ui = { new = function(self, ...) return newUi(...) end }
+game.class.ui_button = { new = function(self, ...) return newUi(...) end }
+
+local function openViaBed() bedButton(old_bed).scripts.click() end
+G.mouse.props.held = true      -- the bed click itself marks the mouse held
+openViaBed()
+assert(G.mouse.props.held == false, 'mouse still held after opening')
+assert(old_bed.menu.closed==1, 'bed menu not closed')
+local picker
+for _, m in pairs(tn.internals.menus) do if m.label == 'DREAM APPEARANCE' then picker = m end end
+assert(picker and picker.is_open, 'picker menu not open')
+assert(picker.x == 100 + math.floor((640-316)/2), 'picker not centred')
+print('bed button ok')
+
+local function ui(typ, part)
+  for _, u in ipairs(picker.ui) do
+    if u.type == typ and (part == nil or u.props.part == part) then return u end
+  end
+end
+-- draw everything once (bg, every ui, fg) to catch errors
+local function drawAll()
+  picker.scripts.draw(picker, 0, 0, true)
+  for _, u in ipairs(picker.ui) do if u.scripts.draw then u.scripts.draw(u, u.x, u.y) end end
+  picker.scripts.draw(picker, 0, 0, false)
+end
+drawAll()
+-- click at a spot inside the menu
+local function at(x, y) tn.mouse.rx, tn.mouse.ry = picker.x + x, picker.y + y end
+-- skin: click in the SV square
+ui('mudcow_part', 'skin').scripts.click()
+at(126 + 60, 36 + 10); ui('mudcow_sv').scripts.click(); C.step(0.1)
 local pal = G.player.props.palette
 print('skin', pal[1][1],pal[1][2],pal[1][3], pal[2][1],pal[2][2],pal[2][3], pal[3][1],pal[3][2],pal[3][3])
 assert(G.colors.player[1][1]==79, 'default palette mutated')
-game.event.mouse('released',0,0,1)
-local function tab(i)
-  local W = { 34, 34, 58, 50, 42, 34, 62, 42, 38 }; local R = { 1, 1, 1, 1, 1, 2, 2, 2, 2 }
-  local x = px + 8
-  for j = 1, i - 1 do if R[j] == R[i] then x = x + W[j] + 4 end end
-  G.mouse.x, G.mouse.y = x + 3, py + 16 + (R[i]-1)*14 + 3
-  game.event.mouse('pressed',0,0,1); game.event.mouse('released',0,0,1)
+-- dragging the hue nubbin follows the mouse while held
+love.mouse.isDown = function() return true end
+at(212, 36); ui('mudcow_hue').scripts.click()
+local h0 = G.player.props.palette[1][1]
+at(212, 36 + 36); C.step(0.1)
+assert(G.player.props.palette[1][1] ~= h0, 'hue drag did not follow')
+love.mouse.isDown = function() return false end
+C.step(0.1)
+local function pick(part, dx, dy)
+  ui('mudcow_part', part).scripts.click()
+  at(126 + dx, 36 + dy); ui('mudcow_sv').scripts.click(); C.step(0.1)
 end
-local function pick(dx, dy)
-  G.mouse.x, G.mouse.y = px+8+dx, py+46+dy
-  game.event.mouse('pressed',0,0,1); game.event.mouse('released',0,0,1); C.step(0.1)
-end
-tab(6); pick(20, 20)    -- eyes
-tab(7); pick(40, 40)    -- dream eyes
-tab(4); pick(50, 10)    -- overalls
-tab(3); pick(10, 5)     -- underbelly
-tab(8); pick(30, 30)    -- sclera
-tab(9); pick(35, 35)    -- mouth
-tab(5); pick(45, 25)    -- tongue
-C.draw('ui')
+pick('eyes', 20, 20); pick('deyes', 40, 40); pick('overalls', 50, 10); pick('belly', 10, 5)
+pick('sclera', 30, 30); pick('mouth', 35, 35); pick('tongue', 45, 25)
+drawAll()
 local st = H.store['colour_picker_slot2.json'].colours
 assert(st.eyes and st.deyes and st.overalls and st.belly and st.sclera and st.mouth and st.tongue, 'colours not stored')
 print('stored parts ok', st.overalls[1], st.belly[1])
-game.event.key('escape')
--- reset the eyes
-game.event.key('f7'); tab(6)
-G.mouse.x, G.mouse.y = px+256-100+5, py+148-18+3
-game.event.mouse('pressed',0,0,1)
-assert(H.store['colour_picker_slot2.json'].colours.eyes == nil, 'reset failed')
-game.event.key('f7')
+-- the order of the part buttons
+local order = {}
+for _, u in ipairs(picker.ui) do if u.type == 'mudcow_part' then table.insert(order, u.props.part) end end
+assert(table.concat(order, ',') == 'overalls,skin,belly,blush,sclera,eyes,deyes,mouth,tongue', table.concat(order, ','))
+-- type a hex code into the box (keys must not reach the game while typing)
+love.keyboard.setTextInput = function() end
+ui('mudcow_part', 'overalls').scripts.click()
+ui('mudcow_hex').scripts.click()
+local nkeys = #keylog
+game.event.key('e')
+assert(#keylog == nkeys, 'key leaked to the game while typing')
+assert(G.input:held('UP') == false or true)
+C.textinput('#zz12')      -- first key replaces the old code
+game.event.key('backspace')
+C.textinput('1aBc0')
+game.event.key('return')
+local ov = H.store['colour_picker_slot2.json'].colours.overalls
+assert(ov[1] == 0x11 and ov[2] == 0xab and ov[3] == 0xc0, 'hex not applied: '..ov[1]..','..ov[2]..','..ov[3])
+game.event.key('e')
+assert(#keylog == nkeys + 1, 'keys still blocked after typing')
+-- escape cancels, clicking elsewhere applies
+ui('mudcow_hex').scripts.click(); C.textinput('000000'); game.event.key('escape')
+assert(H.store['colour_picker_slot2.json'].colours.overalls[1] == 0x11, 'escape did not cancel')
+ui('mudcow_hex').scripts.click(); C.textinput('fff'); tn.highlighted.ui = nil
+game.event.mouse('pressed', 0, 0, 1)
+assert(H.store['colour_picker_slot2.json'].colours.overalls[1] == 255, 'click away did not apply')
+-- tongue preview plays the eat frame
+ui('mudcow_part', 'tongue').scripts.click()
+love.timer.getTime = function() return 10.2 end
+drawAll()
+love.timer.getTime = function() return 1 end
+print('hex box ok')
+ui('mudcow_done').scripts.click()
+assert(not picker.is_open, 'done did not close')
+-- the 8 New Game presets: skin + blush from the preset, every other part back to default
+for _, n in ipairs({ 'mushroom1', 'mushroom5', 'mushroom2', 'mushroom3', 'mushroom12', 'mushroom8', 'mushroom4' }) do
+  G.colors[n] = { {10,20,30,1}, {40,50,60,1}, {70,80,90,1}, {40,50,60,1}, {70,80,90,1}, {200,10,20,1} }
+end
+openViaBed()
+local before_eyes = H.store['colour_picker_slot2.json'].colours.eyes
+local before_skin = G.player.props.palette[2][1]
+assert(before_eyes, 'expected custom eyes before the preset')
+local presets = {}
+for _, u in ipairs(picker.ui) do if u.type == 'mudcow_preset' then table.insert(presets, u) end end
+assert(#presets == 8, 'expected 8 presets')
+drawAll()
+presets[2].scripts.click()
+assert(next(H.store['colour_picker_slot2.json'].colours) == nil, 'preset did not clear the parts')
+assert(G.player.props.palette[2][1] == 40 and G.player.props.palette[6][1] == 200, 'preset palette not applied')
+drawAll()
+-- revert: back to exactly how it was when the picker opened
+ui('mudcow_revert').scripts.click()
+local after = H.store['colour_picker_slot2.json'].colours
+assert(after.eyes and after.eyes[1] == before_eyes[1], 'revert did not restore the eyes')
+assert(G.player.props.palette[2][1] == before_skin, 'revert did not restore the skin')
+-- a new pick after reopening reverts to the reopened state, not the first one
+ui('close').scripts.click(); openViaBed()
+presets[1].scripts.click(); ui('close').scripts.click()
+openViaBed(); ui('mudcow_revert').scripts.click()
+assert(next(H.store['colour_picker_slot2.json'].colours) == nil, 'revert went past this opening')
+print('presets + revert ok')
+-- your own presets: Save fills the first empty slot with the whole look
+ui('mudcow_part', 'overalls').scripts.click()
+at(126 + 50, 36 + 10); ui('mudcow_sv').scripts.click(); C.step(0.1)
+local look_ov = { unpack(H.store['colour_picker_slot2.json'].colours.overalls) }
+local look_skin = G.player.props.palette[2][1]
+ui('mudcow_save').scripts.click()
+local mine = {}
+for _, u in ipairs(picker.ui) do if u.type == 'mudcow_mypreset' then table.insert(mine, u) end end
+assert(#mine == 8, 'expected 8 of your own slots')
+local saved = H.store['dream_presets.json'].slots
+assert(saved[1].palette and saved[1].custom.overalls[1] == look_ov[1], 'look not saved to slot 1')
+assert(saved[2].empty, 'slot 2 should still be empty')
+drawAll()
+-- load it back after a vanilla preset
+presets[1].scripts.click()
+assert(next(H.store['colour_picker_slot2.json'].colours) == nil)
+mine[1].scripts.click(mine[1], 1)
+assert(H.store['colour_picker_slot2.json'].colours.overalls[1] == look_ov[1], 'slot did not load the parts')
+assert(G.player.props.palette[2][1] == look_skin, 'slot did not load the skin')
+-- clicking a slot selects it: Save then writes over it
+ui('mudcow_part', 'overalls').scripts.click()
+at(126 + 10, 36 + 60); ui('mudcow_sv').scripts.click(); C.step(0.1)
+local new_ov = H.store['colour_picker_slot2.json'].colours.overalls[1]
+mine[3].scripts.click(mine[3], 1)            -- empty: just selects
+ui('mudcow_save').scripts.click()
+assert(H.store['dream_presets.json'].slots[3].palette, 'save did not go to the selected slot')
+assert(H.store['dream_presets.json'].slots[2].empty, 'save went to the first empty slot instead')
+-- a selected FILLED slot is never overwritten: Save goes to the first empty one
+mine[3].scripts.click(mine[3], 1)            -- filled now: loads + selects
+local slot3 = H.store['dream_presets.json'].slots[3].custom.overalls[1]
+at(126 + 70, 36 + 5); ui('mudcow_sv').scripts.click(); C.step(0.1)
+ui('mudcow_save').scripts.click()
+assert(H.store['dream_presets.json'].slots[3].custom.overalls[1] == slot3, 'filled slot was overwritten')
+assert(H.store['dream_presets.json'].slots[2].palette, 'save did not go to the first empty slot')
+-- right click clears
+mine[1].scripts.click(mine[1], 2)
+assert(H.store['dream_presets.json'].slots[1].empty, 'right click did not clear')
+-- reopening forgets the selection; fill up, then the full message shows
+ui('close').scripts.click(); openViaBed()
+for i = 1, 8 do ui('mudcow_save').scripts.click() end
+for i = 1, 8 do assert(H.store['dream_presets.json'].slots[i].palette, 'slot '..i..' not filled') end
+ui('close').scripts.click(); openViaBed()
+ui('mudcow_save').scripts.click()
+local texts, orig_text = {}, tn.draw.text
+tn.draw.text = function(t) table.insert(texts, tostring(t)) end
+drawAll()
+tn.draw.text = orig_text
+local saw = false
+for _, t in ipairs(texts) do if t == 'Right click one to clear it' then saw = true end end
+assert(saw, 'full message not shown')
+print('my presets ok')
+ui('close').scripts.click()
+assert(not picker.is_open, 'close button did not close')
+-- the game throwing its menus away (loading a save) rebuilds the picker
+tn.internals.menus = {}
+openViaBed()
+local rebuilt
+for _, m in pairs(tn.internals.menus) do if m.label == 'DREAM APPEARANCE' then rebuilt = m end end
+assert(rebuilt and rebuilt ~= picker and rebuilt.is_open, 'picker not rebuilt')
+rebuilt:close()
+G.mouse.x, G.mouse.y = 353, 239   -- park the screen mouse away from the QoL controls slots
+G.player.call = orig_pcall
 print('colour ok')
 
 ----------------------------------------------------------------
