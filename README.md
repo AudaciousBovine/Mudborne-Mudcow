@@ -15,6 +15,7 @@ Using mods does not disable achievements in Mudborne.
   - **Vanilla Sorted:** the game's exact stock and prices, sorted into tabs.
   - **Mudcow:** adds Craft (for example the Renovation tools from a vanilla tool plus logs) and, later, Sell.
   - **Mudcow Overhaul:** Mudcow with reworked vanilla prices.
+- **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode, stocked from `bench.json` (customise it as `mudcow_shop_bench.json`). With the Mudcow presets, Hopert sells it under Machines. Placed benches are kept in `mods/data`, not the game's save.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
 
 ### Mudcow Dream Appearance (`MudcowDreamAppearance`)
@@ -40,7 +41,7 @@ Changed your mind? Turn on **Restore props + floors on next sleep** in its setti
 
 ## Customising the shops
 
-Each vendor is one JSON file: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`. The presets live in `MudcowQoL/presets/<preset>/`. To change a vendor, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the preset for that vendor, whichever preset is picked, and survives mod updates.
+Each vendor is one JSON file: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. The presets live in `MudcowQoL/presets/<preset>/`. To change a vendor, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the preset for that vendor, whichever preset is picked, and survives mod updates.
 
 ```json
 {

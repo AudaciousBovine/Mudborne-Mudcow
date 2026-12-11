@@ -23,7 +23,8 @@
       {"item": "analyser2", "buy": [["log", 5], ["gel", 5], ["flora4", 5]]},
       {"item": "projector1", "buy": [["log", 5], ["reeds", 5]]},
       {"item": "bugtrap", "buy": [["crate1", 1], ["log", 5], ["flora1", 5]]},
-      {"item": "farmer", "buy": [["cultivator", 1], ["log", 5], ["waterproof", 5]]}
+      {"item": "farmer", "buy": [["cultivator", 1], ["log", 5], ["waterproof", 5]]},
+      {"item": "mudcow_bench", "buy": [["log", 10], ["crate1", 1]]}
     ]},
     { "id": "furniture", "icon": "seat1", "items": [
       {"item": "bed", "buy": [["log", 5], ["reeds", 10]]},

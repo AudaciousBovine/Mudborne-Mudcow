@@ -768,6 +768,7 @@ end
 ----------------------------------------------------------------------------
 
 local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
+local BENCH = 'mudcow_bench'   -- the crafting bench object/item, its shop file is bench.json
 local PRESETS = {
   { 'vanilla_sorted', 'Shops: Vanilla Sorted' },
   { 'mudcow', 'Shops: Mudcow' },
@@ -806,7 +807,9 @@ end
 local function loadShops()
   shop_data = {}
   local preset = activePreset()
-  for oid, name in pairs(SHOP_NPCS) do
+  local files = { [BENCH] = 'bench' }
+  for oid, name in pairs(SHOP_NPCS) do files[oid] = name end
+  for oid, name in pairs(files) do
     local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
     local data = ok and type(mine) == 'table' and mine or nil
     if not data and qol_id then
@@ -856,6 +859,7 @@ end
 local function entryLocked(inst, e)
   local key = e.unlock
   if key == false then return false end
+  if not inst.props.unlocks then return false end   -- the bench has no unlocks
   if key == nil then
     local def = game.g.dictionary[e.item]
     key = def and def.progress
@@ -901,7 +905,7 @@ end
 
 -- fill the 24 slots from the current tab + mode
 local function shopStock(inst)
-  local data = shop_data[inst.oid]
+  local data = shop_data[inst.oid] or { modes = { 'craft' }, tabs = {} }
   local st = stateOf(inst)
   local modes = shopModes(data)
   local okmode = false
@@ -1015,9 +1019,11 @@ local function shopTrade(btn)
   local stats = {}
   if def and def.durability then stats = { hp = def.durability, mhp = def.durability } end
   game.class.item:new(game.g.player.x, game.g.player.y, out.item, out.count, stats)
-  inst.props.croak = true
-  inst.props.idle = 3
-  inst:alarm(102, 0.2)
+  if inst.oid ~= BENCH then
+    inst.props.croak = true
+    inst.props.idle = 3
+    inst:alarm(102, 0.2)
+  end
   game.g.audio:call('play', 'saw')
   inst:call('change')
 end
@@ -1116,9 +1122,9 @@ local function patchShop(inst)
     m.mb_modes[i] = ui
   end
   -- our stock, slots and trade (each falls back to the game's when vanilla)
-  local orig_stock = inst.scripts.stock
+  local orig_stock = inst.scripts.stock or function() end
   inst.scripts.stock = function(self, ...)
-    if shop_data[self.oid] then
+    if shop_data[self.oid] or self.oid == BENCH then
       shopStock(self)
       layoutShopButtons(self)
     else
@@ -1129,18 +1135,18 @@ local function patchShop(inst)
   for _, ui in ipairs(inst.props.stock_ui) do
     local od, oc = ui.scripts.draw, ui.scripts.click
     ui.scripts.draw = function(self, x, y)
-      if shop_data[inst.oid] then return shopSlotDraw(self, x, y) end
+      if shop_data[inst.oid] or inst.oid == BENCH then return shopSlotDraw(self, x, y) end
       if od then return od(self, x, y) end
       return self:drawself()
     end
     ui.scripts.click = function(self, ...)
-      if shop_data[inst.oid] then return shopSlotClick(self) end
+      if shop_data[inst.oid] or inst.oid == BENCH then return shopSlotClick(self) end
       if oc then return oc(self, ...) end
     end
   end
   local orig_trade = m.props.trade.scripts.click
   m.props.trade.scripts.click = function(self, ...)
-    if shop_data[inst.oid] then return shopTrade(self) end
+    if shop_data[inst.oid] or inst.oid == BENCH then return shopTrade(self) end
     if orig_trade then return orig_trade(self, ...) end
   end
   inst:call('stock')
@@ -1150,13 +1156,147 @@ local function patchShops()
   for oid in pairs(SHOP_NPCS) do patchShop(game.g[oid]) end
 end
 
--- reread the files and refresh every vendor (preset changed)
+----------------------------------------------------------------------------
+-- crafting bench: a placeable machine whose menu is a shop with no vendor,
+-- stocked from bench.json. Placed benches are kept in mods/data (not the game
+-- save, which loads before mods and would not know the bench).
+----------------------------------------------------------------------------
+
+local benches = {}           -- the bench objects in the world
+local fresh_world = false    -- a brand new world in this slot starts with no benches
+
+local function benchDraw(menu, mx, my, bg)
+  if bg ~= true then return end
+  tn.draw.slice('sp_npc_bg', 1, mx + 6, my + 16, 113, 135)
+  -- the bench itself where a vendor would stand
+  tn.draw.sprite('sp_' .. BENCH, 1, mx + 38, my + 18, 0, 3, 3)
+  tn.draw.sprite('sp_npc_decor', 1, mx + 135, my + 18)
+  tn.draw.sprite('sp_npc_decor', 1, mx + 135, my + 84, 0, 1, -1)
+  tn.draw.sprite('sp_recipe_plus', 1, mx + 146, my + 65)
+  tn.draw.sprite('sp_recipe_plus', 1, mx + 169, my + 65)
+  tn.draw.sprite('sp_recipe_arrow2', 1, mx + 133, my + 35)
+  tn.draw.sprite('sp_recipe_arrow2', 1, mx + 185, my + 35, 0, -1, 1)
+  tn.draw.sprite('sp_recipe_arrow1', 1, mx + 156, my + 47)
+  tn.draw.sprite('sp_gui_tank_out', 1, mx + 132, my + 134)
+  tn.draw.sprite('sp_gui_tank_out', 1, mx + 155, my + 134)
+  tn.draw.sprite('sp_gui_tank_out', 1, mx + 178, my + 134)
+end
+
+-- like a vendor's checkCrafting: Trade lights up once every ingredient is there
+local function benchChange(self)
+  local have = {}
+  tn.util.withMenus(function(menu)
+    if not menu.inst or not menu.slots then return end
+    if game.g.steamdeck and menu == game.g.player.menu then return end
+    for _, sl in ipairs(menu.slots) do
+      local item = sl.props.item
+      if item == 'frog' then item = sl.props.stats.species end
+      if item ~= nil and item ~= '' and sl.props.pet == false then
+        have[item] = (have[item] or 0) + math.max(sl.props.count, 1)
+      end
+    end
+  end)
+  local p = self.menu.props
+  local ok = 0
+  for _, r in ipairs(p.recipes) do
+    r.props.have = math.min(have[r.props.item] or 0, 99)
+    r.props.valid = r.props.have >= r.props.count
+    if r.props.valid then ok = ok + 1 end
+  end
+  p.trade.props.valid = ok >= 3 and p.output.props.item ~= ''
+  p.trade.visible = not game.g.gamepad
+end
+
+local function defineBench(id)
+  tn.class.texture:new('mudcow_bench_tex', id .. '/mudcow_bench.png')
+  tn.class.sprite:new('sp_' .. BENCH, 'mudcow_bench_tex', 0, 0, 16, 16, 1)
+  tn.class.sprite:new('sp_' .. BENCH .. '_item', 'mudcow_bench_tex', 16, 0, 16, 16, 2)
+  game.g.dictionary[BENCH] = {
+    oid = BENCH, category = 'furniture', tools = { 'mouse', 'hammer' }, hp = { 2, 2 }, depth = -2,
+    placeable = BENCH, ground = { 'grass', 'floor', 'inside', 'water', 'mud' },
+    menu = { w = 198, h = 161, type = 'sp_menu3', slots = {}, help = {} },
+  }
+  game.class[BENCH] = {
+    new = function(self, x, y, def, layer)
+      local obj = game.class.mobj:new(x, y, def or game.g.dictionary[BENCH], layer)
+      obj:extend(self)
+      local m = obj.menu
+      m.label = 'CRAFTING BENCH'
+      obj.props.stock_ui = {}
+      for s = 1, 24 do
+        local ui = game.class.ui_shop:new(8 + ((s - 1) % 6) * 19, 78 + math.floor((s - 1) / 6) * 19, m, '')
+        table.insert(obj.props.stock_ui, ui)
+      end
+      m.props.output = game.class.ui_recipe:new(150, 27, m, 'output')
+      m.props.recipe1 = game.class.ui_recipe:new(127, 55, m, 'recipe')
+      m.props.recipe2 = game.class.ui_recipe:new(150, 55, m, 'recipe')
+      m.props.recipe3 = game.class.ui_recipe:new(173, 55, m, 'recipe')
+      m.props.recipes = { m.props.recipe1, m.props.recipe2, m.props.recipe3 }
+      m.props.trade = game.class.ui_button:new(126, 138, 'sp_button_trade', m, 'trade', 'ui_npc_trade')
+      m.props.trade.props.valid = false
+      m.scripts.draw = benchDraw
+      table.insert(benches, obj)
+      patchShop(obj)
+      return obj
+    end,
+    change = benchChange,
+    -- never in the game's own save (see above)
+    save = function() return nil end,
+  }
+  game.g.locale[BENCH .. '_name'] = 'Crafting Bench'
+  game.g.locale[BENCH .. '_tooltip'] = 'Place it, then craft things from materials.'
+end
+
+local function benchFile()
+  return 'mudcow_benches_slot' .. tostring((game.g.settings and game.g.settings.file) or '1') .. '.json'
+end
+
+local function saveBenches()
+  local list = {}
+  for _, b in ipairs(benches) do
+    if not b.destroyed then
+      table.insert(list, { x = b.x, y = b.y, l = b.layer, a = b.props.awake_only == true, d = b.props.dream_only == true,
+        room = b.props.room and b.props.room.props and b.props.room.props.rid or nil })
+    end
+  end
+  mod.save({ benches = list }, benchFile())
+end
+
+local function restoreBenches()
+  for _, b in ipairs(benches) do
+    if not b.destroyed then pcall(function() b:destroy() end) end
+  end
+  benches = {}
+  if fresh_world then
+    fresh_world = false
+    mod.save({ benches = {} }, benchFile())
+    return
+  end
+  local data = mod.load(benchFile())
+  if type(data) ~= 'table' or type(data.benches) ~= 'table' then return end
+  for _, p in ipairs(data.benches) do
+    local inst = game.class[BENCH]:new(p.x, p.y, game.g.dictionary[BENCH], p.l)
+    inst.props.awake_only = p.a
+    inst.props.dream_only = p.d
+    if p.room and game.g.rooms then inst.props.room = game.g.rooms[p.room] end
+    local hidden = (p.a and game.g.world == 'dream') or (p.d and game.g.world == 'awake')
+    inst.visible = not hidden
+    inst.disabled = hidden
+    inst.in_bounds = true
+    inst.active = true
+  end
+end
+
+-- reread the files and refresh every vendor and bench (preset changed)
 local function reloadShops()
   loadShops()
   shop_state = {}
   for oid in pairs(SHOP_NPCS) do
     local inst = game.g[oid]
     if inst and inst.menu and inst.menu.mb_shop then inst:call('stock') end
+  end
+  for _, b in ipairs(benches) do
+    if not b.destroyed then b:call('stock') end
   end
 end
 
@@ -1271,9 +1411,25 @@ M.load = function(id)
   end
   registry()['MudcowQoL'] = { title = 'Quality Of Life', cfg = qol_cfg, items = items,
     file = 'mudcow_settings_MudcowQoL.json', changed = function() reloadShops() end }
+  defineBench(id)
+  local orig_reset = game.world.resetGame
+  if orig_reset then
+    game.world.resetGame = function(clear, ...)
+      if clear == true then fresh_world = true end
+      return orig_reset(clear, ...)
+    end
+  end
   loadShops()
   patchShops()
   return true
+end
+
+M.start = function()
+  restoreBenches()
+end
+
+M.save = function()
+  saveBenches()
 end
 
 M.step = function(dt)

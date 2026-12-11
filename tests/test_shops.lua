@@ -167,3 +167,44 @@ hop:call('change')
 m.props.trade.scripts.click(m.props.trade)
 assert(made[#made].item == 'log' and made[#made].count == 3, 'sell failed')
 print('shop sell ok')
+
+-- the crafting bench: placed, stocked from bench.json, crafts, and is kept in mods/data
+H.store['mudcow_shop_hopert.json'] = nil
+setmetatable(G.dictionary, { __index = function(t, k) return { oid = k } end })
+G.dictionary.hammer_prop = { oid = 'hammer_prop', durability = 300, singular = true }
+reg.changed('preset_mudcow')
+assert(G.dictionary.mudcow_bench and G.dictionary.mudcow_bench.placeable == 'mudcow_bench', 'bench not defined')
+local function ext(o) function o:extend(cls) for k, v in pairs(cls) do if k ~= 'new' then self.scripts[k] = v end end end end
+game.class.mobj = { new = function(self, x, y, def, layer)
+  local o = H.mkobj(def.oid, x, y); o.layer = layer; ext(o)
+  o.alarm = function() end
+  local bm = { w = def.menu.w, h = def.menu.h, ui = {}, props = {}, scripts = {}, inst = o }
+  function bm:resize(w, h) self.w, self.h = w, h end
+  o.menu = bm
+  ui(bm, -13, 0, 'close')
+  return o end }
+local function propsUi(menu, x, y, typ, p) local u = ui(menu, x, y, typ); u.props = p; return u end
+game.class.ui_shop = { new = function(self, x, y, menu) return propsUi(menu, x, y, 'shop', { item = '' }) end }
+game.class.ui_recipe = { new = function(self, x, y, menu, typ) return propsUi(menu, x, y, typ, { item = '', count = 0 }) end }
+game.class.ui_button = { new = function(self, x, y, spr, menu, typ) return propsUi(menu, x, y, typ, {}) end }
+G.settings = { file = 2 }
+local bench = game.class.mudcow_bench:new(32, 48, G.dictionary.mudcow_bench, 0)
+bench.props.awake_only = true
+assert(bench.menu.w == 220 and bench.menu.label == 'CRAFTING BENCH', 'bench menu')
+assert(stockItems(bench):find('hammer_prop'), 'bench stock: ' .. stockItems(bench))
+assert(bench.menu.props.recipes[1].props.item == 'hammer1', 'bench recipe')
+give('hammer1', 0); give('log', 5)
+bench:call('change')
+assert(bench.menu.props.trade.props.valid, 'bench trade not valid')
+local n0 = #made
+bench.menu.props.trade.scripts.click(bench.menu.props.trade)
+assert(#made == n0 + 1 and made[#made].item == 'hammer_prop', 'bench craft failed')
+assert(bench.scripts.save() == nil, 'bench would go into the game save')
+Q.save()
+local saved = H.store['mudcow_benches_slot2.json'].benches
+assert(#saved == 1 and saved[1].x == 32 and saved[1].a == true, 'bench not kept')
+Q.start()
+local back = nil
+for _, o in pairs(tn.internals.objs) do if o.oid == 'mudcow_bench' and not o.destroyed and o ~= bench then back = o end end
+assert(back and back.x == 32 and back.props.awake_only, 'bench not restored')
+print('bench ok')

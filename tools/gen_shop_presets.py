@@ -84,6 +84,14 @@ CRAFTS = {
               ('tool', { 'item': 'shovel_prop2', 'craft': [['shovel2', 1], ['log', 10]] }) ],
 }
 
+# Mudcow: Hopert sells the crafting bench (placeholder price)
+BENCH_BUY = { 'item': 'mudcow_bench', 'buy': [['log', 10], ['crate1', 1]] }
+# what the bench itself crafts
+BENCH_FILE = {
+    'name': 'bench', 'modes': ['craft'],
+    'tabs': [ { 'id': 'tool', 'icon': 'hammer1', 'items': [ e for _, es in CRAFTS.items() for _, e in es ] } ],
+}
+
 def dump(preset, name, data):
     d = os.path.join(OUT, preset)
     os.makedirs(d, exist_ok=True)
@@ -104,6 +112,9 @@ for npc, name in VENDORS.items():
     if ALL:
         for preset in ('mudcow', 'mudcow_overhaul'):
             data = json.loads(json.dumps(base))
+            if npc == 'npc1':
+                for t in data['tabs']:
+                    if t['id'] == 'machine': t['items'].append(BENCH_BUY)
             if npc in CRAFTS:
                 data['modes'] = ['buy', 'craft']
                 for tab, e in CRAFTS[npc]:
@@ -111,3 +122,6 @@ for npc, name in VENDORS.items():
                         if t['id'] == tab: t['items'].append(e)
             dump(preset, name, data)
     print(name, [ (t['id'], len(t['items'])) for t in base['tabs'] ])
+if ALL:
+    for preset in ('mudcow', 'mudcow_overhaul'):
+        dump(preset, 'bench', BENCH_FILE)
