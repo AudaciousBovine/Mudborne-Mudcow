@@ -100,21 +100,28 @@ assert(m.w == 220, 'menu not widened')
 assert(hop.props.stock_ui[1].ox == 30 and m.props.trade.ox == 148, 'content not shifted right')
 assert(find('close', 1).ox == -13, 'close button moved')
 m.scripts.draw(m, 100, 0, true); assert(hop.drawn_at == 122, 'game drawing not shifted')
-assert(stockItems(hop) == 'net1,mag,axe1,hammer1,bucket1', 'tools tab: ' .. stockItems(hop))
+assert(stockItems(hop) == 'net1,mag,axe1,hammer1', 'tools tab (buy): ' .. stockItems(hop))
 -- mag is locked (progress key), net1 is picked first and is free
 assert(m.props.output.props.item == 'net1' and m.props.recipes[1].props.item == '', 'first item not selected')
-assert(find('mb_shoptab', 1).visible and find('mb_shoptab', 3).visible and not find('mb_shoptab', 4).visible, 'tabs')
-assert(not find('mb_shopmode', 1).visible, 'mode buttons should hide with only Buy')
--- picking bucket1 uses the file's price and count
-hop.props.stock_ui[5].scripts.click(hop.props.stock_ui[5])
+-- in Buy only Tools has anything (the rest costs materials), so only that tab shows
+assert(find('mb_shoptab', 1).visible and not find('mb_shoptab', 2).visible and not find('mb_shoptab', 3).visible, 'buy tabs')
+-- bugs/frogs alone are Buy, materials are Craft: Hopert has both
+assert(find('mb_shopmode', 1).props.mode == 'buy' and find('mb_shopmode', 2).props.mode == 'craft', 'buy + craft buttons')
+-- the bucket is made from materials, so it's under Craft, with the file's price and count
+find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
+assert(stockItems(hop) == 'bucket1', 'tools tab (craft): ' .. stockItems(hop))
 assert(m.props.output.props.item == 'bucket1' and m.props.output.props.count == 5 and m.props.recipes[2].props.item == 'waterproof', 'bucket price')
+find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
+hop.props.stock_ui[4].scripts.click(hop.props.stock_ui[4])
 -- a locked item can't be picked
 hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
-assert(m.props.output.props.item == 'bucket1', 'locked item was picked')
+assert(m.props.output.props.item == 'hammer1', 'locked item was picked')
 hop.props.unlocks.mag_unlock = true
 hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
 assert(m.props.output.props.item == 'mag', 'unlocked item not picked')
--- Machines tab
+-- Machines tab (Craft)
+find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
+assert(find('mb_shoptab', 2).visible and find('mb_shoptab', 3).visible, 'craft tabs')
 find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
 assert(hop.props.stock_ui[1].props.item == 'composter', 'machines tab: ' .. stockItems(hop))
 assert(find('mb_shoptab', 2).scripts.tooltip().title == 'Machines')
@@ -122,6 +129,7 @@ assert(find('mb_shoptab', 2).scripts.tooltip().title == 'Machines')
 G.world = 'dream'; find('mb_shoptab', 3).scripts.click(find('mb_shoptab', 3))
 assert(stockItems(hop):find('zen12') and not stockItems(hop):find('zen11'), 'world filter: ' .. stockItems(hop))
 G.world = 'awake'
+find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
 -- buying through our trade: the critter is taken, the item given with full durability
 find('mb_shoptab', 1).scripts.click(find('mb_shoptab', 1))
 hop.props.stock_ui[4].scripts.click(hop.props.stock_ui[4])  -- hammer1
@@ -139,7 +147,8 @@ reg.changed('preset_mudcow')
 assert(find('mb_shopmode', 1).visible and find('mb_shopmode', 1).props.mode == 'buy', 'buy at the bottom')
 assert(find('mb_shopmode', 2).props.mode == 'craft' and not find('mb_shopmode', 3).visible, 'craft above buy')
 find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
-assert(stockItems(hop) == 'hammer_prop', 'craft tab: ' .. stockItems(hop))
+assert(stockItems(hop) == 'bucket1,hammer_prop', 'craft tab: ' .. stockItems(hop))
+hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
 assert(m.props.recipes[1].props.item == 'hammer1' and m.props.recipes[2].props.item == 'log' and m.props.recipes[2].props.count == 5)
 give('hammer1', 0); give('log', 5)
 hop:call('change')

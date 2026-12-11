@@ -12,7 +12,7 @@ Using mods does not disable achievements in Mudborne.
 - **Ribbit and Tongue binds:** two new Controls rows. Ribbit (Space) uses the game's own rebind button; Tongue (right click by default) can be any key or mouse button 2–5, and right click stops eating once it's moved.
 - **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a gear button beside their tick and cross.
 - **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture) and, where a preset adds them, Buy / Craft / Sell mode buttons at the bottom of that column. Pick a preset in QoL's settings:
-  - **Vanilla Sorted:** the game's exact stock and prices, sorted into tabs.
+  - **Vanilla Sorted:** the game's exact stock and prices, sorted into tabs. Anything paid for with a single bug or frog (the game's currency) is under **Buy**; anything made from materials is under **Craft**.
   - **Mudcow:** adds Craft (for example the Renovation tools from a vanilla tool plus logs) and, later, Sell.
   - **Mudcow Overhaul:** Mudcow with reworked vanilla prices.
 - **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode, stocked from `bench.json` (customise it as `mudcow_shop_bench.json`). With the Mudcow presets, Hopert sells it under Machines. Placed benches are kept in `mods/data`, not the game's save.

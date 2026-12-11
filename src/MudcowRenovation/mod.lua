@@ -214,12 +214,12 @@ end
 
 local function setupProps(id)
   -- keep the old Spade item defined so any left in a save can't crash the game
-  tn.class.texture:new('mb_spade_tex', id .. '/spade.png')
-  tn.class.sprite:new('sp_' .. SPADE .. '_item', 'mb_spade_tex', 0, 0, 16, 16, 2)
-  tn.class.sprite:new('sp_mouse_' .. SPADE, 'mb_spade_tex', 32, 0, 16, 16, 1)
+  tn.class.texture:new('mb_prop_tools', id .. '/prop_tools.png')
+  -- (it borrows the Landscaper's Shovel's sprites; it's removed on load anyway)
+  tn.class.sprite:new('sp_' .. SPADE .. '_item', 'mb_prop_tools', 0, 0, 16, 16, 2)
+  tn.class.sprite:new('sp_mouse_' .. SPADE, 'mb_prop_tools', 64, 0, 16, 16, 1)
   game.g.dictionary[SPADE] = { oid = SPADE, category = 'tools', singular = true }
 
-  tn.class.texture:new('mb_prop_tools', id .. '/prop_tools.png')
   tn.class.sprite:new('sp_shovel_prop_item', 'mb_prop_tools', 0, 0, 16, 16, 2)
   tn.class.sprite:new('sp_hammer_prop_item', 'mb_prop_tools', 32, 0, 16, 16, 2)
   tn.class.sprite:new('sp_mouse_shovel_prop', 'mb_prop_tools', 64, 0, 16, 16, 1)

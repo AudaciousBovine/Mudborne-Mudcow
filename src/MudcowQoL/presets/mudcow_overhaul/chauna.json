@@ -1,14 +1,14 @@
 {
   "name": "chauna",
-  "modes": ["buy"],
+  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "flute", "buy": [["frog24", 1]]}
     ]},
     { "id": "machine", "icon": "cultivator", "items": [
-      {"item": "predictor2", "buy": [["frog4", 1], ["frog8", 1]]},
-      {"item": "projector2", "buy": [["frog5", 1], ["frog9", 1]]},
-      {"item": "analyser3", "buy": [["frog6", 1], ["frog11", 1]]}
+      {"item": "predictor2", "craft": [["frog4", 1], ["frog8", 1]]},
+      {"item": "projector2", "craft": [["frog5", 1], ["frog9", 1]]},
+      {"item": "analyser3", "craft": [["frog6", 1], ["frog11", 1]]}
     ]},
     { "id": "furniture", "icon": "crate1", "items": [
       {"item": "sign2", "buy": [["frog1", 1]], "count": 3},
@@ -16,9 +16,9 @@
       {"item": "carpet1", "world": "awake", "buy": [["frog2", 1]], "count": 20},
       {"item": "carpet2", "world": "awake", "buy": [["frog3", 1]], "count": 20},
       {"item": "carpet3", "world": "awake", "buy": [["frog4", 1]], "count": 20},
-      {"item": "seat1", "world": "awake", "buy": [["frog1", 1], ["flora1", 1]]},
-      {"item": "seat2", "world": "awake", "buy": [["frog3", 1], ["flora1", 1]]},
-      {"item": "seat3", "world": "awake", "buy": [["frog5", 1], ["flora1", 1]]},
+      {"item": "seat1", "world": "awake", "craft": [["frog1", 1], ["flora1", 1]]},
+      {"item": "seat2", "world": "awake", "craft": [["frog3", 1], ["flora1", 1]]},
+      {"item": "seat3", "world": "awake", "craft": [["frog5", 1], ["flora1", 1]]},
       {"item": "plush1", "world": "awake", "buy": [["frog1", 1]]},
       {"item": "plush2", "world": "awake", "buy": [["frog2", 1]]},
       {"item": "plush4", "world": "awake", "buy": [["frog4", 1]]},
@@ -34,9 +34,9 @@
       {"item": "carpet4", "world": "dream", "buy": [["frog5", 1]], "count": 20},
       {"item": "carpet5", "world": "dream", "buy": [["frog6", 1]], "count": 20},
       {"item": "carpet6", "world": "dream", "buy": [["frog7", 1]], "count": 20},
-      {"item": "seat4", "world": "dream", "buy": [["frog8", 1], ["flora1", 1]]},
-      {"item": "seat5", "world": "dream", "buy": [["frog9", 1], ["flora1", 1]]},
-      {"item": "seat6", "world": "dream", "buy": [["frog11", 1], ["flora1", 1]]},
+      {"item": "seat4", "world": "dream", "craft": [["frog8", 1], ["flora1", 1]]},
+      {"item": "seat5", "world": "dream", "craft": [["frog9", 1], ["flora1", 1]]},
+      {"item": "seat6", "world": "dream", "craft": [["frog11", 1], ["flora1", 1]]},
       {"item": "plush3", "world": "dream", "buy": [["frog3", 1]]},
       {"item": "plush6", "world": "dream", "buy": [["frog6", 1]]},
       {"item": "plush7", "world": "dream", "buy": [["frog7", 1]]},

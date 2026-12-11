@@ -3,7 +3,8 @@
     python tools/gen_shop_presets.py <path to Mudborne/game>
 
 vanilla_sorted: every vendor's exact stock and prices, sorted into Tool /
-Machine / Furniture tabs. mudcow + mudcow_overhaul start from it and add the
+Machine / Furniture tabs, and into Buy (a single bug or frog, or free) or Craft
+(anything made from materials). mudcow + mudcow_overhaul start from it and add the
 Craft recipes below (edit those presets by hand afterwards; this script only
 rewrites vanilla_sorted unless --all is given).
 """
@@ -54,6 +55,14 @@ def price(oid):
         if ing and ing[1]: out.append([ing[1], ing[2]])
     return out, r[1]
 
+def is_currency(oid):
+    return oid.startswith('critter') or oid.startswith('frog')
+
+def mode_of(price):
+    if len(price) == 0: return 'buy'
+    if len(price) == 1 and is_currency(price[0][0]): return 'buy'
+    return 'craft'
+
 def vendor_file(npc):
     awake, dream = stock_lists(npc)
     order = []
@@ -67,12 +76,15 @@ def vendor_file(npc):
         if buy is None: continue
         e = { 'item': oid }
         if (oid in awake) != (oid in dream): e['world'] = 'awake' if oid in awake else 'dream'
-        e['buy'] = buy
+        # bugs and frogs are the currency: one of them alone is a Buy, anything
+        # else is made from materials, so it's a Craft (free items are a Buy)
+        e[mode_of(buy)] = buy
         if count and count > 1: e['count'] = count
         tabs[tab_of(oid, d['category'])].append(e)
+    used = { m for t in tabs.values() for e in t for m in ('buy', 'craft') if m in e }
     return {
         'name': VENDORS[npc],
-        'modes': ['buy'],
+        'modes': [m for m in ('buy', 'craft') if m in used],
         'tabs': [ { 'id': t, 'icon': icon, 'items': tabs[t] } for t, icon in TABS if tabs[t] ],
     }
 
@@ -84,8 +96,8 @@ CRAFTS = {
               ('tool', { 'item': 'shovel_prop2', 'craft': [['shovel2', 1], ['log', 10]] }) ],
 }
 
-# Mudcow: Hopert sells the crafting bench (placeholder price)
-BENCH_BUY = { 'item': 'mudcow_bench', 'buy': [['log', 10], ['crate1', 1]] }
+# Mudcow: Hopert makes the crafting bench (placeholder price; materials, so Craft)
+BENCH_BUY = { 'item': 'mudcow_bench', 'craft': [['log', 10], ['crate1', 1]] }
 # what the bench itself crafts
 BENCH_FILE = {
     'name': 'bench', 'modes': ['craft'],
@@ -116,7 +128,7 @@ for npc, name in VENDORS.items():
                 for t in data['tabs']:
                     if t['id'] == 'machine': t['items'].append(BENCH_BUY)
             if npc in CRAFTS:
-                data['modes'] = ['buy', 'craft']
+                if 'craft' not in data['modes']: data['modes'].append('craft')
                 for tab, e in CRAFTS[npc]:
                     for t in data['tabs']:
                         if t['id'] == tab: t['items'].append(e)
