@@ -7,6 +7,10 @@
 -- Mod settings: the Modding menu is widened and any Mudcow mod with settings gets
 -- a gear button beside its tick and cross to change its settings in game.
 --
+-- Adds Ribbit (Space) and Tongue (right click) to the Controls menu. Ribbit is the
+-- game's own action; Tongue is hard-wired to right click in the game, so its
+-- binds are kept here and pressing one eats like a right click does.
+--
 -- Also fixes a vanilla bug: the Controls menu's "Reset Mappings" button never
 -- saved, so the old binds came back on restart. It now saves.
 --
@@ -37,6 +41,7 @@ local ACTIONS = {
 }
 
 local DATA_FILE = 'dual_binds.json'
+local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -44,6 +49,7 @@ local binding = nil       -- action currently waiting for a key
 local menuMouse           -- defined with the Controls menu code below
 local settingsMouse, settingsKey   -- defined with the mod settings code below
 local flash = {}          -- [ACTION] = time left showing the error state
+local block_rclick_eat = false    -- set while a right click goes through the game
 
 ----------------------------------------------------------------------------
 -- helpers
@@ -55,6 +61,7 @@ end
 
 local function keyLabel(k)
   if k == nil or k == '' then return '-' end
+  if k == 'mouse2' then return 'R CLICK' end
   if k:find('mouse') == 1 then return 'MOUSE' .. k:sub(6) end
   local loc = game.g.locale and game.g.locale['ui_label_key_' .. k:lower()]
   if loc then return loc end
@@ -67,13 +74,53 @@ local function primaryOf(action)
   return cfgv and cfgv[1] or ''
 end
 
+-- the Tongue's main bind (binds.TONGUE is its second one)
+local function tongueMain()
+  return binds.TONGUE_MAIN or TONGUE_DEFAULT
+end
+
+local function bindOf(act)
+  if act == 'TONGUE_MAIN' then return tongueMain() end
+  return binds[act]
+end
+
 local function inUse(k, except)
   for _, a in ipairs(ACTIONS) do
     local act = a[1]
     if primaryOf(act) == k then return act end
     if act ~= except and binds[act] == k then return act end
   end
+  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE' }) do
+    if act ~= except and bindOf(act) == k then return act end
+  end
   return nil
+end
+
+local function isTongueKey(k)
+  return k ~= nil and (k == tongueMain() or k == binds.TONGUE)
+end
+
+-- eat, with the same rules the game's right click uses
+local function doEat()
+  local p = game.g.player
+  if game.g.game_state ~= 'GAME' or not p or game.g.cutscene or game.g.paused then return end
+  if game.g.highlighted_menu ~= nil or game.g.book ~= nil then return end
+  if p.props.nom == false and p.props.can_nom and not p.props.sleeping then
+    p:call('eat')
+  end
+end
+
+-- right click only eats while Tongue is still bound to it
+local function wrapEat()
+  local p = game.g.player
+  local sc = p and p.scripts
+  if not sc or not sc.eat or sc.mb_eat_wrapped then return end
+  local orig_eat = sc.eat
+  sc.eat = function(...)
+    if block_rclick_eat then return nil end
+    return orig_eat(...)
+  end
+  sc.mb_eat_wrapped = true
 end
 
 local function inside(mx, my, x, y, w, h)
@@ -92,7 +139,7 @@ local function tryBind(token)
   local act = binding
   if not act then return end
   if token == nil then
-    binds[act] = nil
+    binds[act] = nil         -- for TONGUE_MAIN this means back to right click
   else
     local used = inUse(token, act)
     if used then
@@ -155,6 +202,10 @@ local function patchEvents()
     local typing = (game.g.console or '') ~= '' or game.g.remap ~= nil or game.g.game_state ~= 'GAME'
       or (game.g.highlighted_menu and game.g.highlighted_menu.inst
           and (game.g.highlighted_menu.inst.oid == 'sign2' or game.g.highlighted_menu.inst.oid == 'postit'))
+    if not typing and isTongueKey(k) then
+      doEat()
+      return nil
+    end
     if not typing then
       for _, a in ipairs(ACTIONS) do
         if binds[a[1]] == k then
@@ -177,6 +228,22 @@ local function patchEvents()
   game.event.mouse = function(mtype, x, y, btn, ...)
     if settingsMouse(mtype, btn) then return nil end
     if menuMouse(mtype, btn) then return nil end
+    -- Tongue on a mouse button
+    if btn and btn >= 2 and mtype == 'pressed' and game.g.game_state == 'GAME' then
+      local token = 'mouse' .. tostring(btn)
+      if btn >= 3 and isTongueKey(token) then
+        doEat()
+        return nil
+      end
+      if btn == 2 and not isTongueKey('mouse2') then
+        wrapEat()
+        block_rclick_eat = true
+        local ok, res = pcall(orig_mouse, mtype, x, y, btn, ...)
+        block_rclick_eat = false
+        if not ok then error(res, 0) end
+        return res
+      end
+    end
     -- extra mouse buttons bound to an action behave like that action's key
     if btn and btn >= 3 then
       local token = 'mouse' .. tostring(btn)
@@ -205,7 +272,12 @@ local MENU_SLOTS = {
   { 'INVENTORY', 134, 29, 'd' }, { 'TARGET', 134, 47, 'd' },
   { 'BOOK1', 134, 65, 's' }, { 'BOOK2', 147, 65, 's' }, { 'BOOK3', 160, 65, 's' }, { 'BOOK4', 173, 65, 's' },
   { 'ESCAPE', 134, 89, 'd' }, { 'SHIFT', 134, 107, 'd' }, { 'TRASH', 134, 125, 'd' }, { 'RESPAWN', 134, 143, 'd' },
+  { 'SPACE', 134, 161, 'd' }, { 'TONGUE', 134, 179, 'd' },
+  -- the Tongue's main bind lives in the first column (5th field: first column)
+  { 'TONGUE_MAIN', 134, 179, 'd', true },
 }
+local EXTRA_H = 36           -- two new rows: Ribbit + Tongue
+local VANILLA_BTN_Y = { input = 165, reset = 186, back = 207 }
 local menu_mx, menu_my = nil, nil
 local menu_layout = nil      -- 'wide' or 'vanilla'
 
@@ -220,10 +292,14 @@ end
 local ARROWS = { up = true, down = true, left = true, right = true }
 
 -- like the game's own buttons: 'd' slots are small (right-aligned) for a single
--- character or arrow key, and long for anything else
+-- character or arrow key, and long for anything else; empty ones match column one
 local function slotSize(slot)
   if slot[4] ~= 'd' then return slot[4] end
-  local k = binds[slot[1]]
+  local k = bindOf(slot[1])
+  -- an empty second slot takes the shape of the first column's button
+  if (k == nil or k == '') and not slot[5] then
+    k = slot[1] == 'TONGUE' and tongueMain() or primaryOf(slot[1])
+  end
   if k == nil or k == '' or #k == 1 or ARROWS[k] then return 's' end
   return 'l'
 end
@@ -233,7 +309,7 @@ local function slotRect(slot)
   local x = slot[2]
   if slot[4] == 'd' and size == 's' then x = 173 end
   local w = size == 's' and 13 or 52
-  return menu_mx + x + COL2, menu_my + slot[3], w, 15
+  return menu_mx + x + (slot[5] and 0 or COL2), menu_my + slot[3], w, 15
 end
 
 local function slotAt(mx, my)
@@ -264,7 +340,7 @@ local function drawSecondColumn()
     if flash[act] and flash[act] > 0 then frame = 4 end
     tn.draw.sprite(spr, frame, x, y)
     if binding ~= act then
-      local k = binds[act]
+      local k = bindOf(act)
       if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
         tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
       elseif k then
@@ -282,14 +358,16 @@ local function drawWideBackground(menu, mx, my)
   local titlex = math.floor((MENU_W + 2 - 150) / 2)
   tn.draw.sprite('sp_button_name', 1, mx + titlex + 5, my - 18)
   tn.draw.text(L['ui_menu_controls'], mx + titlex, my - 17, nil, nil, 150, 'center')
-  tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, 158)
+  tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, 158 + EXTRA_H)
   local rows = {
     { 'ui_control_label1', 6 }, { 'ui_control_label2', 30 }, { 'ui_control_label3', 48 },
     { 'ui_control_label4', 66 }, { 'ui_control_label5', 90 }, { 'ui_control_label6', 108 },
     { 'ui_control_label7', 126 }, { 'control_map_respawn', 144 },
   }
+  table.insert(rows, { 'Ribbit', 162 })
+  table.insert(rows, { 'Tongue', 180 })
   for i, r in ipairs(rows) do
-    tn.draw.text(L[r[1]], mx + 8, my + r[2], grey)
+    tn.draw.text(L[r[1]] or r[1], mx + 8, my + r[2], grey)
     if i > 1 then
       tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + r[2] - 3, 0, MENU_W - 5, 1)
     end
@@ -299,7 +377,22 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.sprite('sp_controls_key', 1, mx + 135 + COL2, my + 19)
   tn.draw.sprite('sp_controls_key', 2, mx + 135 + COL2, my + 79)
   -- faint line between the two columns
-  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + 4, 0, 1, 150)
+  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + 4, 0, 1, 150 + EXTRA_H)
+end
+
+-- size a game rebind button to its key: small for one character or an arrow
+local function fitRemap(r)
+  if not (r and r.props and r.props.dynamic and r.reposition) then return end
+  local k = primaryOf(r.props.remap)
+  local small = #k == 1 or ARROWS[k] == true
+  local spr = small and 'sp_button_controls_s' or 'sp_button_controls_l'
+  local sp = tn.internals.sprites[spr]
+  if not sp then return end
+  r.sprite_id = spr
+  r.bbox.r = sp.width - 1
+  r.bbox.b = sp.height - 1
+  r.props.width = small and 14 or 53
+  r:reposition(small and 173 or 134, r.oy)
 end
 
 local function patchControlsMenu()
@@ -313,9 +406,18 @@ local function patchControlsMenu()
     cm.reset.scripts.click = function(...)
       local res = orig_click(...)
       game.world.saveSettings()
+      binds.TONGUE_MAIN = nil          -- Tongue back to right click too
+      save()
       return res
     end
   end
+  -- Ribbit uses the game's own rebind button (the game resets it with the rest)
+  if game.class.ui_remap and not cm.mb_ribbit then
+    cm.mb_ribbit = game.class.ui_remap:new(134, 161, cm, 'sp_button_controls_l', 'remap_space', true, 'space')
+  end
+  -- the game only sizes its resizable buttons after a rebind or reset (Respawn
+  -- starts long even though its key is R), so size them all to their key now
+  for _, r in ipairs(game.g.remaps or {}) do fitRemap(r) end
   local orig_draw = cm.scripts.draw
   cm.scripts.draw = function(menu, mx, my, bg)
     if not keyboardMode() then
@@ -336,9 +438,11 @@ local function layoutControlsMenu()
   local cm = controlsMenu()
   if not cm then return end
   local want = keyboardMode() and 'wide' or 'vanilla'
+  -- the game only shows/hides its own 14 rebind buttons
+  if cm.mb_ribbit then cm.mb_ribbit.visible = want == 'wide' end
   if want == 'wide' then
     local rx = math.floor((game.g.game_width - (MENU_W + 5)) / 2)
-    local ry = math.floor((game.g.game_height - 200) / 2)
+    local ry = math.floor((game.g.game_height - (200 + EXTRA_H)) / 2)
     if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
   end
   if menu_layout ~= want then
@@ -352,7 +456,8 @@ local function layoutControlsMenu()
     local bx = want == 'wide' and math.floor((MENU_W + 2 - 150) / 2) or 20
     for _, name in ipairs({ 'input', 'reset', 'back' }) do
       local b = cm[name]
-      if b and b.reposition then b:reposition(bx, b.oy) end
+      local y = VANILLA_BTN_Y[name] + (want == 'wide' and EXTRA_H or 0)
+      if b and b.reposition then b:reposition(bx, y) end
     end
   end
 end
@@ -361,6 +466,18 @@ menuMouse = function(mtype, btn)
   local cm = controlsMenu()
   if not cm or not cm.is_open or not keyboardMode() or not menu_mx then return false end
   if mtype ~= 'pressed' then return false end
+  -- right click while rebinding the Tongue binds right click
+  if btn == 2 and (binding == 'TONGUE' or binding == 'TONGUE_MAIN') then
+    blockEngineClick()
+    tryBind('mouse2')
+    return true
+  end
+  -- an extra mouse button while rebinding binds it, even over the slot itself
+  if binding and btn >= 3 then
+    blockEngineClick()
+    tryBind('mouse' .. tostring(btn))
+    return true
+  end
   local slot = slotAt(game.g.mouse.x, game.g.mouse.y)
   if slot then
     blockEngineClick()
@@ -729,6 +846,7 @@ M.load = function(id)
 end
 
 M.step = function(dt)
+  wrapEat()
   layoutControlsMenu()
   layoutModdingMenu()
   for k, v in pairs(flash) do

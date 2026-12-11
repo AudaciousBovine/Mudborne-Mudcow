@@ -29,7 +29,7 @@ G.player.scripts.equipped = function() return hand end
 local keylog = {}
 game.event.key = function(k) table.insert(keylog,k) end
 local mouselog = {}
-game.event.mouse = function(t,x,y,b) table.insert(mouselog,t..b) end
+game.event.mouse = function(t,x,y,b) table.insert(mouselog,t..b); if b==2 and t=='pressed' and _G.VANILLA_EAT and G.player then G.player:call('eat') end end
 G.input = setmetatable({ config={ UP={'w',''}, DOWN={'s',''}, SHIFT={'lshift',''}, INVENTORY={'e','start'} }, mode=1 }, tn.class.input)
 
 -- mushroom spawns
@@ -64,8 +64,25 @@ print('wildlife ok')
 
 ----------------------------------------------------------------
 local moved = {}
+local function btn(y) return { oy=y, reposition=function(self, x, y) self.ox=x; self.oy=y end } end
 local cm = { is_open=true, rel_x=0, rel_y=0, scripts={ draw=function() end },
-  reset={ oy=186, reposition=function() end, scripts={ click=function() end } } }
+  input=btn(165), back=btn(207),
+  reset={ oy=186, reposition=function(self, x, y) self.oy=y end, scripts={ click=function() end } } }
+local remaps_made = {}
+local function mkRemap(x, y, spr, typ, dyn, def)
+  local r = { ox=x, oy=y, sprite_id=spr, type=typ, visible=true, bbox={}, props={ remap=typ:gsub('remap_',''):upper(), default=def, width=53, dynamic=dyn } }
+  function r:reposition(x, y) self.ox=x; self.oy=y end
+  return r
+end
+game.class.ui_remap = { new=function(self, x, y, menu, spr, typ, dyn, def)
+  local r = mkRemap(x, y, spr, typ, dyn, def)
+  table.insert(remaps_made, r); table.insert(G.remaps, r); return r end }
+tn.class.sprite:new('sp_button_controls_s','x',0,0,13,15,4)
+tn.class.sprite:new('sp_button_controls_l','x',0,0,52,15,4)
+-- the game's own Respawn button starts long even though its key is R
+G.input.config.RESPAWN = { 'r', '' }
+local respawn = mkRemap(134, 143, 'sp_button_controls_l', 'remap_respawn', true, 'r')
+G.remaps = { respawn }
 function cm:relative(x,y) self.rel_x=x; self.rel_y=y end
 G.controller = { props = { controls = cm } }
 game.world.saveSettings = function() end
@@ -80,6 +97,60 @@ assert(G.input:held('UP') == true, 'secondary not held')
 assert(G.input:held('DOWN') == false)
 print('dual binds ok, store:', H.store['dual_binds.json'].UP)
 D.step(1)
+
+-- Ribbit: the game's own rebind button for SPACE, under Respawn
+assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 161, 'ribbit remap missing')
+assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
+assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
+-- the menu grew: bottom buttons moved down 36
+G.game_state='HOME'; D.step(0.01)
+assert(cm.input.oy == 201 and cm.reset.oy == 222 and cm.back.oy == 243, 'buttons not moved: '..tostring(cm.input.oy))
+cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
+-- empty second slots match the first column: LSHIFT is long, so its empty slot is too
+G.mouse.x, G.mouse.y = 100+134+60+3, 50+107+3
+game.event.mouse('pressed',0,0,1); game.event.key('k')
+assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty long slot not where expected')
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+107+3
+game.event.mouse('pressed',0,0,2)
+assert(H.store['dual_binds.json'].SHIFT == nil)
+-- Tongue: rebind the main bind (first column) to F
+G.mouse.x, G.mouse.y = 100+134+3, 50+179+3
+game.event.mouse('pressed',0,0,1); game.event.key('f')
+assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
+-- pressing F in game eats; right click no longer does
+cm.is_open=false; G.game_state='GAME'
+local eats = 0
+G.player.props.nom = false; G.player.props.can_nom = true
+G.player.scripts.eat = function() eats = eats + 1 end
+D.step(0.01)
+local nk = #keylog
+game.event.key('f')
+assert(eats == 1 and #keylog == nk, 'tongue key did not eat (or leaked)')
+_G.VANILLA_EAT = true
+game.event.mouse('pressed',0,0,2)
+assert(eats == 1, 'right click still ate after rebinding')
+-- second column: rebinding with a right click gives the Tongue right click back
+cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3   -- empty: same shape as 'F' (small)
+game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,2)
+assert(H.store['dual_binds.json'].TONGUE == 'mouse2', 'tongue second bind not right click')
+cm.is_open=false; G.game_state='GAME'
+game.event.mouse('pressed',0,0,2)
+assert(eats == 2, 'right click should eat again')
+-- a mouse button 4 bind eats too
+cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
+G.mouse.x, G.mouse.y = 100+173+3, 50+179+3     -- 'F' is one character: small slot
+game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,4)
+assert(H.store['dual_binds.json'].TONGUE_MAIN == 'mouse4')
+cm.is_open=false; G.game_state='GAME'; game.event.mouse('pressed',0,0,4)
+assert(eats == 3, 'mouse 4 did not eat')
+-- Reset Mappings puts the Tongue back on right click
+cm.reset.scripts.click()
+assert(H.store['dual_binds.json'].TONGUE_MAIN == nil, 'reset did not restore the tongue')
+_G.VANILLA_EAT = false
+G.player.scripts.eat = nil
+cm.is_open=true
+print('ribbit + tongue ok')
 
 ----------------------------------------------------------------
 -- an existing bed (made before mods load) with the vanilla menu
