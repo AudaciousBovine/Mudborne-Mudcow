@@ -1,0 +1,19 @@
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# editors
+.vscode/
+.idea/
+*.swp
+
+# packaged releases
+*.zip
+dist/
+
+# per-save data the mods write in game (lives in %APPDATA%\Mudborne\mods\data)
+data/
+
+# python test cache
+__pycache__/

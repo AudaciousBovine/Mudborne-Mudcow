@@ -1,0 +1,64 @@
+local G = game.g
+local H = _H
+game.event.key = function(k) end
+game.event.mouse = function() end
+game.world.resetGame=function() end; game.world.saveSettings=function() end
+game.world.setWorld=function() end; game.world.loadFromSave=function() end
+game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() end
+game.class.critter = { deactivate=function() end }
+G.input = setmetatable({ config={ UP={'w',''} }, mode=1 }, tn.class.input)
+G.audio = { call=function() end }
+G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowQoL', active=true, valid=true }, { id='3537675269', active=true, valid=true } }
+local function uib(x,y,spr,menu,typ) local b={ox=x,oy=y,type=typ,scripts={}}; function b:reposition(x,y) self.ox=x self.oy=y end; return b end
+game.class.ui_button = { new=function(self,...) return uib(...) end }
+local menu = { mods={}, scripts={}, rel_x=215, rel_y=50, back={oy=241, reposition=function(self,x,y) self.ox=x end} }
+function menu:relative(x,y) self.rel_x=x self.rel_y=y end
+menu.scripts.refresh = function(m)
+  m.mods = {}
+  for i,info in ipairs(G.mods) do
+    local row = { ox=7, oy=77+(i-1)*29, voffset_x=0, voffset_y=0, bbox={w=202,r=201}, scripts={}, props={ mod=info, buttons={} } }
+    if info.valid ~= false then table.insert(row.props.buttons, uib(7+152, row.oy+7, 'tick', m, 'mod_activate')); table.insert(row.props.buttons, uib(7+175, row.oy+7, 'cross', m, 'mod_deactivate')) end
+    table.insert(m.mods, row)
+  end
+end
+function menu:call(n,...) return self.scripts[n](self,...) end
+local cm = { scripts={ draw=function() end }, rel_x=0, rel_y=0 }
+function cm:relative(x,y) self.rel_x=x self.rel_y=y end
+G.controller = { props = { modding=menu, controls=cm } }
+G.game_state='HOME'
+-- QoL loads first, wildlife after (like the real load order)
+local Q = loadMod('' .. MODS .. '/MudcowQoL/mod.lua','mods/MudcowQoL')
+local W = loadMod('' .. MODS .. '/MudcowPersistentNature/mod.lua','mods/MudcowPersistentNature')
+Q.step(0.01)  -- notices the new registration and refreshes
+local gear = nil
+for _,row in ipairs(menu.mods) do for _,b in ipairs(row.props.buttons) do if b.type=='mudcow_settings' then gear={b,row.props.mod.id} end end end
+assert(gear and gear[2]=='MudcowPersistentNature', 'no gear on wildlife')
+local n=0 for _,row in ipairs(menu.mods) do for _,b in ipairs(row.props.buttons) do if b.type=='mudcow_settings' then n=n+1 end end end
+assert(n==1, 'gear on wrong mods: '..n)
+local row1 = menu.mods[1]
+assert(row1.props.buttons[1].ox == 7+152+26 and row1.props.buttons[3].ox == 7+155, 'button layout')
+assert(menu.rel_x == math.floor((640-236)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')
+tn.internals.sprites['sp_ui_mod'] = { texture={}, frames={ love.graphics.newQuad(0,0,202,28), love.graphics.newQuad(0,28,202,28) } }
+tn.internals.view = { draw_x=0, draw_y=0 }; tn.highlighted = tn.highlighted or {}
+row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.author='A'
+row1.scripts.draw(row1)
+menu.scripts.draw(menu, 10, 10, true); menu.scripts.draw(menu, 10, 10, false)
+gear[1].scripts.click()
+Q.draw('ui')
+-- click the first toggle (insects_stay): rows at pnl_y+8, main rect right-52
+menu.x, menu.y = 100, 40
+local px = 100+1; local py = 40; local W = 236
+G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+3
+game.event.mouse('pressed',0,0,1)
+local saved = H.store['mudcow_settings_MudcowPersistentNature.json']
+assert(saved and saved.insects_stay == false, 'toggle not saved')
+-- number +: max_insects (row 4)
+G.mouse.x, G.mouse.y = px+W-10-13+4, py+10+3*18+3
+game.event.mouse('pressed',0,0,1)
+assert(H.store['mudcow_settings_MudcowPersistentNature.json'].max_insects == 450, 'number not changed')
+game.event.key('escape')
+G.mouse.x, G.mouse.y = 0,0
+game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
+-- reload applies saved values
+local W2 = loadMod('' .. MODS .. '/MudcowPersistentNature/mod.lua','mods/MudcowPersistentNature')
+print('settings ok')
