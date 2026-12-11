@@ -26,7 +26,7 @@
       {"item": "bughotel3", "buy": [["mushroom13", 1], ["mushroom3", 1], ["crate2", 1]], "count": 2},
       {"item": "stagnator", "buy": [["mushroom9", 1], ["log", 5]]}
     ]},
-    { "id": "furniture", "icon": "seat1", "items": [
+    { "id": "furniture", "icon": "crate1", "items": [
       {"item": "planter1", "world": "awake", "buy": [["mushroom5", 1], ["log", 1]], "count": 3},
       {"item": "planter2", "world": "awake", "buy": [["mushroom6", 1], ["log", 1]], "count": 3},
       {"item": "plinth1", "buy": [["mushroom5", 1], ["log", 1]], "count": 3},

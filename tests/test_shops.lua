@@ -136,9 +136,9 @@ print('shop buy ok')
 local reg = G.mudcow.settings.MudcowQoL
 reg.cfg.preset_vanilla_sorted = false; reg.cfg.preset_mudcow = true
 reg.changed('preset_mudcow')
-assert(find('mb_shopmode', 1).visible and find('mb_shopmode', 1).props.mode == 'craft', 'craft mode button')
-assert(find('mb_shopmode', 2).props.mode == 'buy' and not find('mb_shopmode', 3).visible)
-find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
+assert(find('mb_shopmode', 1).visible and find('mb_shopmode', 1).props.mode == 'buy', 'buy at the bottom')
+assert(find('mb_shopmode', 2).props.mode == 'craft' and not find('mb_shopmode', 3).visible, 'craft above buy')
+find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
 assert(stockItems(hop) == 'hammer_prop', 'craft tab: ' .. stockItems(hop))
 assert(m.props.recipes[1].props.item == 'hammer1' and m.props.recipes[2].props.item == 'log' and m.props.recipes[2].props.count == 5)
 give('hammer1', 0); give('log', 5)
@@ -160,7 +160,8 @@ setmetatable(G.dictionary, nil)
 G.dictionary.crate1 = { oid = 'crate1' }; G.dictionary.log = { oid = 'log' }
 reg.changed('preset_mudcow')
 assert(stockItems(hop) == 'crate1', 'unknown item not skipped: ' .. stockItems(hop))
-find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))   -- bottom = sell
+assert(find('mb_shopmode', 1).props.mode == 'sell' and find('mb_shopmode', 2).props.mode == 'buy', 'order: sell, buy, craft from the bottom')
+find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
 assert(m.props.output.props.item == 'log' and m.props.output.props.count == 3 and m.props.recipes[1].props.item == 'crate1', 'sell recipe')
 give('crate1', 1)
 hop:call('change')

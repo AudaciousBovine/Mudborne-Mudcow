@@ -24,7 +24,7 @@
       {"item": "bugtrap", "buy": [["crate1", 1], ["log", 5], ["flora1", 5]]},
       {"item": "farmer", "buy": [["cultivator", 1], ["log", 5], ["waterproof", 5]]}
     ]},
-    { "id": "furniture", "icon": "seat1", "items": [
+    { "id": "furniture", "icon": "crate1", "items": [
       {"item": "bed", "buy": [["log", 5], ["reeds", 10]]},
       {"item": "crate1", "buy": [["log", 2], ["waterproof", 1]]},
       {"item": "crate2", "buy": [["log", 5], ["waterproof", 2]]},

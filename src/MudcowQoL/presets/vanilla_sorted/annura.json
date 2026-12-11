@@ -11,7 +11,7 @@
       {"item": "alchemist", "buy": [["flower5", 1], ["flower6", 1], ["cauldron", 1]]},
       {"item": "hibernator", "buy": [["flower3", 1], ["flower4", 1], ["bed", 1]]}
     ]},
-    { "id": "furniture", "icon": "seat1", "items": [
+    { "id": "furniture", "icon": "crate1", "items": [
       {"item": "crate3", "buy": [["flower1", 1], ["crate1", 1]]},
       {"item": "zen27", "world": "awake", "buy": [["flower12", 1]]},
       {"item": "zen2", "world": "awake", "buy": [["log", 1], ["flower2", 1]], "count": 3},

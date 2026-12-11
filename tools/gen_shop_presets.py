@@ -30,7 +30,7 @@ def tab_of(oid, cat):
     if cat in FURNITURE: return 'furniture'
     return 'machine'
 
-TABS = [ ('tool', 'hammer1'), ('machine', 'cultivator'), ('furniture', 'seat1') ]
+TABS = [ ('tool', 'hammer1'), ('machine', 'cultivator'), ('furniture', 'crate1') ]
 
 npc_src = open(os.path.join(GAME, 'mobjs/mo_npc.lua'), encoding='utf-8').read()
 stock_src = npc_src[npc_src.index('stock = function(self)'):npc_src.index('for s=1,#stock do')]

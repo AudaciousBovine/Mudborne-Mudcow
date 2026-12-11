@@ -10,7 +10,7 @@
       {"item": "projector2", "buy": [["frog5", 1], ["frog9", 1]]},
       {"item": "analyser3", "buy": [["frog6", 1], ["frog11", 1]]}
     ]},
-    { "id": "furniture", "icon": "seat1", "items": [
+    { "id": "furniture", "icon": "crate1", "items": [
       {"item": "sign2", "buy": [["frog1", 1]], "count": 3},
       {"item": "postit", "buy": [["frog3", 1]]},
       {"item": "carpet1", "world": "awake", "buy": [["frog2", 1]], "count": 20},

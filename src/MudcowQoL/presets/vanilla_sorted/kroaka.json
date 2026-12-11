@@ -18,7 +18,7 @@
       {"item": "precipitator2", "buy": [["critter17", 5], ["critter6", 5]]},
       {"item": "bugpile3", "buy": [["critter14", 1], ["log", 1]], "count": 3}
     ]},
-    { "id": "furniture", "icon": "seat1", "items": [
+    { "id": "furniture", "icon": "crate1", "items": [
       {"item": "barrel2", "buy": [["critter1", 1], ["log", 1]], "count": 3},
       {"item": "floor10", "buy": [["critter3", 1], ["flora4", 1]], "count": 10},
       {"item": "floor11", "buy": [["critter12", 1], ["flora3", 1]], "count": 10},

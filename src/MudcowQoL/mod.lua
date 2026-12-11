@@ -774,7 +774,9 @@ local PRESETS = {
   { 'mudcow', 'Shops: Mudcow' },
   { 'mudcow_overhaul', 'Shops: Mudcow Overhaul' },
 }
-local MODE_ICON = { buy = 'critter3', craft = 'log', sell = 'crate1' }
+local MODE_ICON = { craft = 'sp_mudcow_mode_craft', buy = 'sp_mudcow_mode_buy', sell = 'sp_mudcow_mode_sell' }
+local MODE_ORDER = { 'sell', 'buy', 'craft' }   -- bottom of the column upwards (Craft on top)
+local MODE_SPRITE_X = { craft = 0, buy = 16, sell = 32 }   -- left to right in mudcow_modes.png
 local MODE_NAME = { buy = 'Buy', craft = 'Craft', sell = 'Sell' }
 local MODE_DESC = {
   buy = 'Trade bugs and goods for items.',
@@ -1028,13 +1030,13 @@ local function shopTrade(btn)
   inst:call('change')
 end
 
-local function iconDraw(icon, selected, hovered, x, y)
+-- spr is a sprite id; an item id also works (its item icon is used)
+local function iconDraw(spr, selected, hovered, x, y)
   tn.draw.sprite('sp_shop_slot', 1, x, y)
   if hovered then tn.draw.sprite('sp_shop_slot', 2, x, y) end
   if selected then tn.draw.sprite('sp_shop_slot', 3, x, y) end
-  if icon and tn.internals.sprites['sp_' .. icon .. '_item'] then
-    tn.draw.sprite('sp_' .. icon .. '_item', 1, x + 1, y + 1)
-  end
+  if spr and not tn.internals.sprites[spr] then spr = 'sp_' .. spr .. '_item' end
+  if spr and tn.internals.sprites[spr] then tn.draw.sprite(spr, 1, x + 1, y + 1) end
 end
 
 -- show/hide the tab + mode buttons for this vendor's current data
@@ -1048,8 +1050,13 @@ local function layoutShopButtons(inst)
     local t = tabs[i]
     ui.visible = data and t ~= nil and #tabItems(data, t, st.mode) > 0 or false
   end
+  -- always Sell, Buy, Craft from the bottom up (whichever this vendor has)
+  local ordered = {}
+  for _, mode in ipairs(MODE_ORDER) do
+    for _, have in ipairs(modes) do if have == mode then table.insert(ordered, mode) end end
+  end
   for i, ui in ipairs(m.mb_modes) do
-    ui.props.mode = #modes > 1 and modes[#modes - i + 1] or nil
+    ui.props.mode = #ordered > 1 and ordered[i] or nil
     ui.visible = ui.props.mode ~= nil
   end
 end
@@ -1412,6 +1419,10 @@ M.load = function(id)
   registry()['MudcowQoL'] = { title = 'Quality Of Life', cfg = qol_cfg, items = items,
     file = 'mudcow_settings_MudcowQoL.json', changed = function() reloadShops() end }
   defineBench(id)
+  tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
+  for mode, x in pairs(MODE_SPRITE_X) do
+    tn.class.sprite:new(MODE_ICON[mode], 'mudcow_modes', x, 0, 16, 16, 1)
+  end
   local orig_reset = game.world.resetGame
   if orig_reset then
     game.world.resetGame = function(clear, ...)
