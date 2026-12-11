@@ -5,6 +5,7 @@ the same Lua the game runs on.
 
     python tests/run_tests.py
 """
+import json
 import os
 import sys
 
@@ -17,6 +18,27 @@ MODS = os.path.join(os.path.dirname(HERE), "src").replace("\\", "/")
 def run(*files):
     lua = luajit21.LuaRuntime()
     lua.globals().MODS = MODS
+
+    # real file reads + JSON for the shop presets
+    def py_read(mod_id, name):
+        path = os.path.join(MODS, str(mod_id).replace("mods/", ""), str(name))
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def to_lua(v):
+        if isinstance(v, dict):
+            return lua.table_from({k: to_lua(x) for k, x in v.items()})
+        if isinstance(v, list):
+            return lua.table_from([to_lua(x) for x in v])
+        return v
+
+    def py_json(text):
+        return to_lua(json.loads(text))
+
+    lua.globals().PYREAD = py_read
+    lua.globals().PYJSON = py_json
     for name in files:
         with open(os.path.join(HERE, name), encoding="utf-8") as f:
             lua.execute(f.read())
@@ -38,6 +60,7 @@ def main():
         sys.exit(1)
     run("stubs.lua", "run.lua", "test.lua")
     run("stubs.lua", "run.lua", "test_settings.lua")
+    run("stubs.lua", "run.lua", "test_shops.lua")
     print("all tests passed")
 
 

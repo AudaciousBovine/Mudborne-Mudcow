@@ -7,7 +7,7 @@ local function makeEnv(modid)
   env.mod = {
     save=function(d,n) store[n]=_H.deep(d) return true end,
     load=function(n) return _H.deep(store[n]) end,
-    read=function(id,n) return nil end,
+    read=function(id,n) if PYREAD and USE_PYREAD then return PYREAD(id,n) end return nil end,
   }
   return env
 end

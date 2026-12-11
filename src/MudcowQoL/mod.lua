@@ -585,6 +585,15 @@ local function saveEntry(entry)
 end
 
 local function setValue(entry, key, value)
+  -- toggles sharing a group work like radio buttons: one is always on
+  for _, it in ipairs(entry.items) do
+    if it.key == key and it.group then
+      if value ~= true then return end
+      for _, other in ipairs(entry.items) do
+        if other.group == it.group and other.key ~= key then entry.cfg[other.key] = false end
+      end
+    end
+  end
   entry.cfg[key] = value
   saveEntry(entry)
   if entry.changed then entry.changed(key) end
@@ -748,6 +757,409 @@ local function modPanelPos()
   return math.floor((game.g.game_width - MOD_PANEL_W) / 2), math.floor((game.g.game_height - (scroll_height + 100)) / 2)
 end
 
+
+----------------------------------------------------------------------------
+-- Shops: tabs down the left of every vendor, and Buy / Craft / Sell modes,
+-- all read from JSON files so the vendors can be fully customised.
+--
+-- Presets ship in MudcowQoL/presets/<preset>/<vendor>.json and are picked in
+-- QoL's settings. A file named mods/data/mudcow_shop_<vendor>.json replaces that
+-- vendor's preset file, so your own edits survive updates. See README.
+----------------------------------------------------------------------------
+
+local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
+local PRESETS = {
+  { 'vanilla_sorted', 'Shops: Vanilla Sorted' },
+  { 'mudcow', 'Shops: Mudcow' },
+  { 'mudcow_overhaul', 'Shops: Mudcow Overhaul' },
+}
+local MODE_ICON = { buy = 'critter3', craft = 'log', sell = 'crate1' }
+local MODE_NAME = { buy = 'Buy', craft = 'Craft', sell = 'Sell' }
+local MODE_DESC = {
+  buy = 'Trade bugs and goods for items.',
+  craft = 'Make items from materials.',
+  sell = 'Hand items over for resources.',
+}
+local TAB_NAME = { tool = 'Tools', machine = 'Machines', furniture = 'Furniture' }
+local SHOP_SHIFT = 22        -- width added on the left for the tab column
+local MAX_TABS, MAX_MODES = 4, 3
+
+local qol_cfg = { preset_vanilla_sorted = true, preset_mudcow = false, preset_mudcow_overhaul = false }
+local qol_id = nil
+local shop_data = {}         -- [npc oid] = vendor table, or false for vanilla
+local shop_state = {}        -- [npc oid] = { tab = n, mode = 'buy', entry = selected }
+
+local function activePreset()
+  for _, p in ipairs(PRESETS) do
+    if qol_cfg['preset_' .. p[1]] then return p[1] end
+  end
+  return 'vanilla_sorted'
+end
+
+local function decode(raw)
+  if type(raw) ~= 'string' then return nil end
+  local ok, d = pcall(tn.internals.json.decode, raw)
+  if ok and type(d) == 'table' then return d end
+  return nil
+end
+
+local function loadShops()
+  shop_data = {}
+  local preset = activePreset()
+  for oid, name in pairs(SHOP_NPCS) do
+    local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
+    local data = ok and type(mine) == 'table' and mine or nil
+    if not data and qol_id then
+      data = decode(mod.read(qol_id, 'presets/' .. preset .. '/' .. name .. '.json'))
+    end
+    shop_data[oid] = data or false
+  end
+end
+
+local function known(oid)
+  return type(oid) == 'string' and oid ~= '' and game.g.dictionary[oid] ~= nil
+end
+
+-- an entry shows if its item and every ingredient exist (so items from mods you
+-- don't have are skipped) and it belongs to this world
+local function entryShows(e, mode)
+  if type(e) ~= 'table' or not known(e.item) then return false end
+  if e.world and e.world ~= (game.g.world == 'dream' and 'dream' or 'awake') then return false end
+  local price = e[mode]
+  if mode == 'sell' then
+    return type(price) == 'table' and type(price.give) == 'table' and known(price.give[1])
+  end
+  if type(price) ~= 'table' then return false end
+  for _, ing in ipairs(price) do
+    if type(ing) ~= 'table' or not known(ing[1]) then return false end
+  end
+  return true
+end
+
+local function shopModes(data)
+  local out = {}
+  for _, m in ipairs(type(data.modes) == 'table' and data.modes or { 'buy' }) do
+    if MODE_NAME[m] then table.insert(out, m) end
+  end
+  if #out == 0 then out = { 'buy' } end
+  return out
+end
+
+local function tabItems(data, tab, mode)
+  local out = {}
+  for _, e in ipairs(type(tab) == 'table' and type(tab.items) == 'table' and tab.items or {}) do
+    if entryShows(e, mode) then table.insert(out, e) end
+  end
+  return out
+end
+
+local function entryLocked(inst, e)
+  local key = e.unlock
+  if key == false then return false end
+  if key == nil then
+    local def = game.g.dictionary[e.item]
+    key = def and def.progress
+  end
+  return key ~= nil and not (inst.props.unlocks and inst.props.unlocks[key])
+end
+
+local function setRecipe(menu, e, mode)
+  local p = menu.props
+  local ings = {}
+  if e and mode == 'sell' then
+    p.output.props.item = e.sell.give[1]
+    p.output.props.count = e.sell.give[2] or 1
+    ings = { { e.item, e.sell.take or 1 } }
+  elseif e then
+    local def = game.g.dictionary[e.item]
+    local count = e.count
+    if count == nil then
+      count = def.recipe and def.recipe[1] or (def.singular and 0 or 1)
+    end
+    p.output.props.item = e.item
+    p.output.props.count = count
+    ings = e[mode]
+  else
+    p.output.props.item = ''
+    p.output.props.count = 0
+  end
+  for i, r in ipairs(p.recipes) do
+    local ing = ings[i]
+    r.props.item = ing and ing[1] or ''
+    r.props.count = ing and (ing[2] or 1) or 0
+  end
+end
+
+local function stateOf(inst)
+  local st = shop_state[inst.oid]
+  if not st then
+    st = { tab = 1, mode = 'buy' }
+    shop_state[inst.oid] = st
+  end
+  return st
+end
+
+-- fill the 24 slots from the current tab + mode
+local function shopStock(inst)
+  local data = shop_data[inst.oid]
+  local st = stateOf(inst)
+  local modes = shopModes(data)
+  local okmode = false
+  for _, m in ipairs(modes) do if m == st.mode then okmode = true end end
+  if not okmode then st.mode = modes[1] end
+  local tabs = type(data.tabs) == 'table' and data.tabs or {}
+  -- skip to a tab that has something in this mode
+  if not tabs[st.tab] or #tabItems(data, tabs[st.tab], st.mode) == 0 then
+    st.tab = 1
+    for i, t in ipairs(tabs) do
+      if #tabItems(data, t, st.mode) > 0 then st.tab = i; break end
+    end
+  end
+  local list = tabs[st.tab] and tabItems(data, tabs[st.tab], st.mode) or {}
+  for s, ui in ipairs(inst.props.stock_ui) do
+    local e = list[s]
+    ui.props.item = e and e.item or ''
+    ui.props.mb_entry = e
+  end
+  -- keep the selection if it's still here, otherwise pick the first
+  local keep = nil
+  for _, e in ipairs(list) do if e == st.entry then keep = e end end
+  st.entry = keep
+  if keep and not entryLocked(inst, keep) then
+    setRecipe(inst.menu, keep, st.mode)
+  else
+    st.entry = nil
+    setRecipe(inst.menu, nil, st.mode)
+    for _, e in ipairs(list) do
+      if not entryLocked(inst, e) then
+        st.entry = e
+        setRecipe(inst.menu, e, st.mode)
+        break
+      end
+    end
+  end
+  if inst.menu.props.trade then inst:call('change') end
+end
+
+-- the game's shop slot, drawn the same way but highlighting by entry
+local function shopSlotDraw(ui, x, y)
+  ui:drawself()
+  local menu = ui:getMenu()
+  local inst = menu.inst
+  local e = ui.props.mb_entry
+  if game.g.gamepad and game.g.highlighted_ui == ui then tn.draw.sprite('sp_shop_slot', 5, x, y) end
+  if not e then return end
+  inst.props.stock_viewed = inst.props.stock_viewed or {}
+  local locked = entryLocked(inst, e)
+  if stateOf(inst).entry == e then tn.draw.sprite('sp_shop_slot', 3, x, y) end
+  if locked then
+    tn.draw.alpha(0.2)
+    tn.draw.sprite('sp_' .. e.item .. '_item', 1, x + 1, y + 1)
+    tn.draw.alpha(1)
+    tn.draw.sprite('sp_shop_slot', 4, x, y)
+  else
+    tn.draw.sprite('sp_' .. e.item .. '_item', 1, x + 1, y + 1)
+    if not inst.props.stock_viewed[e.item] then tn.draw.sprite('sp_book_pingy2', 1, x + 16, y - 2) end
+  end
+end
+
+local function shopSlotClick(ui)
+  local inst = ui:getMenu().inst
+  local e = ui.props.mb_entry
+  if e and not entryLocked(inst, e) then
+    local st = stateOf(inst)
+    st.entry = e
+    inst.props.stock_viewed = inst.props.stock_viewed or {}
+    inst.props.stock_viewed[e.item] = true
+    setRecipe(inst.menu, e, st.mode)
+  end
+  inst:call('change', inst)
+end
+
+-- take the ingredients from the open menus, like the game's trade does, but
+-- tools (stored with a count of 0) are taken too
+local function takeItems(item, needed)
+  tn.util.withMenus(function(omenu)
+    if not omenu.inst or needed <= 0 then return end
+    if game.g.steamdeck and omenu == game.g.player.menu then return end
+    for _, slot in ipairs(omenu.slots or {}) do
+      local sitem = slot.props.item
+      if sitem == 'frog' then sitem = slot.props.stats.species end
+      if sitem == item and needed > 0 and slot.props.pet == false then
+        local scount = slot.props.count
+        if scount == 0 then
+          slot:call('clear')
+          needed = needed - 1
+        elseif scount >= needed then
+          slot:call('decr', needed)
+          if slot.props.item == 'frog' or slot.props.item == 'net1' then slot:call('clear') end
+          needed = 0
+        else
+          needed = needed - scount
+          slot:call('clear')
+        end
+      end
+    end
+  end)
+end
+
+local function shopTrade(btn)
+  local menu = btn:getMenu()
+  local inst = menu.inst
+  if not btn.props.valid or menu.props.output.props.item == '' then return end
+  for _, r in ipairs(menu.props.recipes) do
+    if r.props.item ~= '' and r.props.count > 0 then takeItems(r.props.item, r.props.count) end
+  end
+  local out = menu.props.output.props
+  local def = game.g.dictionary[out.item]
+  local stats = {}
+  if def and def.durability then stats = { hp = def.durability, mhp = def.durability } end
+  game.class.item:new(game.g.player.x, game.g.player.y, out.item, out.count, stats)
+  inst.props.croak = true
+  inst.props.idle = 3
+  inst:alarm(102, 0.2)
+  game.g.audio:call('play', 'saw')
+  inst:call('change')
+end
+
+local function iconDraw(icon, selected, hovered, x, y)
+  tn.draw.sprite('sp_shop_slot', 1, x, y)
+  if hovered then tn.draw.sprite('sp_shop_slot', 2, x, y) end
+  if selected then tn.draw.sprite('sp_shop_slot', 3, x, y) end
+  if icon and tn.internals.sprites['sp_' .. icon .. '_item'] then
+    tn.draw.sprite('sp_' .. icon .. '_item', 1, x + 1, y + 1)
+  end
+end
+
+-- show/hide the tab + mode buttons for this vendor's current data
+local function layoutShopButtons(inst)
+  local data = shop_data[inst.oid]
+  local m = inst.menu
+  local st = stateOf(inst)
+  local tabs = data and type(data.tabs) == 'table' and data.tabs or {}
+  local modes = data and shopModes(data) or {}
+  for i, ui in ipairs(m.mb_tabs) do
+    local t = tabs[i]
+    ui.visible = data and t ~= nil and #tabItems(data, t, st.mode) > 0 or false
+  end
+  for i, ui in ipairs(m.mb_modes) do
+    ui.props.mode = #modes > 1 and modes[#modes - i + 1] or nil
+    ui.visible = ui.props.mode ~= nil
+  end
+end
+
+local function patchShop(inst)
+  local m = inst and inst.menu
+  if not m or m.mb_shop or not inst.props.stock_ui or not m.props.trade then return end
+  m.mb_shop = true
+  -- make room on the left for the tab column
+  m:resize(m.w + SHOP_SHIFT, m.h)
+  for _, ui in ipairs(m.ui) do
+    if ui.ox >= 0 then ui:reposition(ui.ox + SHOP_SHIFT, ui.oy) end
+  end
+  local mdef = game.g.dictionary[inst.oid] and game.g.dictionary[inst.oid].menu
+  if mdef and mdef.help and not mdef.mb_shifted then
+    mdef.mb_shifted = true
+    for _, h in ipairs(mdef.help) do h[1] = h[1] + SHOP_SHIFT end
+  end
+  local orig_draw = m.scripts.draw
+  m.scripts.draw = function(menu, mx, my, bg)
+    if shop_data[inst.oid] and bg == true then
+      tn.draw.slice('sp_npc_bg', 1, mx + 6, my + 16, SHOP_SHIFT - 6, 135)
+    end
+    return orig_draw(menu, mx + SHOP_SHIFT, my, bg)
+  end
+  -- tabs from the top, modes from the bottom
+  m.mb_tabs, m.mb_modes = {}, {}
+  for i = 1, MAX_TABS do
+    local ui = tn.class.ui:new(7, 18 + (i - 1) * 19, 'sp_shop_slot', m, 'mb_shoptab')
+    ui.scripts.draw = function(self, x, y)
+      local data = shop_data[inst.oid]
+      local t = data and data.tabs[i]
+      iconDraw(t and t.icon, stateOf(inst).tab == i, tn.highlighted.ui == self.id, x, y)
+    end
+    ui.scripts.click = function()
+      stateOf(inst).tab = i
+      stateOf(inst).entry = nil
+      shopStock(inst)
+    end
+    ui.scripts.tooltip = function()
+      local data = shop_data[inst.oid]
+      local t = data and data.tabs[i]
+      if not t then return nil end
+      return { title = t.name or TAB_NAME[t.id] or tostring(t.id or ''), desc = '' }
+    end
+    m.mb_tabs[i] = ui
+  end
+  for i = 1, MAX_MODES do
+    local ui = tn.class.ui:new(7, 16 + 139 - 2 - i * 19, 'sp_shop_slot', m, 'mb_shopmode')
+    ui.scripts.draw = function(self, x, y)
+      local data = shop_data[inst.oid]
+      local mode = self.props.mode
+      local icon = mode and (data and type(data.mode_icons) == 'table' and data.mode_icons[mode] or MODE_ICON[mode])
+      iconDraw(icon, stateOf(inst).mode == mode, tn.highlighted.ui == self.id, x, y)
+    end
+    ui.scripts.click = function(self)
+      if not self.props.mode then return end
+      local st = stateOf(inst)
+      st.mode = self.props.mode
+      st.entry = nil
+      layoutShopButtons(inst)
+      shopStock(inst)
+      layoutShopButtons(inst)
+    end
+    ui.scripts.tooltip = function(self)
+      local mode = self.props.mode
+      if not mode then return nil end
+      return { title = MODE_NAME[mode], desc = MODE_DESC[mode] }
+    end
+    m.mb_modes[i] = ui
+  end
+  -- our stock, slots and trade (each falls back to the game's when vanilla)
+  local orig_stock = inst.scripts.stock
+  inst.scripts.stock = function(self, ...)
+    if shop_data[self.oid] then
+      shopStock(self)
+      layoutShopButtons(self)
+    else
+      layoutShopButtons(self)
+      return orig_stock(self, ...)
+    end
+  end
+  for _, ui in ipairs(inst.props.stock_ui) do
+    local od, oc = ui.scripts.draw, ui.scripts.click
+    ui.scripts.draw = function(self, x, y)
+      if shop_data[inst.oid] then return shopSlotDraw(self, x, y) end
+      if od then return od(self, x, y) end
+      return self:drawself()
+    end
+    ui.scripts.click = function(self, ...)
+      if shop_data[inst.oid] then return shopSlotClick(self) end
+      if oc then return oc(self, ...) end
+    end
+  end
+  local orig_trade = m.props.trade.scripts.click
+  m.props.trade.scripts.click = function(self, ...)
+    if shop_data[inst.oid] then return shopTrade(self) end
+    if orig_trade then return orig_trade(self, ...) end
+  end
+  inst:call('stock')
+end
+
+local function patchShops()
+  for oid in pairs(SHOP_NPCS) do patchShop(game.g[oid]) end
+end
+
+-- reread the files and refresh every vendor (preset changed)
+local function reloadShops()
+  loadShops()
+  shop_state = {}
+  for oid in pairs(SHOP_NPCS) do
+    local inst = game.g[oid]
+    if inst and inst.menu and inst.menu.mb_shop then inst:call('stock') end
+  end
+end
+
 local function patchModdingMenu(id)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
   tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
@@ -842,11 +1254,31 @@ M.load = function(id)
   patchEvents()
   patchControlsMenu()
   patchModdingMenu(id)
+  -- QoL's own settings: the shop preset (one of them is always on)
+  qol_id = id
+  local saved = mod.load('mudcow_settings_MudcowQoL.json')
+  if type(saved) == 'table' then
+    local any = false
+    for _, p in ipairs(PRESETS) do
+      local v = saved['preset_' .. p[1]]
+      if type(v) == 'boolean' then qol_cfg['preset_' .. p[1]] = v; any = any or v end
+    end
+    if not any then qol_cfg.preset_vanilla_sorted = true end
+  end
+  local items = {}
+  for _, p in ipairs(PRESETS) do
+    table.insert(items, { key = 'preset_' .. p[1], label = p[2], type = 'toggle', group = 'shop_preset' })
+  end
+  registry()['MudcowQoL'] = { title = 'Quality Of Life', cfg = qol_cfg, items = items,
+    file = 'mudcow_settings_MudcowQoL.json', changed = function() reloadShops() end }
+  loadShops()
+  patchShops()
   return true
 end
 
 M.step = function(dt)
   wrapEat()
+  patchShops()          -- vendors are made again when a save loads
   layoutControlsMenu()
   layoutModdingMenu()
   for k, v in pairs(flash) do

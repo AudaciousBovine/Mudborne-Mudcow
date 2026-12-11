@@ -411,6 +411,14 @@ game.event.mouse('pressed',0,0,1)
 assert(crate.destroyed, 'crate not dug'); assert(not door.destroyed); assert(not solid.destroyed)
 assert(used==1, 'durability not used')
 assert(G.locale.decor2_name=='Small crate', G.locale.decor2_name)
+-- interactive props (fishing rod pickup etc.) can't be taken
+G.dictionary.decor306 = { oid='decor306', name='fishing_pickup', decor=true, interact=true }
+tn.class.sprite:new('sp_decor306','x',0,0,16,16,1)
+local rodspot = H.mkobj('decor306', 64, 64); rodspot.bbox={l=0,t=0,w=16,h=16}; rodspot.disabled=true; rodspot.props.decor=true
+tn.internals.activeobjs = { rodspot }; G.highlighted_obj = nil; tn.mouse.rx, tn.mouse.ry = 70, 70
+hand.props.item = 'hammer_prop'; game.event.mouse('pressed',0,0,1)
+assert(not rodspot.destroyed, 'fishing rod pickup was taken')
+rodspot:destroy()
 -- vanilla shovel can no longer dig props
 local crate3 = H.mkobj('decor2', 64, 64); crate3.bbox={l=0,t=0,w=16,h=20}; crate3.disabled=true; crate3.props.decor=true
 tn.internals.activeobjs = { crate3 }; G.highlighted_obj=nil
@@ -453,6 +461,18 @@ tiles['floor0_col3,4']=11  -- map reload restores the marker
 S.start()
 assert(tiles['floor0_col3,4']==1,'marker not cleared on load')
 S.save(); S.tick()
+-- F8 drops all four prop tools with their own durability
+local before_items = {}
+for _, o in pairs(tn.internals.objs) do before_items[o] = true end
+G.console = ''
+game.event.key('f8')
+local got = {}
+for _, o in pairs(tn.internals.objs) do
+  if not before_items[o] and o.oid == 'item' then got[o.props.item] = o.props.stats and o.props.stats.mhp or o.props.mhp or true end
+end
+for _, t in ipairs({ 'shovel_prop', 'shovel_prop2', 'hammer_prop', 'hammer_prop2' }) do assert(got[t], 'F8 did not give '..t) end
+assert(G.dictionary.hammer_prop.durability == 300 and G.dictionary.hammer_prop2.durability == 1000, 'durability not mirrored')
+assert(G.locale.hammer_prop2_name == "Sturdy Renovator's Hammer")
 -- restore on next sleep: the map crate (as the map made it) and the lifted floor come back
 local cls_made = {}
 game.class.obj = game.class.obj or { new=function(self, x, y, def, layer) local o = H.mkobj(def.oid, x, y); o.layer = layer; table.insert(cls_made, o); return o end }

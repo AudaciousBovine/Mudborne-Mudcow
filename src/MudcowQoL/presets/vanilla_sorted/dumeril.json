@@ -1,0 +1,17 @@
+{
+  "name": "dumeril",
+  "modes": ["buy"],
+  "tabs": [
+    { "id": "tool", "icon": "hammer1", "items": [
+      {"item": "paintbrush", "buy": [["critter21", 1]]},
+      {"item": "net3", "buy": [["critter8", 1], ["net1", 1]]}
+    ]},
+    { "id": "machine", "icon": "cultivator", "items": [
+      {"item": "recaller", "buy": [["memory", 5], ["critter8", 5]]},
+      {"item": "cloner", "buy": [["spawner", 1], ["memory", 5]]},
+      {"item": "revertor", "buy": [["predictor1", 1], ["memory", 5]]},
+      {"item": "dreamcrate", "buy": [["crate2", 1], ["memory", 5]]},
+      {"item": "condenser", "buy": [["flora4", 5], ["log", 1], ["bucket1", 1]]}
+    ]}
+  ]
+}

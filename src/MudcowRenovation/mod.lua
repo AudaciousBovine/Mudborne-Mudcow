@@ -1,13 +1,15 @@
 -- Mudcow Renovation
--- Adds a Prop Shovel and a Prop Hammer. Each does everything the normal tool
--- does (the game treats any item named shovel.../hammer... as that tool), and can
--- also pick up the world's background props, dropping them as placeable items:
---   Prop Shovel: plant props (plants, bushes, trees, reeds, flowers...)
---   Prop Hammer: everything else (crates, barrels, lamps, rocks, benches...),
---                plus the world's own flooring that a normal hammer refuses
+-- Adds the Landscaper's Shovel and Renovator's Hammer, plus Sturdy versions of
+-- each (durability 300 / 1000, like the vanilla tools they mirror). Each does
+-- everything the normal tool does (the game treats any item named shovel... /
+-- hammer... as that tool), and can also pick up the world's background props,
+-- dropping them as placeable items:
+--   Shovels: plant props (plants, bushes, trees, reeds, flowers...)
+--   Hammers: everything else (crates, barrels, lamps, rocks, benches...),
+--            plus the world's own flooring that a normal hammer refuses
 -- The normal shovel and hammer are left completely vanilla.
 --
--- Press F8 in game to drop one of each at your feet
+-- Press F8 in game to drop all four at your feet
 -- (change or turn off with give_key in settings.json, "" = off).
 --
 -- All mods share one global environment, so everything here is local.
@@ -32,8 +34,11 @@ local function mudcowSettings(id, title, cfg, items, changed)
   game.g.mudcow.settings[short] = { title = title, cfg = cfg, items = items, file = file, changed = changed }
 end
 
-local PROP_TOOLS = { shovel_prop = 'shovel', hammer_prop = 'hammer' }
-local DURABILITY = 1000
+-- the prop tools: what vanilla tool each acts as, and its durability (same as
+-- the vanilla tool it mirrors: basic 300, sturdy/reinforced 1000)
+local PROP_TOOLS = { shovel_prop = 'shovel', hammer_prop = 'hammer', shovel_prop2 = 'shovel', hammer_prop2 = 'hammer' }
+local DURABILITY = { shovel_prop = 300, hammer_prop = 300, shovel_prop2 = 1000, hammer_prop2 = 1000 }
+local TOOL_ORDER = { 'shovel_prop', 'shovel_prop2', 'hammer_prop', 'hammer_prop2' }
 local SPADE = 'mb_spade'   -- old item from the first version, cleaned up on load
 local mod_id = nil
 local fresh_world = false
@@ -59,6 +64,9 @@ end
 local function canDigDef(def)
   if type(def) ~= 'table' or type(def.oid) ~= 'string' or def.menu then return false end
   if blocked(def.oid) then return false end
+  -- props you click for something (the fishing rod pickup, the post-credits
+  -- survivors and froglets, the manalyser pickup) must stay put
+  if def.interact then return false end
   if def.decor == true then return true end
   return def.category == 'nature' or def.category == 'decoration'
 end
@@ -175,10 +183,16 @@ local function applyText()
   local L = game.g.locale
   if not L then return end
   L.mb_shovel_marker = true
-  L.shovel_prop_name = 'Prop Shovel'
-  L.shovel_prop_tooltip = 'Works like a shovel, and can also dig up plant props like grass tufts, bushes and trees, dropping them as items you can place again.'
-  L.hammer_prop_name = 'Prop Hammer'
-  L.hammer_prop_tooltip = 'Works like a hammer, and can also knock loose background props like crates, barrels, lamps and rocks, dropping them as items you can place again.'
+  local shovel_tip = 'Works like a shovel, and can also dig up plant props like grass tufts, bushes and trees, dropping them as items you can place again.'
+  local hammer_tip = 'Works like a hammer, and can also knock loose background props like crates, barrels, lamps and rocks, dropping them as items you can place again.'
+  L.shovel_prop_name = "Landscaper's Shovel"
+  L.shovel_prop_tooltip = shovel_tip
+  L.shovel_prop2_name = "Sturdy Landscaper's Shovel"
+  L.shovel_prop2_tooltip = shovel_tip
+  L.hammer_prop_name = "Renovator's Hammer"
+  L.hammer_prop_tooltip = hammer_tip
+  L.hammer_prop2_name = "Sturdy Renovator's Hammer"
+  L.hammer_prop2_tooltip = hammer_tip
   for oid, def in pairs(game.g.dictionary) do
     if def.mb_spade_prop then
       if L[oid .. '_name'] == nil then L[oid .. '_name'] = prettyName(def) end
@@ -210,8 +224,13 @@ local function setupProps(id)
   tn.class.sprite:new('sp_hammer_prop_item', 'mb_prop_tools', 32, 0, 16, 16, 2)
   tn.class.sprite:new('sp_mouse_shovel_prop', 'mb_prop_tools', 64, 0, 16, 16, 1)
   tn.class.sprite:new('sp_mouse_hammer_prop', 'mb_prop_tools', 80, 0, 16, 16, 1)
+  -- sturdy versions: the reinforced heads with the same dark handles
+  tn.class.sprite:new('sp_shovel_prop2_item', 'mb_prop_tools', 96, 0, 16, 16, 2)
+  tn.class.sprite:new('sp_hammer_prop2_item', 'mb_prop_tools', 128, 0, 16, 16, 2)
+  tn.class.sprite:new('sp_mouse_shovel_prop2', 'mb_prop_tools', 160, 0, 16, 16, 1)
+  tn.class.sprite:new('sp_mouse_hammer_prop2', 'mb_prop_tools', 176, 0, 16, 16, 1)
   for oid in pairs(PROP_TOOLS) do
-    game.g.dictionary[oid] = { oid = oid, category = 'tools', durability = DURABILITY, singular = true }
+    game.g.dictionary[oid] = { oid = oid, category = 'tools', durability = DURABILITY[oid], singular = true }
   end
   for _, def in pairs(game.g.dictionary) do
     if canDigDef(def) then prepareProp(def) end
@@ -226,8 +245,8 @@ end
 local function giveTools()
   local p = game.g.player
   local off = 0
-  for _, oid in ipairs({ 'shovel_prop', 'hammer_prop' }) do
-    local item = game.class.item:new(p.x + off, p.y + 4, oid, 1, { hp = DURABILITY, mhp = DURABILITY })
+  for _, oid in ipairs(TOOL_ORDER) do
+    local item = game.class.item:new(p.x + off, p.y + 4, oid, 1, { hp = DURABILITY[oid], mhp = DURABILITY[oid] })
     item.layer = p.layer
     item.in_bounds = true
     off = off + 10

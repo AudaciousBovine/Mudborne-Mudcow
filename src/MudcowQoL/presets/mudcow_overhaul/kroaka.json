@@ -1,0 +1,44 @@
+{
+  "name": "kroaka",
+  "modes": ["buy", "craft"],
+  "tabs": [
+    { "id": "tool", "icon": "hammer1", "items": [
+      {"item": "axe2", "buy": [["critter14", 1]]},
+      {"item": "hammer2", "buy": [["critter15", 1]]},
+      {"item": "shovel2", "buy": [["critter11", 1]]},
+      {"item": "filler", "buy": [["critter11", 5], ["critter3", 5], ["waterproof", 5]]},
+      {"item": "hammer_prop2", "craft": [["hammer2", 1], ["log", 10]]},
+      {"item": "shovel_prop2", "craft": [["shovel2", 1], ["log", 10]]}
+    ]},
+    { "id": "machine", "icon": "cultivator", "items": [
+      {"item": "dehydrator", "buy": [["critter4", 5], ["log", 5], ["waterproof", 5]]},
+      {"item": "humidifier", "buy": [["critter3", 5], ["log", 5], ["waterproof", 5]]},
+      {"item": "drainer", "buy": [["critter8", 5], ["weeds", 5], ["reeds", 5]]},
+      {"item": "masher", "buy": [["critter9", 5], ["critter1", 5], ["log", 5]]},
+      {"item": "harvester", "buy": [["critter10", 5], ["critter2", 5], ["waterproof", 5]]},
+      {"item": "precipitator1", "buy": [["critter14", 5], ["critter5", 5], ["reeds", 5]]},
+      {"item": "precipitator2", "buy": [["critter17", 5], ["critter6", 5]]},
+      {"item": "bugpile3", "buy": [["critter14", 1], ["log", 1]], "count": 3}
+    ]},
+    { "id": "furniture", "icon": "seat1", "items": [
+      {"item": "barrel2", "buy": [["critter1", 1], ["log", 1]], "count": 3},
+      {"item": "floor10", "buy": [["critter3", 1], ["flora4", 1]], "count": 10},
+      {"item": "floor11", "buy": [["critter12", 1], ["flora3", 1]], "count": 10},
+      {"item": "plinth2", "buy": [["critter10", 1], ["log", 1]], "count": 3},
+      {"item": "stonelightn1", "buy": [["critter1", 1], ["critter7", 1]]},
+      {"item": "stonelightn2", "buy": [["critter4", 1], ["critter7", 1]]},
+      {"item": "zen16", "world": "awake", "buy": [["critter1", 1]]},
+      {"item": "zen17", "world": "awake", "buy": [["critter2", 1]]},
+      {"item": "zen10", "world": "awake", "buy": [["mushroom11", 1], ["log", 1]]},
+      {"item": "zen18", "world": "awake", "buy": [["critter3", 1]]},
+      {"item": "zen19", "world": "awake", "buy": [["critter4", 1]]},
+      {"item": "zen20", "world": "awake", "buy": [["critter5", 1]]},
+      {"item": "zen21", "world": "dream", "buy": [["critter6", 1]]},
+      {"item": "zen22", "world": "dream", "buy": [["critter7", 1]]},
+      {"item": "zen23", "world": "dream", "buy": [["critter8", 1]]},
+      {"item": "zen24", "world": "dream", "buy": [["critter9", 1]]},
+      {"item": "zen25", "world": "dream", "buy": [["critter10", 1]]},
+      {"item": "zen26", "world": "dream", "buy": [["critter11", 1]]}
+    ]}
+  ]
+}

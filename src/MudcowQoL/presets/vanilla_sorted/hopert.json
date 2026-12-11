@@ -1,0 +1,39 @@
+{
+  "name": "hopert",
+  "modes": ["buy"],
+  "tabs": [
+    { "id": "tool", "icon": "hammer1", "items": [
+      {"item": "net1", "buy": []},
+      {"item": "mag", "buy": [["critter3", 1]]},
+      {"item": "axe1", "buy": [["critter2", 1]]},
+      {"item": "hammer1", "buy": [["critter4", 1]]},
+      {"item": "bucket1", "buy": [["log", 1], ["waterproof", 1]], "count": 5}
+    ]},
+    { "id": "machine", "icon": "cultivator", "items": [
+      {"item": "composter", "buy": [["log", 5], ["bucket3", 1]]},
+      {"item": "cultivator", "buy": [["log", 1], ["waterproof", 1]], "count": 3},
+      {"item": "grinder", "buy": [["log", 5], ["bucket1", 1]]},
+      {"item": "cauldron", "buy": [["log", 5], ["bucket2", 1]]},
+      {"item": "spawner", "buy": [["log", 5], ["crate1", 1]]},
+      {"item": "nursery", "buy": [["log", 5], ["waterproof", 5], ["bucket3", 1]]},
+      {"item": "feeder", "buy": [["log", 5], ["waterproof", 5], ["bucket2", 1]]},
+      {"item": "predictor1", "buy": [["log", 5], ["flora4", 5]]},
+      {"item": "breeder", "buy": [["log", 5], ["spawner", 1], ["bucket2", 1]]},
+      {"item": "analyser2", "buy": [["log", 5], ["gel", 5], ["flora4", 5]]},
+      {"item": "projector1", "buy": [["log", 5], ["reeds", 5]]},
+      {"item": "bugtrap", "buy": [["crate1", 1], ["log", 5], ["flora1", 5]]},
+      {"item": "farmer", "buy": [["cultivator", 1], ["log", 5], ["waterproof", 5]]}
+    ]},
+    { "id": "furniture", "icon": "seat1", "items": [
+      {"item": "bed", "buy": [["log", 5], ["reeds", 10]]},
+      {"item": "crate1", "buy": [["log", 2], ["waterproof", 1]]},
+      {"item": "crate2", "buy": [["log", 5], ["waterproof", 2]]},
+      {"item": "zen11", "world": "awake", "buy": [["log", 1], ["critter7", 1]]},
+      {"item": "woodlight1", "world": "awake", "buy": [["log", 1], ["critter7", 1]], "count": 2},
+      {"item": "woodlight2", "world": "awake", "buy": [["log", 1], ["critter7", 1]], "count": 2},
+      {"item": "zen12", "world": "dream", "buy": [["log", 1], ["critter7", 1]]},
+      {"item": "qlight1", "world": "dream", "buy": [["woodlight1", 1], ["gel", 1]]},
+      {"item": "qlight2", "world": "dream", "buy": [["woodlight2", 1], ["gel", 1]]}
+    ]}
+  ]
+}
