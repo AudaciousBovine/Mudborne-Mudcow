@@ -385,6 +385,7 @@ G.player.call = orig_pcall
 print('colour ok')
 
 ----------------------------------------------------------------
+game.world.setTime = function() end; game.world.setDreaming = function() end
 local S = loadMod('' .. MODS .. '/MudcowRenovation/mod.lua','mods/MudcowRenovation')
 G.dictionary.decor2 = { oid='decor2', name='small_crate', decor=true, variants=2 }
 G.dictionary.shovel1 = { oid='shovel1', category='tools' }
@@ -431,7 +432,7 @@ local n0=#mouselog
 game.event.mouse('pressed',0,0,1)
 assert(not sap.destroyed and #mouselog==n0+1, 'vanilla shovel not passed through')
 -- reload: map crate comes back, removed again
-local crate2 = H.mkobj('decor2', 64, 64)
+local crate2 = H.mkobj('decor2', 64, 64); crate2.disabled = true; crate2.sprite_frame = 2
 S.start()
 assert(crate2.destroyed,'map crate came back')
 -- owned flooring with the prop hammer
@@ -452,4 +453,27 @@ tiles['floor0_col3,4']=11  -- map reload restores the marker
 S.start()
 assert(tiles['floor0_col3,4']==1,'marker not cleared on load')
 S.save(); S.tick()
+-- restore on next sleep: the map crate (as the map made it) and the lifted floor come back
+local cls_made = {}
+game.class.obj = game.class.obj or { new=function(self, x, y, def, layer) local o = H.mkobj(def.oid, x, y); o.layer = layer; table.insert(cls_made, o); return o end }
+local reg = G.mudcow.settings.MudcowRenovation
+assert(reg and reg.cfg.restore_on_sleep == false, 'restore toggle missing')
+reg.cfg.restore_on_sleep = true
+game.world.setTime(480)
+assert(reg.cfg.restore_on_sleep == false, 'toggle did not switch itself off')
+assert(H.store['mudcow_settings_MudcowRenovation.json'].restore_on_sleep == false, 'toggle off not saved')
+local back = nil
+for _, o in pairs(tn.internals.objs) do if o.oid == 'decor2' and not o.destroyed and o.x == 64 and o.y == 64 then back = o end end
+assert(back, 'crate not put back')
+assert(back.disabled == true, 'restored crate lost its disabled (background) state')
+assert(back.sprite_frame == 2, 'restored crate lost its variant')
+assert(tiles['floor3,4'] == 9 and tiles['floor0_col3,4'] == 11, 'floor not put back')
+local d = H.store['spade_slot2.json'] or H.store['spade_slot1.json']
+assert(next(d.removed) == nil and next(d.unowned) == nil and next(d.floors) == nil, 'restore not saved')
+-- a second sleep with the toggle off does nothing
+local before = 0 for _ in pairs(tn.internals.objs) do before = before + 1 end
+game.world.setTime(480)
+local after = 0 for _ in pairs(tn.internals.objs) do after = after + 1 end
+assert(before == after, 'restored again with the toggle off')
+print('restore ok')
 print('shovel ok')

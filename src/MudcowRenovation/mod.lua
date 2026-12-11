@@ -14,7 +14,7 @@
 
 local M = {}
 
-local cfg = { give_key = 'f8', world_floors = true }
+local cfg = { give_key = 'f8', world_floors = true, restore_on_sleep = false }
 -- register with the Mudcow QoL settings menu (works without it too:
 -- saved values are still applied on load)
 local function mudcowSettings(id, title, cfg, items, changed)
@@ -81,6 +81,8 @@ end
 ----------------------------------------------------------------------------
 
 local data = nil
+local gone = {}      -- [propKey] = how a removed map prop looked (filled as they're removed)
+local settings_file = nil
 
 local function dataName()
   return 'spade_slot' .. tostring((game.g.settings and game.g.settings.file) or '1') .. '.json'
@@ -91,8 +93,10 @@ local function loadData()
   if type(d) ~= 'table' then d = {} end
   if type(d.removed) ~= 'table' then d.removed = {} end
   if type(d.unowned) ~= 'table' then d.unowned = {} end
+  if type(d.floors) ~= 'table' then d.floors = {} end   -- what each lifted map floor was
   data = d
 end
+
 
 local function saveData()
   if data then mod.save(data, dataName()) end
@@ -100,6 +104,18 @@ end
 
 local function propKey(oid, x, y, layer)
   return oid .. '@' .. tostring(x) .. ',' .. tostring(y) .. ',' .. tostring(layer or 0)
+end
+
+-- remember a map prop exactly as the map made it, so it can be put back
+local function rememberGone(obj)
+  local props = {}
+  for k, v in pairs(obj.props or {}) do
+    if type(v) ~= 'table' and type(v) ~= 'function' then props[k] = v end
+  end
+  gone[propKey(obj.oid, obj.x, obj.y, obj.layer)] = {
+    oid = obj.oid, x = obj.x, y = obj.y, layer = obj.layer,
+    frame = obj.sprite_frame, scale_x = obj.scale_x, disabled = obj.disabled, props = props,
+  }
 end
 
 ----------------------------------------------------------------------------
@@ -282,6 +298,7 @@ local function dig(obj, slot)
   item.in_bounds = true
   if mapReloaded(obj.oid) and data and not obj.props.mb_placed then
     data.removed[propKey(obj.oid, obj.x, obj.y, obj.layer)] = true
+    rememberGone(obj)
     saveData()
   end
   game.g.audio:call('play', 'plop')
@@ -359,11 +376,19 @@ local function hammerFloor(slot)
   if not cfg.world_floors then return false end
   if not isOwned(tx, ty) then return false end   -- normal flooring: let the hammer code do it
   local layer = tn.util.ternary(game.g.player.layer == 1 or game.g.player.props.is_inside, 'floor2', 'floor')
+  local key = tostring(tx) .. ',' .. tostring(ty)
+  -- note what was here so "Restore" can put it back
+  if data and not data.floors[key] then
+    data.floors[key] = {
+      l = layer, t = game.g.tilesets[layer]:getval(tx, ty),
+      c0 = game.g.tilesets.floor0_col:getval(tx, ty), c1 = game.g.tilesets.floor1_col:getval(tx, ty),
+    }
+  end
   game.g.tilesets[layer]:draw(tx, ty, 1)
   game.collision.updateTile(game.g.tilesets[layer], tx, ty, true)
   clearOwned(tx, ty)
   if data then
-    data.unowned[tostring(tx) .. ',' .. tostring(ty)] = true
+    data.unowned[key] = true
     saveData()
   end
   local item = game.class.item:new(tx * 16, ty * 16, def.revert or fid, 1, {})
@@ -390,10 +415,88 @@ local function applyRemovals()
       table.insert(hits, obj)
     end
   end
-  for _, obj in ipairs(hits) do obj:destroy() end
+  for _, obj in ipairs(hits) do
+    rememberGone(obj)
+    obj:destroy()
+  end
+end
+
+----------------------------------------------------------------------------
+-- restore: put removed map props and lifted map floors back (next sleep)
+----------------------------------------------------------------------------
+
+local function restoreProps()
+  local n = 0
+  for key in pairs(data.removed) do
+    local rec = gone[key]
+    local def = rec and game.g.dictionary[rec.oid]
+    if def then
+      local cls = game.class[def.oid] or game.class.obj
+      local inst = cls:new(rec.x, rec.y, def, rec.layer)
+      if inst then
+        inst.layer = rec.layer or 0
+        if inst.props then
+          for k, v in pairs(rec.props) do inst.props[k] = v end
+        end
+        if rec.frame then inst.sprite_frame = rec.frame end
+        if rec.scale_x then inst.scale_x = rec.scale_x end
+        inst.disabled = rec.disabled
+        local p = inst.props or {}
+        if p.dream_only then inst.visible = game.g.world == 'dream'; inst.disabled = game.g.world ~= 'dream' end
+        if p.awake_only then inst.visible = game.g.world == 'awake'; inst.disabled = game.g.world ~= 'awake' end
+        n = n + 1
+      end
+    end
+    -- either way it's no longer removed: the map brings it back on the next load too
+    data.removed[key] = nil
+    gone[key] = nil
+  end
+  return n
+end
+
+local function restoreFloors()
+  local n = 0
+  for key, rec in pairs(data.floors) do
+    local tx, ty = key:match('^(%-?%d+),(%-?%d+)$')
+    tx, ty = tonumber(tx), tonumber(ty)
+    local tm = tx and game.g.tilesets[rec.l]
+    if tm then
+      tm:draw(tx, ty, rec.t)
+      game.collision.updateTile(tm, tx, ty, true)
+      if rec.c0 then game.g.tilesets.floor0_col:draw(tx, ty, rec.c0) end
+      if rec.c1 then game.g.tilesets.floor1_col:draw(tx, ty, rec.c1) end
+      data.unowned[key] = nil
+      n = n + 1
+    end
+  end
+  data.floors = {}
+  return n
+end
+
+-- the toggle is one-shot: it runs on the next sleep and switches itself off
+local function restoreIfAsked()
+  if not cfg.restore_on_sleep or not data then return end
+  cfg.restore_on_sleep = false
+  if settings_file then
+    mod.save({ give_key = cfg.give_key, world_floors = cfg.world_floors, restore_on_sleep = false }, settings_file)
+  end
+  restoreProps()
+  restoreFloors()
+  saveData()
 end
 
 local function patchEvents()
+  -- sleeping (bed or hibernator) and communing both count as "next sleep"
+  for _, name in ipairs({ 'setTime', 'setDreaming' }) do
+    local orig = game.world[name]
+    if orig then
+      game.world[name] = function(...)
+        restoreIfAsked()
+        return orig(...)
+      end
+    end
+  end
+
   local orig_mouse = game.event.mouse
   game.event.mouse = function(mtype, x, y, btn, ...)
     if mtype == 'pressed' and btn == 1 and game.g.game_state == 'GAME' and game.g.player
@@ -472,7 +575,9 @@ M.load = function(id)
   mudcowSettings(id, 'Mudcow Renovation', cfg, {
     { key = 'give_key', label = 'Spawn tools key', type = 'key' },
     { key = 'world_floors', label = 'Hammer lifts map floors', type = 'toggle' },
+    { key = 'restore_on_sleep', label = 'Restore props + floors on next sleep', type = 'toggle' },
   })
+  settings_file = 'mudcow_settings_' .. tostring(id):gsub('^mods/', '') .. '.json'
   setupProps(id)
   patchEvents()
   return true
@@ -481,7 +586,8 @@ end
 M.start = function()
   if fresh_world then
     fresh_world = false
-    data = { removed = {}, unowned = {} }
+    data = { removed = {}, unowned = {}, floors = {} }
+    gone = {}
   else
     loadData()
   end

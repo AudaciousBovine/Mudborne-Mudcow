@@ -30,13 +30,15 @@ Adds a **Prop Shovel** and **Prop Hammer** (dark wood handles). Each one does ev
 
 Removed props stay removed after reloading, and props you place stay where you put them. Press **F8** in game to get one of each.
 
+Changed your mind? Turn on **Restore props + floors on next sleep** in its settings: the next time you sleep, every background prop you removed comes back as it was, along with any map floor lifted since this option was added. The toggle then switches itself off.
+
 ## Settings
 
 | Mod | Settings |
 | --- | --- |
 | Persistent Nature | Insects stay off-screen, Mushrooms stay, Insect spawn radius, Max insects |
 | Dream Appearance | Open picker key |
-| Renovation | Spawn tools key, Hammer lifts map floors |
+| Renovation | Spawn tools key, Hammer lifts map floors, Restore props + floors on next sleep |
 
 Change them from the gear button in the Modding menu (needs Mudcow QoL). Values are saved in `%APPDATA%\Mudborne\mods\data`.
 
