@@ -69,6 +69,17 @@ Q.step(0.01)
 assert(menu.back.visible == true, 'Back not restored after the panel closed')
 assert(link_off.visible == false, 'restored something the game had hidden')
 print('panel hides menu ok')
+-- the panel's Back is hoverable / clickable over its whole drawn size (slice + 5):
+-- its bottom edge (y +16 of 18) closes the panel
+gear[1].scripts.click()
+Q.step(0.01)
+assert(menu.back.visible == false, 'panel did not reopen')
+local bx = 100 + math.floor((236 - 145) / 2)
+G.mouse.x, G.mouse.y = bx + 147, 40 + 241 + 16
+game.event.mouse('pressed',0,0,1)
+Q.step(0.01)
+assert(menu.back.visible == true, 'bottom edge of the panel Back did not close it')
+print('panel back hitbox ok')
 G.mouse.x, G.mouse.y = 0,0
 game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
 -- reload applies saved values

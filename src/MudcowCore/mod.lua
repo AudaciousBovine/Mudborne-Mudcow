@@ -577,6 +577,13 @@ local function backRect()
   return pnl_x - 1 + math.floor((PNL_W - 145) / 2), back_y, 145, 13
 end
 
+-- hover / click area: a sliced button is drawn 5 px wider and taller than its
+-- slice size (the borders), and the game's own bbox covers all of it
+local function backHit(mx, my)
+  local x, y, w, h = backRect()
+  return inside(mx, my, x, y, w + 5, h + 5)
+end
+
 
 local function saveEntry(entry)
   local out = {}
@@ -639,7 +646,7 @@ local function drawSettingsPanel()
     end
   end
   local bx, by, bw, bh = backRect()
-  local hov = inside(mx, my, bx, by, bw, bh)
+  local hov = backHit(mx, my)
   tn.draw.slice('sp_button', hov and 2 or 1, bx, by, bw, bh)
   tn.draw.sprite('sp_button_decal', hov and 2 or 1, bx + 4, by + 4)
   tn.draw.sprite('sp_button_decal', hov and 4 or 3, bx + bw - 4, by + 4)
@@ -680,7 +687,7 @@ settingsMouse = function(mtype, btnn)
       end
     end
   end
-  if inside(mx, my, backRect()) then
+  if backHit(mx, my) then
     game.g.audio:call('play', 'click')
     panel = nil
   end

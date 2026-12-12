@@ -148,7 +148,7 @@ end
 - **Vanilla trade quirk:** it can't remove count-0 (singular) tools, and `slot decr` does nothing at count 0. Our `takeItems` clears those slots instead.
 - **Placed mobjs saved with `mobj=true`** crash the boot preload if their oid is unknown. That's why custom placeables save themselves in mods/data.
 - **Sprites:** item sprite frame 2 is a white silhouette, tinted for undiscovered items.
-- **9-slice:** the total size is left border + width + right border. sp_menu3's bottom 3 rows are border.
+- **9-slice:** the total size is left border + width + right border. sp_menu3's bottom 3 rows are border. A sliced `ui_button` is slice size + 5 each way, and its hover bbox covers all of it; match that for any hand-drawn button.
 - **Names:** `re_locale.csv` has `<id>_name` and `_name_dream` columns. Useful ids:
 
   | Kind | Ids |
