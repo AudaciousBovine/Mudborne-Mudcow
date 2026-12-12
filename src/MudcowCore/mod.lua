@@ -97,6 +97,23 @@ local function baseMenuY()
 end
 local function centredX(w) return math.floor((game.g.game_width - (w + 5)) / 2) end
 local function titleX(w) return math.floor((w + 5 - TITLE_W) / 2) end   -- banner left, from mx
+-- the banner and the wide buttons land on exactly the same screen x as
+-- Settings' own (banner at its mx + 25, buttons at mx + 20), so nothing shifts
+-- by a rounding pixel between menus
+local function settingsX()
+  local s = game.g.controller and game.g.controller.props.settings
+  return s and s.rel_x
+end
+local function bannerOff(rel_x, w)
+  local sx = settingsX()
+  if sx then return sx + 25 - rel_x end
+  return titleX(w)
+end
+local function buttonOff(rel_x, w)
+  local sx = settingsX()
+  if sx then return sx + 20 - rel_x end
+  return math.floor((w - 145) / 2)
+end
 
 ----------------------------------------------------------------------------
 -- helpers
@@ -417,7 +434,7 @@ local function drawWideBackground(menu, mx, my)
   local L = game.g.locale
   local grey = game.g.colors.font_lbgrey
   tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  local titlex = titleX(MENU_W)
+  local titlex = bannerOff(menu.rel_x, MENU_W)
   tn.draw.sprite('sp_button_name', 1, mx + titlex, my - 18)
   tn.draw.text(L['ui_menu_controls'], mx + titlex - 5, my - 17, nil, nil, 150, 'center')
   tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, 158 + EXTRA_H)
@@ -518,12 +535,14 @@ local function layoutControlsMenu()
       cm:relative(math.floor((game.g.game_width - w) / 2), by or math.floor((game.g.game_height - h) / 2))
     end
     menu_layout = want
-    local bx = want == 'wide' and math.floor((MENU_W - 145) / 2) or 20
-    for _, name in ipairs({ 'input', 'reset', 'back' }) do
-      local b = cm[name]
-      local y = VANILLA_BTN_Y[name] + (want == 'wide' and EXTRA_H or 0)
-      if b and b.reposition then b:reposition(bx, y) end
-    end
+  end
+  -- bottom buttons: same screen x as Settings' buttons (checked every step,
+  -- since the menu moves on resize)
+  local bx = want == 'wide' and buttonOff(cm.rel_x, MENU_W) or 20
+  for _, name in ipairs({ 'input', 'reset', 'back' }) do
+    local b = cm[name]
+    local y = VANILLA_BTN_Y[name] + (want == 'wide' and EXTRA_H or 0)
+    if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
   end
 end
 
@@ -737,8 +756,9 @@ local function drawSettingsPanel()
   local L = game.g.locale
   local grey = game.g.colors.font_lbgrey
   tn.draw.sprite('sp_book_overlay', 2, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  tn.draw.sprite('sp_button_name', 1, pnl_x - 1 + titleX(PNL_W), pnl_y - 18)
-  tn.draw.text(panel_title or panel.title, pnl_x - 1 + titleX(PNL_W) - 5, pnl_y - 17, nil, nil, 150, 'center')
+  local tx = pnl_x - 1 + bannerOff(game.g.controller.props.modding.rel_x, PNL_W)
+  tn.draw.sprite('sp_button_name', 1, tx, pnl_y - 18)
+  tn.draw.text(panel_title or panel.title, tx - 5, pnl_y - 17, nil, nil, 150, 'center')
   -- solid backing so nothing underneath shows through, then the normal panel
   love.graphics.setColor(55 / 255, 87 / 255, 97 / 255, 1)
   love.graphics.rectangle('fill', pnl_x + 1, pnl_y + 1, PNL_W - 2, pnl_h - 2)
@@ -889,13 +909,13 @@ end
 local VANILLA_PANELS = { a11y = 242, achievements = 278 }
 
 -- the game draws their title banner centred on W, not on the panel (W + 5):
--- nudge just the banner and its text while their own draw runs
+-- move just the banner and its text onto Settings' banner while their own draw runs
 local function patchMenuTitle(menu, w)
   if menu.mudcow_title_patched then return end
   menu.mudcow_title_patched = true
-  local dx = titleX(w) - math.floor((w - TITLE_W) / 2)
   local orig = menu.scripts.draw
   menu.scripts.draw = function(m, mx, my, bg)
+    local dx = bannerOff(m.rel_x, w) - math.floor((w - TITLE_W) / 2)
     if bg ~= true or dx == 0 then return orig(m, mx, my, bg) end
     local spr, txt = tn.draw.sprite, tn.draw.text
     tn.draw.sprite = function(id, f, x, y, ...)
@@ -923,6 +943,8 @@ local function layoutVanillaMenus()
       patchMenuTitle(m, w)
       local rx = centredX(w)
       if m.rel_x ~= rx or m.rel_y ~= by then m:relative(rx, by) end
+      local bx = buttonOff(m.rel_x, w)
+      if m.back and m.back.reposition and m.back.ox ~= bx then m.back:reposition(bx, m.back.oy) end
     end
   end
 end
@@ -1642,8 +1664,9 @@ local function patchModdingMenu(id)
       local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
       tn.draw.slice('sp_tooltip', 2, mx + 1, my, MOD_PANEL_W, theight + 80)
       tn.draw.slice('sp_menu_bg', 3, mx + 5, my + 75, MOD_CARD_W, theight)
-      tn.draw.sprite('sp_button_name', 1, mx + titleX(MOD_PANEL_W), my - 18)
-      tn.draw.text(game.g.locale['modding_title'], mx + titleX(MOD_PANEL_W) - 5, my - 17, nil, nil, 150, 'center')
+      local tx = mx + bannerOff(m.rel_x, MOD_PANEL_W)
+      tn.draw.sprite('sp_button_name', 1, tx, my - 18)
+      tn.draw.text(game.g.locale['modding_title'], tx - 5, my - 17, nil, nil, 150, 'center')
       tn.draw.text(game.g.locale['modding_desc'], mx + 9, my + 6, game.g.colors.font_grey, nil, MOD_PANEL_W - 6, 'left')
       if restartNeeded() then drawRestartNote(mx + 9, my + 62) end
     else
@@ -1698,8 +1721,9 @@ local function layoutModdingMenu()
       menu.link_folder1:reposition(-menu.rel_x + 3, -menu.rel_y + 23)
       menu.link_folder2:reposition(-menu.rel_x + 3, -menu.rel_y + 43)
     end
-    if menu.back then menu.back:reposition(math.floor((MOD_PANEL_W - 145) / 2), menu.back.oy) end
   end
+  local bx = buttonOff(menu.rel_x, MOD_PANEL_W)
+  if menu.back and menu.back.ox ~= bx then menu.back:reposition(bx, menu.back.oy) end
   if moved or regCount() ~= last_reg_count then
     menu:call('refresh')
   end

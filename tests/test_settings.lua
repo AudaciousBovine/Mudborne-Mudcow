@@ -211,6 +211,7 @@ local function mkmenu(rx, ry)
 end
 local settings_m = mkmenu(math.floor((640-190)/2), 50)
 local a11y_m, ach_m = mkmenu(199, 67), mkmenu(181, 85)
+a11y_m.back = { ox = 48, oy = 220 }; function a11y_m.back:reposition(x, y) self.ox, self.oy = x, y end
 local seen = {}
 a11y_m.scripts.draw = function(m, mx, my, bg)
   tn.draw.sprite('sp_button_name', 1, mx + (242-140)/2, my - 18)
@@ -224,9 +225,14 @@ assert(ach_m.rel_x == math.floor((640-283)/2) and ach_m.rel_y == 50, 'achievemen
 assert(menu.rel_y == 50, 'modding not at Settings top')
 tn.draw.sprite = function(id, f, x) seen.spr = x end
 tn.draw.text = function(t, x) seen.txt = x end
-a11y_m.scripts.draw(a11y_m, 0, 0, true)
+a11y_m.scripts.draw(a11y_m, a11y_m.rel_x, 0, true)
 tn.draw.sprite, tn.draw.text = orig_spr, orig_txt
-assert(seen.spr == 53 and seen.txt == 2, 'a11y title not centred on the panel: ' .. tostring(seen.spr) .. ' ' .. tostring(seen.txt))
+-- banner lands exactly on Settings' banner (its rel_x + 25); the game's title
+-- text (242 wide, centred) moves with it, so its centre is the banner's centre
+local want = settings_m.rel_x + 25
+assert(seen.spr == want and seen.txt + 121 == want + 70, 'a11y banner not on Settings banner: ' .. tostring(seen.spr) .. ' ' .. tostring(seen.txt))
+assert(a11y_m.back.ox + a11y_m.rel_x == settings_m.rel_x + 20, 'a11y Back not on Settings buttons')
+assert(menu.back.ox + menu.rel_x == settings_m.rel_x + 20, 'modding Back not on Settings buttons')
 assert(tn.draw.sprite == orig_spr, 'draw functions not restored')
 G.controller.props.settings, G.controller.props.a11y, G.controller.props.achievements = nil, nil, nil
 print('menu centring ok')
