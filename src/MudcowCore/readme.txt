@@ -1,10 +1,13 @@
 [h1][b][i]MUDCOW - Core[/i][/b][/h1]
-The Start of the Mudcow Suite
+[h2]The Start of the Mudcow Suite[/h2]
+
+[hr][/hr]
 
 [h1]Description[/h1]
 The shared core of my [b]Mudcow Suite[/b] that most of my other mods will use, it features small bug fixes and quality of life features as well as shared frameworks for my other mods along with an API for other people to use the frameworks if they would like!
 [h3]AI Disclosure[/h3]
 I use [b]Claude AI[/b] with a subscription as a tool to do my research and help me write code to build some mod features, BUT I watched him CAREFULLY so he doesn't do anything weird.
+
 [hr][/hr]
 
 [h1]Game Fixes[/h1]
@@ -39,7 +42,7 @@ I use [b]Claude AI[/b] with a subscription as a tool to do my research and help 
 [hr][/hr]
 
 [h1]Check Out The Whole Mudcow Suite![/h1]
-[h2]Mudcow Core[/h2]
+[h2][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3854773670]Mudcow Core[/url][/h2]
 - Quality of life, Framework, and Bug Fixes
 [h2][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3854263124]Mudcow - Dream Appearance[/url][/h2]
 - Expanded character customization editable in game!
