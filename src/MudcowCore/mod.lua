@@ -1817,15 +1817,8 @@ local function makePauseMenu()
   m:relative(pausePos())
   m.scripts.draw = function(menu, mx, my, bg)
     if bg ~= true then return end
+    -- just the dimming, no logo (she wants the title hidden while paused)
     tn.draw.sprite('sp_book_overlay', 1, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-    local lx = math.floor((game.g.game_width - 282) / 2)
-    local ly = math.floor((game.g.game_height - 60) / 2)
-    tn.draw.sprite('sp_logo_large', 1, lx, ly - 50)
-    local v = c.props.version
-    if v and v.dimensions and v.draw then
-      local tw = v:dimensions()
-      v:draw(lx + 282 - tw, ly + 12, 'sp_tooltip')
-    end
   end
   local function button(y, label, fn)
     local b = cls.createButton(cls, 0, y, m, { label = label, type = 'mudcow_pause' })
