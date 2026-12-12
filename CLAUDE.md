@@ -47,6 +47,7 @@ All are single-file `mod.lua` (the game blocks `loadstring`, `load` and `loadfil
   `game.g.mudcow.settings[id] = { title, cfg, file = 'mudcow_settings_<id>.json', items = { {key,label,type='toggle'|'number'|'key', group=?} }, changed = fn }`
   Toggles that share a `group` act as radio buttons. Core itself has no settings now, so it has no gear.
 - **Modding menu hover fix (vanilla bug):** after each refresh, `clipModRows` trims every mod card's and button's bbox to the list window (y 77 to 77+155-1), so off-screen cards can't steal hover from Back and the links.
+- While a settings panel is open, `hideModdingUnderPanel` (in M.step) sets the Modding menu's visible UI to `visible = false` so nothing underneath hovers, and restores only what it hid when the panel closes.
 - **Shops** (see the shop system section below).
 - **Crafting Bench** (`mudcow_bench`): a placeable object whose menu is a vendor-less shop. It isn't in the game save, because the boot preload would crash on an unknown oid. Benches are kept in `mods/data/mudcow_benches_slot<N>.json` (saved on M.save, restored on M.start, cleared on a fresh world via a `resetGame` wrapper). The sprite sheet has the object, the item, and a silhouette frame.
 

@@ -1534,6 +1534,27 @@ local function layoutModdingMenu()
   end
 end
 
+-- while a settings panel is open, hide the Modding menu's own UI underneath
+-- (Back, links, cards): the engine hovers anything visible, and clicks are
+-- already blocked. Only what we hid comes back when the panel closes.
+local hidden_under_panel = {}
+local function hideModdingUnderPanel()
+  local menu = game.g.controller and game.g.controller.props.modding
+  if panel and menu and menu.ui then
+    for _, ui in ipairs(menu.ui) do
+      if ui.visible then
+        ui.visible = false
+        table.insert(hidden_under_panel, ui)
+      end
+    end
+  elseif not panel and #hidden_under_panel > 0 then
+    for _, ui in ipairs(hidden_under_panel) do
+      if not ui.destroyed then ui.visible = true end
+    end
+    hidden_under_panel = {}
+  end
+end
+
 ----------------------------------------------------------------------------
 -- mod events
 ----------------------------------------------------------------------------
@@ -1586,6 +1607,7 @@ M.step = function(dt)
   patchShops()          -- vendors are made again when a save loads
   layoutControlsMenu()
   layoutModdingMenu()
+  hideModdingUnderPanel()
   for k, v in pairs(flash) do
     flash[k] = v - dt
     if flash[k] <= 0 then flash[k] = nil end

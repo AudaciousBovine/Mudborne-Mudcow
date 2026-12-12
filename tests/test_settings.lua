@@ -46,6 +46,12 @@ row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.auth
 row1.scripts.draw(row1)
 menu.scripts.draw(menu, 10, 10, true); menu.scripts.draw(menu, 10, 10, false)
 gear[1].scripts.click()
+-- the Modding menu underneath can't be hovered while the panel is open
+local link_off = { visible=false }   -- hidden by the game itself (no folder path)
+menu.back.visible = true
+menu.ui = { menu.back, link_off }
+Q.step(0.01)
+assert(menu.back.visible == false, 'Back still hoverable under the settings panel')
 Q.draw('ui')
 -- click the first toggle (insects_stay): rows at pnl_y+8, main rect right-52
 menu.x, menu.y = 100, 40
@@ -59,6 +65,10 @@ G.mouse.x, G.mouse.y = px+W-10-13+4, py+10+3*18+3
 game.event.mouse('pressed',0,0,1)
 assert(H.store['mudcow_settings_MudcowPersistentNature.json'].max_insects == 450, 'number not changed')
 game.event.key('escape')
+Q.step(0.01)
+assert(menu.back.visible == true, 'Back not restored after the panel closed')
+assert(link_off.visible == false, 'restored something the game had hidden')
+print('panel hides menu ok')
 G.mouse.x, G.mouse.y = 0,0
 game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
 -- reload applies saved values
