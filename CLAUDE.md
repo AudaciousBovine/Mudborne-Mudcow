@@ -45,7 +45,7 @@ All are single-file `mod.lua` (the game blocks `loadstring`, `load` and `loadfil
 - **Second keybinds:** a second column in Controls. Ribbit (Space, via the game's own `ui_remap`) and Tongue (`TONGUE_MAIN`, default mouse2) rows; right-click eat is blocked when Tongue is moved. `EXTRA_H = 36`. Empty second slots take the first column's shape. Fixes vanilla Reset Mappings not saving.
 - **Mod settings registry:** a gear in the widened Modding menu. Mods register:
   `game.g.mudcow.settings[id] = { title, cfg, file = 'mudcow_settings_<id>.json', items = { {key,label,type='toggle'|'number'|'key', group=?} }, changed = fn }`
-  Toggles that share a `group` act as radio buttons. Core itself has no settings now, so it has no gear.
+  Toggles that share a `group` act as radio buttons. Core itself has no settings now, so it has no gear. Long labels wrap before their control (`rowLayout`); the row grows by one text line per extra line, with the control centred.
 - **Modding menu hover fix (vanilla bug):** after each refresh, `clipModRows` trims every mod card's and button's bbox to the list window (y 77 to 77+155-1), so off-screen cards can't steal hover from Back and the links.
 - While a settings panel is open, `hideModdingUnderPanel` (in M.step) sets the Modding menu's visible UI to `visible = false` so nothing underneath hovers, and restores only what it hid when the panel closes.
 - **Shops** (see the shop system section below).

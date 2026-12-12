@@ -538,6 +538,33 @@ end
 
 local back_y = nil
 
+-- room for a label: from its left edge to just before the row's control
+local LABEL_X, LABEL_GAP = 8, 6
+local function labelWidth(it)
+  local control = (it.type == 'number') and 82 or 52
+  return PNL_W - 10 - control - LABEL_GAP - LABEL_X
+end
+
+-- row heights: a long label wraps (the same way the game's printf does) and
+-- its row grows one text line per extra line; the control sits centred on it
+local function rowLayout()
+  local font = tn.internals.font_char_active
+  local lh = 0
+  if font and font.getHeight then lh = font:getHeight() * (font.getLineHeight and font:getLineHeight() or 1) end
+  local rows, y = {}, 0
+  for i, it in ipairs(panel.items) do
+    local lines = 1
+    if font and font.getWrap and lh > 0 then
+      local _, wrapped = font:getWrap(it.label or '', labelWidth(it))
+      lines = math.max(1, #wrapped)
+    end
+    local h = ROW + math.floor((lines - 1) * lh + 0.5)
+    rows[i] = { y = y, h = h, cy = y + math.floor((h - ROW) / 2) }
+    y = y + h
+  end
+  return rows, y
+end
+
 -- the settings panel sits exactly over the Modding menu (same place and size)
 local function panelLayout()
   local menu = game.g.controller and game.g.controller.props.modding
@@ -549,15 +576,16 @@ local function panelLayout()
     pnl_h = theight + 80
     back_y = pnl_y + tn.util.ternary(game.g.steamdeck, 196, 241)
   else
-    pnl_h = 12 + #panel.items * ROW + 8
+    local _, total = rowLayout()
+    pnl_h = 12 + total + 8
     pnl_x = math.floor((game.g.game_width - PNL_W) / 2)
     pnl_y = math.floor((game.g.game_height - (pnl_h + 24)) / 2)
     back_y = pnl_y + pnl_h + 6
   end
 end
 
-local function itemRects(i, it)
-  local ry = pnl_y + 10 + (i - 1) * ROW
+local function itemRects(row, it)
+  local ry = pnl_y + 10 + row.cy
   local right = pnl_x + PNL_W - 10
   if it.type == 'number' then
     return { minus = { right - 82, ry, 13, 15 }, value = { right - 66, ry, 50, 15 }, plus = { right - 13, ry, 13, 15 } }
@@ -626,11 +654,12 @@ local function drawSettingsPanel()
   love.graphics.rectangle('fill', pnl_x + 1, pnl_y + 1, PNL_W - 2, pnl_h - 2)
   love.graphics.setColor(1, 1, 1, 1)
   tn.draw.slice('sp_tooltip', 2, pnl_x, pnl_y, PNL_W, pnl_h)
+  local rows = rowLayout()
   for i, it in ipairs(panel.items) do
-    local ry = pnl_y + 10 + (i - 1) * ROW
-    tn.draw.text(it.label, pnl_x + 8, ry + 2, grey)
+    local ry = pnl_y + 10 + rows[i].y
+    tn.draw.text(it.label, pnl_x + LABEL_X, ry + 2, grey, nil, labelWidth(it), 'left')
     if i > 1 then tn.draw.sprite('sp_settings_divider', 1, pnl_x + 5, ry - 2, 0, PNL_W - 10, 1) end
-    local r = itemRects(i, it)
+    local r = itemRects(rows[i], it)
     local v = panel.cfg[it.key]
     if it.type == 'toggle' then
       btn('sp_button_controls_l', hit(mx, my, r.main) and 2 or 1, r.main, v and 'ON' or 'OFF')
@@ -668,8 +697,9 @@ settingsMouse = function(mtype, btnn)
     return true
   end
   if btnn ~= 1 then return true end
+  local rows = rowLayout()
   for i, it in ipairs(panel.items) do
-    local r = itemRects(i, it)
+    local r = itemRects(rows[i], it)
     local v = panel.cfg[it.key]
     if it.type == 'toggle' and hit(mx, my, r.main) then
       setValue(panel, it.key, not v)

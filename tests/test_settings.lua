@@ -80,6 +80,35 @@ game.event.mouse('pressed',0,0,1)
 Q.step(0.01)
 assert(menu.back.visible == true, 'bottom edge of the panel Back did not close it')
 print('panel back hitbox ok')
+-- long labels wrap before the control; the row grows and the rows below move down
+local entry = game.g.mudcow.settings['MudcowPersistentNature']
+local old_label = entry.items[1].label
+entry.items[1].label = string.rep('x', 40)          -- 240 px with 6 px glyphs: 2 lines in 160
+tn.internals.font_char_active = {
+  getHeight = function() return 10 end,
+  getLineHeight = function() return 1 end,
+  getWrap = function(self, text, w)
+    local n = math.max(1, math.ceil(#text * 6 / w)); local t = {}
+    for i = 1, n do t[i] = 'l' end
+    return w, t
+  end,
+}
+gear[1].scripts.click()
+local before = H.store['mudcow_settings_MudcowPersistentNature.json']
+local ins, mush = before.insects_stay, before.mushrooms_stay
+-- row 1 is 28 tall, its ON button centred (5 down); row 2 starts at 28
+G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+28+3
+game.event.mouse('pressed',0,0,1)
+assert(H.store['mudcow_settings_MudcowPersistentNature.json'].mushrooms_stay == not mush, 'row below a wrapped label did not move down')
+assert(H.store['mudcow_settings_MudcowPersistentNature.json'].insects_stay == ins, 'click hit the wrapped row instead')
+G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+5+3
+game.event.mouse('pressed',0,0,1)
+assert(H.store['mudcow_settings_MudcowPersistentNature.json'].insects_stay == not ins, 'centred button on the wrapped row not hit')
+Q.draw('ui')
+game.event.key('escape')
+entry.items[1].label = old_label
+tn.internals.font_char_active = nil
+print('settings label wrap ok')
 G.mouse.x, G.mouse.y = 0,0
 game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
 -- reload applies saved values
