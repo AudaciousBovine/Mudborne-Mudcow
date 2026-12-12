@@ -39,7 +39,7 @@ local n=0 for _ in pairs(gears) do n=n+1 end
 assert(n==2, 'gear on wrong mods: '..n)
 local row1 = menu.mods[1]
 assert(row1.props.buttons[1].ox == 7+152+26 and row1.props.buttons[3].ox == 7+155, 'button layout')
-assert(menu.rel_x == math.floor((640-236)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')
+assert(menu.rel_x == math.floor((640-241)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')
 tn.internals.sprites['sp_ui_mod'] = { texture={}, frames={ love.graphics.newQuad(0,0,202,28), love.graphics.newQuad(0,28,202,28) } }
 tn.internals.view = { draw_x=0, draw_y=0 }; tn.highlighted = tn.highlighted or {}
 row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.author='A'
@@ -203,4 +203,31 @@ game.event.key('f2')
 assert(G.dev_photo_mode == false, 'toggled on the title screen')
 core.cfg.hud_key = 'f1'
 print('hide hud ok')
+-- menu centring: every menu takes Settings' top edge and is centred on its panel
+local function mkmenu(rx, ry)
+  local m = { rel_x = rx, rel_y = ry, scripts = {}, props = {} }
+  function m:relative(x, y) self.rel_x, self.rel_y = x, y end
+  return m
+end
+local settings_m = mkmenu(math.floor((640-190)/2), 50)
+local a11y_m, ach_m = mkmenu(199, 67), mkmenu(181, 85)
+local seen = {}
+a11y_m.scripts.draw = function(m, mx, my, bg)
+  tn.draw.sprite('sp_button_name', 1, mx + (242-140)/2, my - 18)
+  tn.draw.text('Accessibility', mx, my - 17, nil, nil, 242, 'center')
+end
+G.controller.props.settings, G.controller.props.a11y, G.controller.props.achievements = settings_m, a11y_m, ach_m
+local orig_spr, orig_txt = tn.draw.sprite, tn.draw.text
+Q.step(0.01)
+assert(a11y_m.rel_x == math.floor((640-247)/2) and a11y_m.rel_y == 50, 'a11y not centred / not at Settings top')
+assert(ach_m.rel_x == math.floor((640-283)/2) and ach_m.rel_y == 50, 'achievements not centred / not at Settings top')
+assert(menu.rel_y == 50, 'modding not at Settings top')
+tn.draw.sprite = function(id, f, x) seen.spr = x end
+tn.draw.text = function(t, x) seen.txt = x end
+a11y_m.scripts.draw(a11y_m, 0, 0, true)
+tn.draw.sprite, tn.draw.text = orig_spr, orig_txt
+assert(seen.spr == 53 and seen.txt == 2, 'a11y title not centred on the panel: ' .. tostring(seen.spr) .. ' ' .. tostring(seen.txt))
+assert(tn.draw.sprite == orig_spr, 'draw functions not restored')
+G.controller.props.settings, G.controller.props.a11y, G.controller.props.achievements = nil, nil, nil
+print('menu centring ok')
 print('settings ok')

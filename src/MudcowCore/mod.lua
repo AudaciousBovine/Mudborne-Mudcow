@@ -85,6 +85,19 @@ local function setPhotoMode(on)
   end
 end
 
+-- menu centring: the Settings, Controls, Accessibility, Achievements and
+-- Modding menus (title screen and pause) all share Settings' top edge and grow
+-- downward, each centred on its own panel. A panel is a sp_tooltip slice of
+-- width W drawn at mx + 1, so it shows W + 3 wide; Settings places itself with
+-- W + 5, the others with W, which left them 2-3 px right of centre.
+local TITLE_W = 140          -- the sp_button_name title banner
+local function baseMenuY()
+  local s = game.g.controller and game.g.controller.props.settings
+  return s and s.rel_y
+end
+local function centredX(w) return math.floor((game.g.game_width - (w + 5)) / 2) end
+local function titleX(w) return math.floor((w + 5 - TITLE_W) / 2) end   -- banner left, from mx
+
 ----------------------------------------------------------------------------
 -- helpers
 ----------------------------------------------------------------------------
@@ -404,9 +417,9 @@ local function drawWideBackground(menu, mx, my)
   local L = game.g.locale
   local grey = game.g.colors.font_lbgrey
   tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  local titlex = math.floor((MENU_W + 2 - 150) / 2)
-  tn.draw.sprite('sp_button_name', 1, mx + titlex + 5, my - 18)
-  tn.draw.text(L['ui_menu_controls'], mx + titlex, my - 17, nil, nil, 150, 'center')
+  local titlex = titleX(MENU_W)
+  tn.draw.sprite('sp_button_name', 1, mx + titlex, my - 18)
+  tn.draw.text(L['ui_menu_controls'], mx + titlex - 5, my - 17, nil, nil, 150, 'center')
   tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, 158 + EXTRA_H)
   local rows = {
     { 'ui_control_label1', 6 }, { 'ui_control_label2', 30 }, { 'ui_control_label3', 48 },
@@ -489,20 +502,23 @@ local function layoutControlsMenu()
   local want = keyboardMode() and 'wide' or 'vanilla'
   -- the game only shows/hides its own 14 rebind buttons
   if cm.mb_ribbit then cm.mb_ribbit.visible = want == 'wide' end
+  local by = baseMenuY()
   if want == 'wide' then
-    local rx = math.floor((game.g.game_width - (MENU_W + 5)) / 2)
-    local ry = math.floor((game.g.game_height - (200 + EXTRA_H)) / 2)
+    local rx = centredX(MENU_W)
+    local ry = by or math.floor((game.g.game_height - (200 + EXTRA_H)) / 2)
     if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
+  elseif menu_layout == 'vanilla' and by and cm.rel_y ~= by then
+    cm:relative(cm.rel_x, by)   -- gamepad layout: the game's width, Settings' top
   end
   if menu_layout ~= want then
     if want == 'vanilla' and menu_layout == 'wide' then
       -- same position the game itself uses for each mode
       local w = game.g.gamepad == true and 305 or 190
       local h = game.g.gamepad == true and 190 or 200
-      cm:relative(math.floor((game.g.game_width - w) / 2), math.floor((game.g.game_height - h) / 2))
+      cm:relative(math.floor((game.g.game_width - w) / 2), by or math.floor((game.g.game_height - h) / 2))
     end
     menu_layout = want
-    local bx = want == 'wide' and math.floor((MENU_W + 2 - 150) / 2) or 20
+    local bx = want == 'wide' and math.floor((MENU_W - 145) / 2) or 20
     for _, name in ipairs({ 'input', 'reset', 'back' }) do
       local b = cm[name]
       local y = VANILLA_BTN_Y[name] + (want == 'wide' and EXTRA_H or 0)
@@ -721,8 +737,8 @@ local function drawSettingsPanel()
   local L = game.g.locale
   local grey = game.g.colors.font_lbgrey
   tn.draw.sprite('sp_book_overlay', 2, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  tn.draw.sprite('sp_button_name', 1, pnl_x - 1 + math.floor((PNL_W - 140) / 2), pnl_y - 18)
-  tn.draw.text(panel_title or panel.title, pnl_x - 1, pnl_y - 17, nil, nil, PNL_W, 'center')
+  tn.draw.sprite('sp_button_name', 1, pnl_x - 1 + titleX(PNL_W), pnl_y - 18)
+  tn.draw.text(panel_title or panel.title, pnl_x - 1 + titleX(PNL_W) - 5, pnl_y - 17, nil, nil, 150, 'center')
   -- solid backing so nothing underneath shows through, then the normal panel
   love.graphics.setColor(55 / 255, 87 / 255, 97 / 255, 1)
   love.graphics.rectangle('fill', pnl_x + 1, pnl_y + 1, PNL_W - 2, pnl_h - 2)
@@ -866,7 +882,49 @@ end
 
 local function modPanelPos()
   local scroll_height = tn.util.ternary(game.g.steamdeck, 95, 155)
-  return math.floor((game.g.game_width - MOD_PANEL_W) / 2), math.floor((game.g.game_height - (scroll_height + 100)) / 2)
+  return centredX(MOD_PANEL_W), baseMenuY() or math.floor((game.g.game_height - (scroll_height + 100)) / 2)
+end
+
+-- Accessibility and Achievements: panel slice widths as the game draws them
+local VANILLA_PANELS = { a11y = 242, achievements = 278 }
+
+-- the game draws their title banner centred on W, not on the panel (W + 5):
+-- nudge just the banner and its text while their own draw runs
+local function patchMenuTitle(menu, w)
+  if menu.mudcow_title_patched then return end
+  menu.mudcow_title_patched = true
+  local dx = titleX(w) - math.floor((w - TITLE_W) / 2)
+  local orig = menu.scripts.draw
+  menu.scripts.draw = function(m, mx, my, bg)
+    if bg ~= true or dx == 0 then return orig(m, mx, my, bg) end
+    local spr, txt = tn.draw.sprite, tn.draw.text
+    tn.draw.sprite = function(id, f, x, y, ...)
+      if id == 'sp_button_name' and y == my - 18 then x = x + dx end
+      return spr(id, f, x, y, ...)
+    end
+    tn.draw.text = function(t, x, y, ...)
+      if y == my - 17 then x = x + dx end
+      return txt(t, x, y, ...)
+    end
+    local ok, res = pcall(orig, m, mx, my, bg)
+    tn.draw.sprite, tn.draw.text = spr, txt
+    if not ok then error(res, 0) end
+    return res
+  end
+end
+
+local function layoutVanillaMenus()
+  local c = game.g.controller
+  local by = baseMenuY()
+  if not c or not by then return end
+  for name, w in pairs(VANILLA_PANELS) do
+    local m = c.props[name]
+    if m and m.relative then
+      patchMenuTitle(m, w)
+      local rx = centredX(w)
+      if m.rel_x ~= rx or m.rel_y ~= by then m:relative(rx, by) end
+    end
+  end
 end
 
 
@@ -1584,8 +1642,8 @@ local function patchModdingMenu(id)
       local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
       tn.draw.slice('sp_tooltip', 2, mx + 1, my, MOD_PANEL_W, theight + 80)
       tn.draw.slice('sp_menu_bg', 3, mx + 5, my + 75, MOD_CARD_W, theight)
-      tn.draw.sprite('sp_button_name', 1, mx + math.floor((MOD_PANEL_W - 140) / 2), my - 18)
-      tn.draw.text(game.g.locale['modding_title'], mx, my - 17, nil, nil, MOD_PANEL_W, 'center')
+      tn.draw.sprite('sp_button_name', 1, mx + titleX(MOD_PANEL_W), my - 18)
+      tn.draw.text(game.g.locale['modding_title'], mx + titleX(MOD_PANEL_W) - 5, my - 17, nil, nil, 150, 'center')
       tn.draw.text(game.g.locale['modding_desc'], mx + 9, my + 6, game.g.colors.font_grey, nil, MOD_PANEL_W - 6, 'left')
       if restartNeeded() then drawRestartNote(mx + 9, my + 62) end
     else
@@ -1740,6 +1798,7 @@ M.step = function(dt)
   patchShops()          -- vendors are made again when a save loads
   layoutControlsMenu()
   layoutModdingMenu()
+  layoutVanillaMenus()
   hideModdingUnderPanel()
   for k, v in pairs(flash) do
     flash[k] = v - dt
