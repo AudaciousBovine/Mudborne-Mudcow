@@ -8,7 +8,7 @@ Read this first in any new session about these mods. It covers what exists, what
 
 - Address her as **Mistress**. Keep replies short and easy to read; no walls of text.
 - **"Before you do anything, talk to me about it."** Propose a design and ask, then build once she says yes or gives explicit specs. Asking one to three numbered questions works well, and she answers them by number.
-- She commits herself. After each change, give her the commands:
+- Claude Code commits and pushes after each change (her standing instruction since 2026-12-11). The chat Claude has no shell, so it still gives her the commands:
   `git add -A` / `git commit -m "..."` / `git push`
 - She runs `tools\install.bat` (robocopy /MIR from repo `src\` into the game's mods folder) to test in game.
 - She edits the art herself. Never overwrite her PNGs: mudcow_modes.png, mudcow_bench.png, mudcow_ui.png, prop_tools.png, dream_button.png.
