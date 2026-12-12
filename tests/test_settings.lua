@@ -126,4 +126,41 @@ assert(r[7].oy == 222 and r[7].bbox.t == 0 and r[7].bbox.b == 9, 'half-visible c
 assert(r[7].props.buttons[1].bbox.b == 231 - r[7].props.buttons[1].oy, 'half-visible tick not trimmed')
 assert(r[8].bbox.t > r[8].bbox.b and r[8].props.buttons[2].bbox.t > r[8].props.buttons[2].bbox.b, 'card below the window still hoverable')
 print('mod list hover clip ok')
+-- restart note: shows when a mod's tick differs from how the game started,
+-- or a restart = true setting changed; goes away when undone
+local NOTE = 'Restart the game to apply mod changes.'
+local orig_text = tn.draw.text
+local drawn = {}
+tn.draw.text = function(t, ...) if t then drawn[t] = true end end
+local function noteIn(fn) drawn = {}; fn(); return drawn[NOTE] == true end
+local function menuNote() return noteIn(function() menu.scripts.draw(menu, 10, 10, true) end) end
+local function panelNote() return noteIn(function() Q.draw('ui') end) end
+G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowCore', active=true, valid=true }, { id='3537675269', active=true, valid=true } }
+assert(not menuNote(), 'note shown with nothing changed')
+G.mods[3].active = false
+assert(menuNote(), 'no note after a mod was switched off')
+G.mods[3].active = true
+assert(not menuNote(), 'note stayed after the change was undone')
+local pn = game.g.mudcow.settings['MudcowPersistentNature']
+pn.items[2].restart = true                      -- mushrooms_stay needs a restart
+menu:call('refresh')                            -- the reload above registered a new entry
+local pgear
+for _,row in ipairs(menu.mods) do for _,bt in ipairs(row.props.buttons) do if bt.type=='mudcow_settings' and row.props.mod.id=='MudcowPersistentNature' then pgear=bt end end end
+pgear.scripts.click()
+assert(not panelNote(), 'panel note before any change')
+local mush0 = pn.cfg.mushrooms_stay
+G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+18+3
+game.event.mouse('pressed',0,0,1)
+assert(pn.cfg.mushrooms_stay == not mush0, 'mushrooms toggle not clicked')
+assert(panelNote() and menuNote(), 'no note after a restart setting changed')
+game.event.mouse('pressed',0,0,1)
+assert(not panelNote() and not menuNote(), 'note stayed after the setting was put back')
+G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+3   -- a setting without restart: no note
+game.event.mouse('pressed',0,0,1)
+assert(not panelNote(), 'note for a setting that needs no restart')
+game.event.mouse('pressed',0,0,1)
+game.event.key('escape')
+pn.items[2].restart = nil
+tn.draw.text = orig_text
+print('restart note ok')
 print('settings ok')

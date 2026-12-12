@@ -619,7 +619,52 @@ local function saveEntry(entry)
   mod.save(out, entry.file)
 end
 
+-- restart note: mods ticked / unticked since the game started, or a setting
+-- marked restart = true changed from its value at the first change
+local boot_active = nil      -- [mod id] = active when Core loaded
+
+local function snapshotMods()
+  boot_active = {}
+  for _, m in ipairs(game.g.mods or {}) do boot_active[m.id] = m.active == true end
+end
+
+local function snapshotRestartItems(entry)
+  entry._boot = entry._boot or {}
+  for _, it in ipairs(entry.items) do
+    if it.restart and entry._boot[it.key] == nil then entry._boot[it.key] = { v = entry.cfg[it.key] } end
+  end
+end
+
+local function entryNeedsRestart(entry)
+  if not entry._boot then return false end
+  for key, b in pairs(entry._boot) do
+    if b.v ~= entry.cfg[key] then return true end
+  end
+  return false
+end
+
+local function restartNeeded()
+  if boot_active then
+    for _, m in ipairs(game.g.mods or {}) do
+      if (boot_active[m.id] or false) ~= (m.active == true) then return true end
+    end
+  end
+  for _, entry in pairs(registry()) do
+    if entryNeedsRestart(entry) then return true end
+  end
+  return false
+end
+
+-- orange "!" (the game's own) and the note in the warning colour
+local function drawRestartNote(x, y)
+  local L = game.g.locale
+  tn.draw.sprite('sp_book_pingy3', 1, x, y + 1)
+  tn.draw.text(L['mudcow_restart_note'] or 'Restart the game to apply mod changes.', x + 10, y,
+    game.g.colors.font_temperature or game.g.colors.font_white)
+end
+
 local function setValue(entry, key, value)
+  snapshotRestartItems(entry)
   -- toggles sharing a group work like radio buttons: one is always on
   for _, it in ipairs(entry.items) do
     if it.key == key and it.group then
@@ -674,6 +719,7 @@ local function drawSettingsPanel()
       tn.draw.text(tostring(v), r.value[1], r.value[2] + 1, nil, nil, r.value[3], 'center')
     end
   end
+  if entryNeedsRestart(panel) then drawRestartNote(pnl_x + 8, pnl_y + pnl_h - 16) end
   local bx, by, bw, bh = backRect()
   local hov = backHit(mx, my)
   tn.draw.slice('sp_button', hov and 2 or 1, bx, by, bw, bh)
@@ -1512,6 +1558,7 @@ local function patchModdingMenu(id)
       tn.draw.sprite('sp_button_name', 1, mx + math.floor((MOD_PANEL_W - 140) / 2), my - 18)
       tn.draw.text(game.g.locale['modding_title'], mx, my - 17, nil, nil, MOD_PANEL_W, 'center')
       tn.draw.text(game.g.locale['modding_desc'], mx + 9, my + 6, game.g.colors.font_grey, nil, MOD_PANEL_W - 6, 'left')
+      if restartNeeded() then drawRestartNote(mx + 9, my + 62) end
     else
       love.graphics.draw(m.scroller, mx + 7, my + 77)
     end
@@ -1597,6 +1644,7 @@ end
 ----------------------------------------------------------------------------
 
 M.load = function(id)
+  snapshotMods()   -- mod ticks as the game started, for the restart note
   -- only the actions shown in the Controls menu can have a second bind
   local stored = mod.load(DATA_FILE)
   if type(stored) == 'table' then
