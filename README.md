@@ -14,6 +14,7 @@ Using mods does not disable achievements in Mudborne.
 - **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. Core is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
 - **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed benches are kept in `mods/data`, not the game's save.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
+- **Fix:** in the Modding menu, mods scrolled out of the list no longer steal the mouse from the Back button and links.
 
 ### Mudcow Dream Appearance (`MudcowDreamAppearance`)
 Open any bed and press **Dream Appearance** (under Commune) for a full colour picker:

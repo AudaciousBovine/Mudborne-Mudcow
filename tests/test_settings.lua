@@ -9,14 +9,14 @@ game.class.critter = { deactivate=function() end }
 G.input = setmetatable({ config={ UP={'w',''} }, mode=1 }, tn.class.input)
 G.audio = { call=function() end }
 G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowCore', active=true, valid=true }, { id='3537675269', active=true, valid=true } }
-local function uib(x,y,spr,menu,typ) local b={ox=x,oy=y,type=typ,scripts={}}; function b:reposition(x,y) self.ox=x self.oy=y end; return b end
+local function uib(x,y,spr,menu,typ) local b={ox=x,oy=y,type=typ,scripts={},props={},bbox={l=0,t=0,r=20,b=12,w=20,h=12}}; function b:reposition(x,y) self.ox=x self.oy=y end; return b end
 game.class.ui_button = { new=function(self,...) return uib(...) end }
 local menu = { mods={}, scripts={}, rel_x=215, rel_y=50, back={oy=241, reposition=function(self,x,y) self.ox=x end} }
 function menu:relative(x,y) self.rel_x=x self.rel_y=y end
 menu.scripts.refresh = function(m)
   m.mods = {}
   for i,info in ipairs(G.mods) do
-    local row = { ox=7, oy=77+(i-1)*29, voffset_x=0, voffset_y=0, bbox={w=202,r=201}, scripts={}, props={ mod=info, buttons={} } }
+    local row = { ox=7, oy=77+(m.scroll or 0)+(i-1)*29, voffset_x=0, voffset_y=0, bbox={l=0,t=0,w=202,r=201,b=27,h=27}, scripts={}, props={ mod=info, buttons={} } }
     if info.valid ~= false then table.insert(row.props.buttons, uib(7+152, row.oy+7, 'tick', m, 'mod_activate')); table.insert(row.props.buttons, uib(7+175, row.oy+7, 'cross', m, 'mod_deactivate')) end
     table.insert(m.mods, row)
   end
@@ -63,4 +63,17 @@ G.mouse.x, G.mouse.y = 0,0
 game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
 -- reload applies saved values
 local W2 = loadMod('' .. MODS .. '/MudcowPersistentNature/mod.lua','mods/MudcowPersistentNature')
+-- vanilla fix: cards scrolled out of the list window (y 77..231) get no hover,
+-- so they can't steal it from Back or the links
+G.mods = {}
+for i = 1, 8 do G.mods[i] = { id='Mod'..i, active=false, valid=true } end
+menu.scroll = -29
+menu:call('refresh')
+local r = menu.mods
+assert(r[1].bbox.t > r[1].bbox.b and r[1].props.buttons[1].bbox.t > r[1].props.buttons[1].bbox.b, 'card above the window still hoverable')
+assert(r[2].bbox.t == 0 and r[2].bbox.b == 27, 'visible card was clipped')
+assert(r[7].oy == 222 and r[7].bbox.t == 0 and r[7].bbox.b == 9, 'half-visible card not trimmed to the window')
+assert(r[7].props.buttons[1].bbox.b == 231 - r[7].props.buttons[1].oy, 'half-visible tick not trimmed')
+assert(r[8].bbox.t > r[8].bbox.b and r[8].props.buttons[2].bbox.t > r[8].props.buttons[2].bbox.b, 'card below the window still hoverable')
+print('mod list hover clip ok')
 print('settings ok')

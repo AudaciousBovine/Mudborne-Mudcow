@@ -46,6 +46,7 @@ All are single-file `mod.lua` (the game blocks `loadstring`, `load` and `loadfil
 - **Mod settings registry:** a gear in the widened Modding menu. Mods register:
   `game.g.mudcow.settings[id] = { title, cfg, file = 'mudcow_settings_<id>.json', items = { {key,label,type='toggle'|'number'|'key', group=?} }, changed = fn }`
   Toggles that share a `group` act as radio buttons. Core itself has no settings now, so it has no gear.
+- **Modding menu hover fix (vanilla bug):** after each refresh, `clipModRows` trims every mod card's and button's bbox to the list window (y 77 to 77+155-1), so off-screen cards can't steal hover from Back and the links.
 - **Shops** (see the shop system section below).
 - **Crafting Bench** (`mudcow_bench`): a placeable object whose menu is a vendor-less shop. It isn't in the game save, because the boot preload would crash on an unknown oid. Benches are kept in `mods/data/mudcow_benches_slot<N>.json` (saved on M.save, restored on M.start, cleared on a fresh world via a `resetGame` wrapper). The sprite sheet has the object, the item, and a silhouette frame.
 
@@ -136,6 +137,8 @@ end
   - `mod.read(mod_id, path)` reads inside the mod folder; subpaths are fine.
   - Events: load(id), start, save, step, draw, textinput, tick, …
 - **Patching:** `extend` copies class methods into `obj.scripts` when an object is created. Objects made before mods load (NPCs) must be patched per instance, and re-patched when a save reloads (Core does this every step).
+- **Game source:** `D:\Steam\steamapps\common\Mudborne\Mudborne\` (`game/`, engine in `tngine/`). Read it there for vanilla behaviour.
+- **UI hover picking** (`tngine/tn_core.lua`): new UI is inserted at the front of `menu.ui`. If the mouse is over a menu's bbox, the last match in that list wins; otherwise (e.g. the Modding menu, whose bbox is 0×0) the first match across open menus wins, so newer UI beats older. Only `ui.visible` and `ui.bbox` are checked; drawing ignores the bbox.
 - **UI:** menus are `tn.class.menu` and UI elements are `tn.class.ui`. The hover frame is sprite_frame + 1. The engine calls `ui.scripts.click(ui, button)` for any mouse button.
 - **NPC shop layout:**
   - 24 `ui_shop` slots at (8 + col×19, 78 + row×19).

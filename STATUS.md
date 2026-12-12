@@ -34,4 +34,5 @@ Current state of the suite and what's next. Update this whenever a piece of work
 ## Handoff notes
 
 - 2026-12-11 (chat): Created `STATUS.md` and `docs/IDEAS.md`; moved the plans section out of `CLAUDE.md` into `docs/IDEAS.md` and added the "Two Claudes, one repo" section. Reviewed MudcowQoL: four features, ready for v1 as is.
+- 2026-12-11 (Code): Core fixes a vanilla Modding-menu bug: off-screen mod cards stole hover from Back. Needs an in-game check. Game source is at `D:\Steam\steamapps\common\Mudborne\Mudborne\` (noted in CLAUDE.md).
 - 2026-12-11 (Code): Confirmed presets are gone. Renamed MudcowQoL to MudcowCore (title "Mudcow Core"). Installed lupa; all tests pass.

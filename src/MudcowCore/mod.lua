@@ -1432,6 +1432,30 @@ local function reloadShops()
   end
 end
 
+-- vanilla bug fix: the game keeps every mod card (and its tick / cross) at its
+-- full position, even when scrolled out of the list window, and checks the
+-- newest UI first, so hidden cards stole the hover from Back and the links.
+-- Trim each card's and button's hover box to the visible window (drawing is
+-- unaffected: it uses the sprite, not the bbox).
+local MOD_LIST_TOP = 77
+local function clipToWindow(ui, top, bottom)
+  local t = math.max(ui.bbox.t, top - ui.oy)
+  local b = math.min(ui.bbox.b, bottom - ui.oy)
+  if t > b then t, b = 1, 0 end   -- fully outside: an empty box never matches
+  ui.bbox.t, ui.bbox.b = t, b
+  ui.bbox.h = math.max(b - t, 0)
+end
+
+local function clipModRows(m)
+  local top = MOD_LIST_TOP
+  local bottom = MOD_LIST_TOP + tn.util.ternary(game.g.steamdeck, 95, 155) - 1
+  for i = 1, #m.mods do
+    local row = m.mods[i]
+    clipToWindow(row, top, bottom)
+    for _, b in ipairs(row.props.buttons) do clipToWindow(b, top, bottom) end
+  end
+end
+
 local function patchModdingMenu(id)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
   tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
@@ -1484,6 +1508,7 @@ local function patchModdingMenu(id)
         table.insert(row.props.buttons, gear)
       end
     end
+    clipModRows(m)
     last_reg_count = regCount()
     return res
   end
