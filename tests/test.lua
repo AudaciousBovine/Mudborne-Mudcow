@@ -476,6 +476,10 @@ assert(G.locale.hammer_prop2_name == "Sturdy Renovator's Hammer")
 -- restore on next sleep: the map crate (as the map made it) and the lifted floor come back
 local cls_made = {}
 game.class.obj = game.class.obj or { new=function(self, x, y, def, layer) local o = H.mkobj(def.oid, x, y); o.layer = layer; table.insert(cls_made, o); return o end }
+assert(type(G.mudcow.shops.MudcowRenovation) == 'function', 'Renovation shop recipes not registered')
+local added = {}
+G.mudcow.shops.MudcowRenovation({ add = function(v, tab, e) table.insert(added, v .. ':' .. e.item) end })
+assert(table.concat(added, ',') == 'hopert:hammer_prop,bench:hammer_prop,ribbert:shovel_prop,bench:shovel_prop,kroaka:hammer_prop2,bench:hammer_prop2,kroaka:shovel_prop2,bench:shovel_prop2', 'renovation recipes: ' .. table.concat(added, ','))
 local reg = G.mudcow.settings.MudcowRenovation
 assert(reg and reg.cfg.restore_on_sleep == false, 'restore toggle missing')
 reg.cfg.restore_on_sleep = true

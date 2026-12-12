@@ -1,0 +1,161 @@
+# Mudcow mods for Mudborne: project notes for Claude
+
+Read this first in any new session about these mods. It covers what exists, what we learned about the game and how Evelyna likes to work.
+
+**Also read `STATUS.md`** (current state and next steps) at the start of every session. Design ideas and plans live in `docs/IDEAS.md`.
+
+## Working with Evelyna
+
+- Address her as **Mistress**. Keep replies short and easy to read; no walls of text.
+- **"Before you do anything, talk to me about it."** Propose a design and ask, then build once she says yes or gives explicit specs. Asking one to three numbered questions works well, and she answers them by number.
+- She commits herself. After each change, give her the commands:
+  `git add -A` / `git commit -m "..."` / `git push`
+- She runs `tools\install.bat` (robocopy /MIR from repo `src\` into the game's mods folder) to test in game.
+- She edits the art herself. Never overwrite her PNGs: mudcow_modes.png, mudcow_bench.png, mudcow_ui.png, prop_tools.png, dream_button.png.
+- She'd rather look up current technical info herself; ask her for specifics rather than guessing.
+
+## Locations
+
+- Repo: `E:\My Projects\Modding\Mudborne Modding\My Mods\Mudborne-Mudcow` (GitHub AudaciousBovine/MB-Mudcow). Folders: `src/` (one folder per mod), `tests/`, `tools/`, `README.md`.
+- Game mods folder: `C:\Users\Evelyn\AppData\Roaming\Mudborne\mods\<Mod>\`. Mod data files: `...\mods\data\`.
+- Author string in every config.json: `"Mudcow - Evelymoo"`.
+
+### Two Claudes, one repo
+
+Evelyna works with Claude in two places: the claude.ai chat (planning, job notes; it can read and write files in the connected `Mudborne Modding` folder but has no shell, so it can't delete files or run git/tests) and Claude Code in the desktop app's Code tab (runs on her PC with a shell). They share context through files:
+
+- `STATUS.md`: current state, what's done, what's next. Whoever finishes a piece of work updates it, and adds a dated line under "Handoff notes" for the other.
+- `docs/IDEAS.md`: design decisions and ideas from planning sessions.
+- This file: stable knowledge (rules, structure, APIs, engine findings).
+
+### Device workflow (when the desktop bridge is connected)
+
+- Stage files before changing them, and compare against your last copy (md5 with CRs stripped) so you never overwrite her edits.
+- Commit with `expectedMtimeMs` from staging.
+- If the computer is offline, deliver a zip of the changed files and list anything she must delete by hand.
+
+## The four mods
+
+All are single-file `mod.lua` (the game blocks `loadstring`, `load` and `loadfile`, so code can't be split). Mods talk to each other through the shared table `game.g.mudcow`.
+
+### MudcowQoL ("Quality Of Life"), the hub — being renamed to **MudcowCore**
+
+- **Rename decided 2026-12-11:** QoL becomes MudcowCore, since the other mods are starting to require it. Not done yet. Things to handle: the folder/mod id and config.json, the settings file name (`mudcow_settings_<id>.json` is built from the mod id, so saved settings won't carry over unless migrated), the repo/README/tests/install script, (not uploaded yet, so no Workshop impact; as of Dec 11 only DreamAppearance and PersistentNature are on the Steam Workshop). Decided: the player-facing features (second keybinds, hop, ribbit hunger cost) stay in Core; no separate QoL mod.
+
+- **Second keybinds:** a second column in Controls. Ribbit (Space, via the game's own `ui_remap`) and Tongue (`TONGUE_MAIN`, default mouse2) rows; right-click eat is blocked when Tongue is moved. `EXTRA_H = 36`. Empty second slots take the first column's shape. Fixes vanilla Reset Mappings not saving.
+- **Mod settings registry:** a gear in the widened Modding menu. Mods register:
+  `game.g.mudcow.settings[id] = { title, cfg, file = 'mudcow_settings_<id>.json', items = { {key,label,type='toggle'|'number'|'key', group=?} }, changed = fn }`
+  Toggles that share a `group` act as radio buttons. QoL itself has no settings now, so it has no gear.
+- **Shops** (see the shop system section below).
+- **Crafting Bench** (`mudcow_bench`): a placeable object whose menu is a vendor-less shop. It isn't in the game save, because the boot preload would crash on an unknown oid. Benches are kept in `mods/data/mudcow_benches_slot<N>.json` (saved on M.save, restored on M.start, cleared on a fresh world via a `resetGame` wrapper). The sprite sheet has the object, the item, and a silhouette frame.
+
+### MudcowDreamAppearance
+
+- A **Dream Appearance** button under Commune in the bed menu opens a real game menu. The button uses Commune's texture with its colours swapped.
+- The picker has parts in this order: Overalls, Skin, Underbelly, Blush, Sclera, Eyes, Dream Eyes, Mouth, Tongue. It has a hex textbox, and a tongue eat-animation preview.
+- Skin is one colour, with the lit and shadow shades derived from it.
+- 8 New Game presets, a Revert button (snapshot taken on open), and 8 of your own slots. Saves go only into empty slots; right click clears a slot. The F7 shortcut was removed.
+
+### MudcowPersistentNature
+
+- Insects don't despawn off screen, and only nearby ones count toward spawn limits.
+- Mushrooms persist through world swaps, sleep and reload.
+
+### MudcowRenovation
+
+- Four tools that also pick up background props: Landscaper's Shovel (`shovel_prop`), Renovator's Hammer (`hammer_prop`), and the Sturdy versions (`shovel_prop2`, `hammer_prop2`).
+  - Durability is 300 / 300 / 1000 / 1000.
+  - Sprites are in prop_tools.png (192×16).
+  - F8 gives all four (to be removed now that the tools are in shops).
+- Props with `def.interact` can't be taken.
+- **Restore props + floors on next sleep:** a toggle that hooks `world.setTime` and `setDreaming`, restores everything, then switches itself off.
+- Registers its shop recipes through QoL: each tool is the vanilla tool plus 5 logs (normal) or 10 logs (Sturdy).
+  - Hopert: hammer_prop
+  - Ribbert: shovel_prop
+  - Kroaka: both Sturdy tools
+  - The bench: all four
+- The legacy `mb_spade` now uses the prop_tools sprites; spade.png was deleted.
+
+## The shop system (current design, decided 2026-12-11)
+
+**QoL is only the foundation; other mods make the actual changes.** There are no presets.
+
+### Files
+
+- `MudcowQoL/shops/<vendor>.json` holds vanilla stock and prices, generated by `tools/gen_shops.py` from the game's `re_dictionary.lua` and `mo_npc.lua`.
+- Vendors: hopert (npc1), ribbert (npc2), kroaka (npc3), annura (npc4), chauna (npc6), dumeril (npc7), plus `bench.json`, which is empty.
+- Tabs: tool (icon hammer1), machine (icon cultivator), furniture (icon crate1). At most 4 tabs and 24 slots per tab per world.
+- Each item is tagged `buy` or `craft`. The rule: free, or a single ingredient that is a bug (`critter*`) or a frog (`frog*`), is Buy, because bugs and frogs are currency. Anything else is Craft.
+- Entry fields: `item`, `buy`, `craft` (up to 3 `[id, n]`; planned: up to 6), `sell = {take, give=[id,n]}`, `count`, `world` ('awake' or 'dream'), and `unlock` (a progress key; false means always unlocked).
+- A player's `mods/data/mudcow_shop_<vendor>.json` replaces the starting file. It may contain `"modes": ["buy","sell"]` to turn those modes on.
+
+### Mod API
+
+Load order doesn't matter: QoL reloads when the registry count changes.
+
+```lua
+game.g.mudcow.shops['ModId'] = function(shop)
+  shop.add(vendor, tab, entry[, icon])   -- the tab is created if missing
+  shop.set(vendor, item, fields)        -- a field set to false is removed
+  shop.remove(vendor, item)
+  shop.enable('buy'|'sell'[, vendor])   -- with no vendor, applies to every vendor
+end
+```
+
+### Display rules
+
+- Until Buy is enabled, Buy items show under Craft.
+- Sell is hidden until it's enabled.
+- Mode buttons only show when more than one mode has items. From the bottom up they are Sell, Buy, Craft (Craft on top).
+- Hopert auto-sells the bench (10 logs + 1 crate1, Machines tab) once the bench has any recipe.
+
+### Planned: up to 6 recipe ingredients (decided 2026-12-11, not built)
+
+- Shop recipes go from max 3 to max 6 ingredients (`craft` field up to 6 `[id, n]`); trade code checks and takes all of them.
+- Recipe slots are laid out centred by count, in rows of up to 3 (vanilla row is at x 127/150/173, y 55; a second row would sit about 23 px lower, above the trade button at y 138):
+  - 1: one slot, centred
+  - 2: two slots, centred
+  - 3: full row
+  - 4: two rows of 2, centred
+  - 5: 3 on top, 2 centred below
+  - 6: two full rows of 3
+- Max 6 confirmed.
+- The vanilla Trade button's label changes with the active mode: **Buy**, **Sell** or **Craft** (needs the label text/locale strings for each).
+
+### Layout constants
+
+- `SHOP_SHIFT = 22`: the menu is widened on the left for the button column.
+- Tab buttons: `(7, 18 + (i-1)*19)`.
+- Mode buttons: `(7, 153 - i*19)`.
+- Mode icons: `sp_mudcow_mode_craft/buy/sell` from mudcow_modes.png, at x = 0, 16 and 32.
+
+## Game and engine knowledge (LÖVE2D / Lua)
+
+- **Mod API** (`game/modules/md_modapi.lua`):
+  - `mod.save(data, name)` and `mod.load(name)` read and write `mods/data/<name>`. The JSON is written on one line, and these calls can't create subdirectories.
+  - `mod.read(mod_id, path)` reads inside the mod folder; subpaths are fine.
+  - Events: load(id), start, save, step, draw, textinput, tick, …
+- **Patching:** `extend` copies class methods into `obj.scripts` when an object is created. Objects made before mods load (NPCs) must be patched per instance, and re-patched when a save reloads (QoL does this every step).
+- **UI:** menus are `tn.class.menu` and UI elements are `tn.class.ui`. The hover frame is sprite_frame + 1. The engine calls `ui.scripts.click(ui, button)` for any mouse button.
+- **NPC shop layout:**
+  - 24 `ui_shop` slots at (8 + col×19, 78 + row×19).
+  - Output at (150, 27); recipe slots at (127/150/173, 55); trade button at (126, 138).
+  - Menu is 198×161 using `sp_menu3`; the draw function is mdraw1.
+- **Vanilla trade quirk:** it can't remove count-0 (singular) tools, and `slot decr` does nothing at count 0. Our `takeItems` clears those slots instead.
+- **Placed mobjs saved with `mobj=true`** crash the boot preload if their oid is unknown. That's why custom placeables save themselves in mods/data.
+- **Sprites:** item sprite frame 2 is a white silhouette, tinted for undiscovered items.
+- **9-slice:** the total size is left border + width + right border. sp_menu3's bottom 3 rows are border.
+- **Names:** `re_locale.csv` has `<id>_name` and `_name_dream` columns. Useful ids:
+
+  | Kind | Ids |
+  |---|---|
+  | Bugs | critter2 Speckled Empress, critter3 Marshfly, critter4 Pond Skater, critter5 Dreamfly, critter7 Firefly, critter8 Moon Jelly |
+  | Materials | log, reeds, waterproof, flora1 Leaves, flora4 Mirror Shards, gel Memory Gel, memory Liquid Memory, acorn3 Crystal Seed (dream) |
+  | Buckets | bucket1 Bucket, bucket2 Bucket Of Water, bucket3 Bucket Of Mud |
+  | Machines | grinder Crusher, analyser1 Progenitor (Hopert's analyser2 uses the same name), zen11 Frog Lantern, zen12 Quantum Frog Lantern, woodlight1/2 Wooden Lamp/Lantern, qlight1/2 Quantum Lamp/Lantern |
+
+## Tests
+
+- Run `python3 tests/run_tests.py` (needs lupa/LuaJIT). It syntax-checks every mod, then runs test.lua, test_settings.lua and test_shops.lua against stubs in `tests/stubs.lua`.
+- `USE_PYREAD = true` makes `mod.read` read the real files, and `PYJSON` decodes JSON in Python.
+- Update the tests with every behaviour change. They don't replace an in-game check.

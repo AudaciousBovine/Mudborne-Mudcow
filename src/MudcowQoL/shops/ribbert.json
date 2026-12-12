@@ -1,6 +1,5 @@
 {
   "name": "ribbert",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "shovel1", "buy": [["critter3", 1]]},
@@ -13,8 +12,7 @@
       {"item": "bucket8", "world": "dream", "craft": [["mushroom2", 1], ["bucket1", 1]], "count": 5},
       {"item": "bucket9", "world": "dream", "craft": [["mushroom4", 1], ["bucket1", 1]], "count": 5},
       {"item": "bucket10", "world": "dream", "craft": [["mushroom6", 1], ["bucket1", 1]], "count": 5},
-      {"item": "bucket11", "world": "dream", "craft": [["mushroom8", 1], ["bucket1", 1]], "count": 5},
-      {"item": "shovel_prop", "craft": [["shovel1", 1], ["log", 5]]}
+      {"item": "bucket11", "world": "dream", "craft": [["mushroom8", 1], ["bucket1", 1]], "count": 5}
     ]},
     { "id": "machine", "icon": "cultivator", "items": [
       {"item": "filter", "craft": [["mushroom2", 2], ["waterproof", 3]], "count": 3},

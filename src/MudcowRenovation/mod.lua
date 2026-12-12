@@ -579,6 +579,29 @@ local function patchEvents()
 end
 
 ----------------------------------------------------------------------------
+-- shops (through Quality Of Life): the prop tools are crafted from the vanilla
+-- tool plus logs, at the vendor who sells that tool and on the Crafting Bench
+----------------------------------------------------------------------------
+
+local SHOP_CRAFTS = {
+  { 'hopert', { item = 'hammer_prop', craft = { { 'hammer1', 1 }, { 'log', 5 } } } },
+  { 'ribbert', { item = 'shovel_prop', craft = { { 'shovel1', 1 }, { 'log', 5 } } } },
+  { 'kroaka', { item = 'hammer_prop2', craft = { { 'hammer2', 1 }, { 'log', 10 } } } },
+  { 'kroaka', { item = 'shovel_prop2', craft = { { 'shovel2', 1 }, { 'log', 10 } } } },
+}
+
+local function registerShops(id)
+  game.g.mudcow = game.g.mudcow or {}
+  game.g.mudcow.shops = game.g.mudcow.shops or {}
+  game.g.mudcow.shops[tostring(id):gsub('^mods/', '')] = function(shop)
+    for _, c in ipairs(SHOP_CRAFTS) do
+      shop.add(c[1], 'tool', c[2])
+      shop.add('bench', 'tool', c[2])
+    end
+  end
+end
+
+----------------------------------------------------------------------------
 -- mod events
 ----------------------------------------------------------------------------
 
@@ -599,6 +622,7 @@ M.load = function(id)
   settings_file = 'mudcow_settings_' .. tostring(id):gsub('^mods/', '') .. '.json'
   setupProps(id)
   patchEvents()
+  registerShops(id)
   return true
 end
 

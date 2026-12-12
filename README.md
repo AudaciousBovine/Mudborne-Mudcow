@@ -11,11 +11,8 @@ Using mods does not disable achievements in Mudborne.
 - **Second keybinds:** the Controls menu gets a second column, so every action can have a second key or extra mouse button (3, 4, 5). Left click a slot and press a key to bind it, right click to clear it. Slots resize like the game's own buttons.
 - **Ribbit and Tongue binds:** two new Controls rows. Ribbit (Space) uses the game's own rebind button; Tongue (right click by default) can be any key or mouse button 2–5, and right click stops eating once it's moved.
 - **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a gear button beside their tick and cross.
-- **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture) and, where a preset adds them, Buy / Craft / Sell mode buttons at the bottom of that column. Pick a preset in QoL's settings:
-  - **Vanilla Sorted:** the game's exact stock and prices, sorted into tabs. Anything paid for with a single bug or frog (the game's currency) is under **Buy**; anything made from materials is under **Craft**.
-  - **Mudcow:** adds Craft (for example the Renovation tools from a vanilla tool plus logs) and, later, Sell.
-  - **Mudcow Overhaul:** Mudcow with reworked vanilla prices.
-- **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode, stocked from `bench.json` (customise it as `mudcow_shop_bench.json`). With the Mudcow presets, Hopert sells it under Machines. Placed benches are kept in `mods/data`, not the game's save.
+- **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. QoL is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
+- **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed benches are kept in `mods/data`, not the game's save.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
 
 ### Mudcow Dream Appearance (`MudcowDreamAppearance`)
@@ -37,15 +34,17 @@ Props you're meant to click (the fishing rod pickup, the manalyser pickup, the p
 
 Removed props stay removed after reloading, and props you place stay where you put them. Press **F8** in game to get all four.
 
+With Mudcow QoL, each tool is crafted from the vanilla tool plus logs (5 for the normal ones, 10 for the Sturdy ones), from the vendor who sells that tool and on the Crafting Bench.
+
 Changed your mind? Turn on **Restore props + floors on next sleep** in its settings: the next time you sleep, every background prop you removed comes back as it was, along with any map floor lifted since this option was added. The toggle then switches itself off.
 
 ## Customising the shops
 
-Each vendor is one JSON file: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. The presets live in `MudcowQoL/presets/<preset>/`. To change a vendor, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the preset for that vendor, whichever preset is picked, and survives mod updates.
+Each vendor is one JSON file in `MudcowQoL/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
 
 ```json
 {
-  "modes": ["buy", "craft", "sell"],
+  "modes": ["buy", "sell"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       { "item": "hammer1", "buy": [["critter4", 1]] },
@@ -56,13 +55,31 @@ Each vendor is one JSON file: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`,
 }
 ```
 
-- `modes`: which of Buy / Craft / Sell this vendor offers (the mode buttons only show when there's more than one).
+- `modes`: optional; turns Buy and/or Sell on for this vendor (Craft is always there). The mode buttons only show when more than one mode has something in it.
 - `tabs`: up to 4, each with an `icon` (any item id) and optional `name` for its tooltip.
-- `buy` / `craft`: up to 3 `[item, amount]` ingredients. `count` sets how many you get (defaults to the game's).
+- `buy` / `craft`: up to 3 `[item, amount]` ingredients. `count` sets how many you get (defaults to the game's). While Buy is off, `buy` items are shown under Craft.
 - `sell`: hand over `take` of the item, get `give` (`[item, amount]`).
 - `world`: `"awake"` or `"dream"` to show an item in one world only.
 - `unlock`: a progress key that must be unlocked first (defaults to the game's own; `false` = always unlocked).
 - Items the game doesn't know (for example from a mod you don't have) are skipped.
+
+### Changing the shops from another mod
+
+Register a function; QoL runs it over the shop files (load order doesn't matter):
+
+```lua
+game.g.mudcow = game.g.mudcow or {}
+game.g.mudcow.shops = game.g.mudcow.shops or {}
+game.g.mudcow.shops['MyMod'] = function(shop)
+  shop.add('hopert', 'tool', { item = 'my_tool', craft = { { 'log', 5 } } })  -- tab made if missing
+  shop.set('hopert', 'axe1', { buy = { { 'critter2', 1 } }, sell = { take = 1, give = { 'critter2', 1 } } })
+  shop.remove('hopert', 'mag')
+  shop.enable('buy')             -- every vendor
+  shop.enable('sell', 'hopert')  -- one vendor
+end
+```
+
+Entries use the same fields as the JSON above. In `shop.set`, a field set to `false` is removed.
 
 ## Settings
 
@@ -70,7 +87,6 @@ Each vendor is one JSON file: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`,
 | --- | --- |
 | Persistent Nature | Insects stay off-screen, Mushrooms stay, Insect spawn radius, Max insects |
 | Dream Appearance | Open picker key |
-| Quality Of Life | Shop preset (Vanilla Sorted / Mudcow / Mudcow Overhaul) |
 | Renovation | Spawn tools key, Hammer lifts map floors, Restore props + floors on next sleep |
 
 Change them from the gear button in the Modding menu (needs Mudcow QoL). Values are saved in `%APPDATA%\Mudborne\mods\data`.

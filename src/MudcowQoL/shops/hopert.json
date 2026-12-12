@@ -1,6 +1,5 @@
 {
   "name": "hopert",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "net1", "buy": []},

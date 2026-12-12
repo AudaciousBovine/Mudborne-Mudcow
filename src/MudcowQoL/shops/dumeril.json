@@ -1,6 +1,5 @@
 {
   "name": "dumeril",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "paintbrush", "buy": [["critter21", 1]]},

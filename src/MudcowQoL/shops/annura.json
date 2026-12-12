@@ -1,6 +1,5 @@
 {
   "name": "annura",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "icepick", "buy": [["critter17", 1]]}

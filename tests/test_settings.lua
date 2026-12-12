@@ -34,9 +34,9 @@ local gear = nil
 local gears = {}
 for _,row in ipairs(menu.mods) do for _,b in ipairs(row.props.buttons) do if b.type=='mudcow_settings' then gears[row.props.mod.id]=true; if row.props.mod.id=='MudcowPersistentNature' then gear={b,row.props.mod.id} end end end end
 assert(gear, 'no gear on wildlife')
-assert(gears.MudcowQoL, 'no gear on QoL (shop presets)')
+assert(not gears.MudcowQoL, 'gear on QoL (it has no settings now)')
 local n=0 for _ in pairs(gears) do n=n+1 end
-assert(n==2, 'gear on wrong mods: '..n)
+assert(n==1, 'gear on wrong mods: '..n)
 local row1 = menu.mods[1]
 assert(row1.props.buttons[1].ox == 7+152+26 and row1.props.buttons[3].ox == 7+155, 'button layout')
 assert(menu.rel_x == math.floor((640-236)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')

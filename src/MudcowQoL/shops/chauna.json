@@ -1,6 +1,5 @@
 {
   "name": "chauna",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "flute", "buy": [["frog24", 1]]}

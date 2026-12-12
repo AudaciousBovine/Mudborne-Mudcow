@@ -1,4 +1,4 @@
--- shop tabs + Buy / Craft / Sell from the JSON presets
+-- shop tabs + Craft / Buy / Sell: QoL's vanilla files, and other mods' changes
 local G = game.g
 local H = _H
 USE_PYREAD = true
@@ -13,7 +13,7 @@ G.game_state = 'GAME'; G.world = 'awake'
 tn.highlighted = {}
 tn.draw.alpha = function() end
 
--- every item the presets mention exists, a few with details
+-- every item the shop files mention exists, a few with details
 setmetatable(G.dictionary, { __index = function(t, k) return { oid = k } end })
 G.dictionary.hammer1 = { oid = 'hammer1', category = 'tools', durability = 300, singular = true, recipe = { 0, { 'critter4', 1 }, { '', 0 }, { '', 0 } } }
 G.dictionary.hammer_prop = { oid = 'hammer_prop', category = 'tools', durability = 300, singular = true }
@@ -95,81 +95,89 @@ local function find(typ, i)
   for _, u in ipairs(m.ui) do if u.type == typ then n = n + 1; if n == i then return u end end end
 end
 
--- vanilla sorted: widened, tabs on the left, Tools first
+-- vanilla: widened, tabs on the left, Tools first
 assert(m.w == 220, 'menu not widened')
 assert(hop.props.stock_ui[1].ox == 30 and m.props.trade.ox == 148, 'content not shifted right')
 assert(find('close', 1).ox == -13, 'close button moved')
 m.scripts.draw(m, 100, 0, true); assert(hop.drawn_at == 122, 'game drawing not shifted')
-assert(stockItems(hop) == 'net1,mag,axe1,hammer1', 'tools tab (buy): ' .. stockItems(hop))
+-- no mod has turned Buy on, so the Buy items sit under Craft and there are no mode buttons
+assert(stockItems(hop) == 'net1,mag,axe1,hammer1,bucket1', 'tools tab: ' .. stockItems(hop))
+for i = 1, 3 do assert(not find('mb_shopmode', i).visible, 'mode button ' .. i .. ' shown') end
+assert(find('mb_shoptab', 1).visible and find('mb_shoptab', 2).visible and find('mb_shoptab', 3).visible, 'tabs')
 -- mag is locked (progress key), net1 is picked first and is free
 assert(m.props.output.props.item == 'net1' and m.props.recipes[1].props.item == '', 'first item not selected')
--- in Buy only Tools has anything (the rest costs materials), so only that tab shows
-assert(find('mb_shoptab', 1).visible and not find('mb_shoptab', 2).visible and not find('mb_shoptab', 3).visible, 'buy tabs')
--- bugs/frogs alone are Buy, materials are Craft: Hopert has both
-assert(find('mb_shopmode', 1).props.mode == 'buy' and find('mb_shopmode', 2).props.mode == 'craft', 'buy + craft buttons')
--- the bucket is made from materials, so it's under Craft, with the file's price and count
-find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
-assert(stockItems(hop) == 'bucket1', 'tools tab (craft): ' .. stockItems(hop))
+-- the bucket, with the file's price and count
+hop.props.stock_ui[5].scripts.click(hop.props.stock_ui[5])
 assert(m.props.output.props.item == 'bucket1' and m.props.output.props.count == 5 and m.props.recipes[2].props.item == 'waterproof', 'bucket price')
-find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
-hop.props.stock_ui[4].scripts.click(hop.props.stock_ui[4])
 -- a locked item can't be picked
+hop.props.stock_ui[4].scripts.click(hop.props.stock_ui[4])
 hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
 assert(m.props.output.props.item == 'hammer1', 'locked item was picked')
 hop.props.unlocks.mag_unlock = true
 hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
 assert(m.props.output.props.item == 'mag', 'unlocked item not picked')
--- Machines tab (Craft)
-find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
-assert(find('mb_shoptab', 2).visible and find('mb_shoptab', 3).visible, 'craft tabs')
+-- Machines tab
 find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
 assert(hop.props.stock_ui[1].props.item == 'composter', 'machines tab: ' .. stockItems(hop))
 assert(find('mb_shoptab', 2).scripts.tooltip().title == 'Machines')
+-- the bench isn't sold until a mod puts something on it
+assert(not stockItems(hop):find('mudcow_bench'), 'bench sold while empty')
 -- dream world swaps the world-only items
 G.world = 'dream'; find('mb_shoptab', 3).scripts.click(find('mb_shoptab', 3))
 assert(stockItems(hop):find('zen12') and not stockItems(hop):find('zen11'), 'world filter: ' .. stockItems(hop))
 G.world = 'awake'
-find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
--- buying through our trade: the critter is taken, the item given with full durability
+-- trading through ours: the critter is taken, the item given with full durability
 find('mb_shoptab', 1).scripts.click(find('mb_shoptab', 1))
 hop.props.stock_ui[4].scripts.click(hop.props.stock_ui[4])  -- hammer1
 give('critter4', 2)
 hop:call('change')
 assert(m.props.trade.props.valid, 'trade not valid')
 m.props.trade.scripts.click(m.props.trade)
-assert(made[#made].item == 'hammer1' and made[#made].stats.mhp == 300 and slots[1].props.count == 1, 'buy failed')
-print('shop buy ok')
+assert(made[#made].item == 'hammer1' and made[#made].stats.mhp == 300 and slots[1].props.count == 1, 'trade failed')
+assert(not hop.vanilla_traded and not hop.vanilla_stocked, 'vanilla shop code ran')
+print('shop vanilla ok')
 
--- Mudcow preset: Craft the Renovator's Hammer from a hammer + logs
-local reg = G.mudcow.settings.MudcowQoL
-reg.cfg.preset_vanilla_sorted = false; reg.cfg.preset_mudcow = true
-reg.changed('preset_mudcow')
+-- a mod (registered after QoL loaded) turns Buy on and adds a Craft recipe
+G.mudcow.shops.TestMod = function(shop)
+  shop.enable('buy')
+  shop.add('hopert', 'tool', { item = 'hammer_prop', craft = { { 'hammer1', 1 }, { 'log', 5 } } })
+  shop.add('bench', 'tool', { item = 'hammer_prop', craft = { { 'hammer1', 1 }, { 'log', 5 } } })
+  shop.remove('hopert', 'axe1')
+  shop.set('hopert', 'net1', { craft = { { 'log', 1 }, { 'reeds', 5 } } })
+end
+Q.step(0.01)
 assert(find('mb_shopmode', 1).visible and find('mb_shopmode', 1).props.mode == 'buy', 'buy at the bottom')
 assert(find('mb_shopmode', 2).props.mode == 'craft' and not find('mb_shopmode', 3).visible, 'craft above buy')
+find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
+assert(stockItems(hop) == 'net1,mag,hammer1', 'buy tools (axe removed): ' .. stockItems(hop))
+assert(find('mb_shoptab', 1).visible and not find('mb_shoptab', 2).visible, 'buy only has tools')
 find('mb_shopmode', 2).scripts.click(find('mb_shopmode', 2))
-assert(stockItems(hop) == 'bucket1,hammer_prop', 'craft tab: ' .. stockItems(hop))
-hop.props.stock_ui[2].scripts.click(hop.props.stock_ui[2])
+-- net1 now has a Craft price too, so it shows in both
+assert(stockItems(hop) == 'net1,bucket1,hammer_prop', 'craft tools: ' .. stockItems(hop))
+hop.props.stock_ui[3].scripts.click(hop.props.stock_ui[3])
 assert(m.props.recipes[1].props.item == 'hammer1' and m.props.recipes[2].props.item == 'log' and m.props.recipes[2].props.count == 5)
 give('hammer1', 0); give('log', 5)
 hop:call('change')
 m.props.trade.scripts.click(m.props.trade)
 assert(made[#made].item == 'hammer_prop' and made[#made].count == 0, 'craft failed')
 for _, sl in ipairs(slots) do assert(sl.props.item ~= 'hammer1' and sl.props.item ~= 'log', 'ingredients not taken: ' .. sl.props.item) end
--- Ribbert has no craft recipe for an item we don't know? (shovel_prop is known here)
-assert(not hop.vanilla_traded and not hop.vanilla_stocked, 'vanilla shop code ran')
-print('shop craft ok')
+-- the bench has something now, so Hopert makes it
+find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
+assert(stockItems(hop):find('mudcow_bench'), 'bench not sold: ' .. stockItems(hop))
+print('shop mod api ok')
 
--- your own file wins over the preset: a Sell trade
-H.store['mudcow_shop_hopert.json'] = { modes = { 'buy', 'sell' }, tabs = {
+-- your own file replaces the starting one, and can turn Sell on itself
+H.store['mudcow_shop_hopert.json'] = { modes = { 'sell' }, tabs = {
   { id = 'furniture', icon = 'crate1', items = {
     { item = 'crate1', buy = { { 'log', 2 } }, sell = { take = 1, give = { 'log', 3 } } },
     { item = 'missing_mod_item', buy = { { 'log', 1 } } },
   } } } }
+G.mudcow.shops.TestMod = nil
 setmetatable(G.dictionary, nil)
 G.dictionary.crate1 = { oid = 'crate1' }; G.dictionary.log = { oid = 'log' }
-reg.changed('preset_mudcow')
+Q.step(0.01)
 assert(stockItems(hop) == 'crate1', 'unknown item not skipped: ' .. stockItems(hop))
-assert(find('mb_shopmode', 1).props.mode == 'sell' and find('mb_shopmode', 2).props.mode == 'buy', 'order: sell, buy, craft from the bottom')
+assert(find('mb_shopmode', 1).props.mode == 'sell' and find('mb_shopmode', 2).props.mode == 'craft', 'sell under craft')
 find('mb_shopmode', 1).scripts.click(find('mb_shopmode', 1))
 assert(m.props.output.props.item == 'log' and m.props.output.props.count == 3 and m.props.recipes[1].props.item == 'crate1', 'sell recipe')
 give('crate1', 1)
@@ -178,11 +186,14 @@ m.props.trade.scripts.click(m.props.trade)
 assert(made[#made].item == 'log' and made[#made].count == 3, 'sell failed')
 print('shop sell ok')
 
--- the crafting bench: placed, stocked from bench.json, crafts, and is kept in mods/data
+-- the crafting bench: placed, stocked by mods, crafts, and is kept in mods/data
 H.store['mudcow_shop_hopert.json'] = nil
 setmetatable(G.dictionary, { __index = function(t, k) return { oid = k } end })
 G.dictionary.hammer_prop = { oid = 'hammer_prop', durability = 300, singular = true }
-reg.changed('preset_mudcow')
+G.mudcow.shops.TestMod = function(shop)
+  shop.add('bench', 'tool', { item = 'hammer_prop', craft = { { 'hammer1', 1 }, { 'log', 5 } } })
+end
+Q.step(0.01)
 assert(G.dictionary.mudcow_bench and G.dictionary.mudcow_bench.placeable == 'mudcow_bench', 'bench not defined')
 local function ext(o) function o:extend(cls) for k, v in pairs(cls) do if k ~= 'new' then self.scripts[k] = v end end end end
 game.class.mobj = { new = function(self, x, y, def, layer)

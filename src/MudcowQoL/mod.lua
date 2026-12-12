@@ -759,21 +759,31 @@ end
 
 
 ----------------------------------------------------------------------------
--- Shops: tabs down the left of every vendor, and Buy / Craft / Sell modes,
--- all read from JSON files so the vendors can be fully customised.
+-- Shops: tabs down the left of every vendor, and Craft / Buy / Sell modes.
 --
--- Presets ship in MudcowQoL/presets/<preset>/<vendor>.json and are picked in
--- QoL's settings. A file named mods/data/mudcow_shop_<vendor>.json replaces that
--- vendor's preset file, so your own edits survive updates. See README.
+-- QoL is the foundation: MudcowQoL/shops/<vendor>.json holds every vendor's
+-- vanilla stock and prices, sorted into tabs, and each item marked Buy (a single
+-- bug or frog, or free) or Craft (materials). A file named
+-- mods/data/mudcow_shop_<vendor>.json replaces that starting file.
+--
+-- Until a mod enables Buy or Sell, everything shows under Craft and there are no
+-- mode buttons. Other mods change the shops by registering a function:
+--   game.g.mudcow = game.g.mudcow or {}
+--   game.g.mudcow.shops = game.g.mudcow.shops or {}
+--   game.g.mudcow.shops['MyMod'] = function(shop)
+--     shop.add('hopert', 'tool', { item = 'x', craft = { { 'log', 5 } } })
+--     shop.set('hopert', 'axe1', { buy = { { 'critter2', 1 } }, sell = { take = 1, give = { 'critter2', 1 } } })
+--     shop.remove('hopert', 'mag')
+--     shop.enable('buy')            -- every vendor; or shop.enable('sell', 'hopert')
+--   end
+-- Vendors: hopert, ribbert, kroaka, annura, chauna, dumeril, and bench (the
+-- Crafting Bench, empty until a mod adds to it). See README.
 ----------------------------------------------------------------------------
 
 local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
 local BENCH = 'mudcow_bench'   -- the crafting bench object/item, its shop file is bench.json
-local PRESETS = {
-  { 'vanilla_sorted', 'Shops: Vanilla Sorted' },
-  { 'mudcow', 'Shops: Mudcow' },
-  { 'mudcow_overhaul', 'Shops: Mudcow Overhaul' },
-}
+-- Hopert makes the bench once a mod has put something on it
+local BENCH_ENTRY = { item = BENCH, craft = { { 'log', 10 }, { 'crate1', 1 } } }
 local MODE_ICON = { craft = 'sp_mudcow_mode_craft', buy = 'sp_mudcow_mode_buy', sell = 'sp_mudcow_mode_sell' }
 local MODE_ORDER = { 'sell', 'buy', 'craft' }   -- bottom of the column upwards (Craft on top)
 local MODE_SPRITE_X = { craft = 0, buy = 16, sell = 32 }   -- left to right in mudcow_modes.png
@@ -784,19 +794,18 @@ local MODE_DESC = {
   sell = 'Hand items over for resources.',
 }
 local TAB_NAME = { tool = 'Tools', machine = 'Machines', furniture = 'Furniture' }
+local TAB_ICON = { tool = 'hammer1', machine = 'cultivator', furniture = 'crate1' }
 local SHOP_SHIFT = 22        -- width added on the left for the tab column
 local MAX_TABS, MAX_MODES = 4, 3
 
-local qol_cfg = { preset_vanilla_sorted = true, preset_mudcow = false, preset_mudcow_overhaul = false }
 local qol_id = nil
 local shop_data = {}         -- [npc oid] = vendor table, or false for vanilla
-local shop_state = {}        -- [npc oid] = { tab = n, mode = 'buy', entry = selected }
+local shop_state = {}        -- [npc oid] = { tab = n, mode = 'craft', entry = selected }
 
-local function activePreset()
-  for _, p in ipairs(PRESETS) do
-    if qol_cfg['preset_' .. p[1]] then return p[1] end
-  end
-  return 'vanilla_sorted'
+local function shopRegistry()
+  game.g.mudcow = game.g.mudcow or {}
+  game.g.mudcow.shops = game.g.mudcow.shops or {}
+  return game.g.mudcow.shops
 end
 
 local function decode(raw)
@@ -806,31 +815,141 @@ local function decode(raw)
   return nil
 end
 
+local function copy(v)
+  if type(v) ~= 'table' then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+-- the API handed to each mod's shop function
+local function shopApi(byname)
+  local function vendor(name)
+    local d = byname[name]
+    if type(d) ~= 'table' then return nil end
+    d.tabs = type(d.tabs) == 'table' and d.tabs or {}
+    return d
+  end
+  local function each(d, fn)
+    for _, t in ipairs(d.tabs) do
+      if type(t.items) == 'table' then
+        for i, e in ipairs(t.items) do if type(e) == 'table' and fn(t, i, e) then return true end end
+      end
+    end
+  end
+  local api = {}
+  function api.add(name, tab, entry, icon)
+    local d = vendor(name)
+    if not d or type(entry) ~= 'table' then return end
+    local t = nil
+    for _, x in ipairs(d.tabs) do if x.id == tab then t = x end end
+    if not t then
+      t = { id = tab, icon = icon or TAB_ICON[tab] or entry.item, items = {} }
+      table.insert(d.tabs, t)
+    end
+    t.items = type(t.items) == 'table' and t.items or {}
+    table.insert(t.items, copy(entry))
+  end
+  function api.set(name, item, fields)
+    local d = vendor(name)
+    if not d or type(fields) ~= 'table' then return end
+    each(d, function(t, i, e)
+      if e.item ~= item then return end
+      for k, v in pairs(fields) do
+        if v == false and k ~= 'unlock' then e[k] = nil else e[k] = copy(v) end
+      end
+    end)
+  end
+  function api.remove(name, item)
+    local d = vendor(name)
+    if not d then return end
+    each(d, function(t, i, e)
+      if e.item == item then table.remove(t.items, i); return true end
+    end)
+  end
+  function api.enable(mode, name)
+    if mode ~= 'buy' and mode ~= 'sell' then return end
+    for n, d in pairs(byname) do
+      if (name == nil or n == name) and vendor(n) then
+        d.enabled = d.enabled or {}
+        d.enabled[mode] = true
+      end
+    end
+  end
+  return api
+end
+
+local shop_reg_count = -1
+
 local function loadShops()
   shop_data = {}
-  local preset = activePreset()
   local files = { [BENCH] = 'bench' }
   for oid, name in pairs(SHOP_NPCS) do files[oid] = name end
+  local byname = {}
   for oid, name in pairs(files) do
     local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
     local data = ok and type(mine) == 'table' and mine or nil
     if not data and qol_id then
-      data = decode(mod.read(qol_id, 'presets/' .. preset .. '/' .. name .. '.json'))
+      data = decode(mod.read(qol_id, 'shops/' .. name .. '.json'))
     end
-    shop_data[oid] = data or false
+    if data then
+      data.enabled = {}
+      -- a file can turn modes on itself ("modes": ["buy", "sell"])
+      for _, m in ipairs(type(data.modes) == 'table' and data.modes or {}) do
+        if m == 'buy' or m == 'sell' then data.enabled[m] = true end
+      end
+      byname[name] = data
+    end
   end
+  -- every mod's changes, in a fixed order
+  local reg = shopRegistry()
+  local ids = {}
+  for id, fn in pairs(reg) do if type(fn) == 'function' then table.insert(ids, id) end end
+  table.sort(ids)
+  local api = shopApi(byname)
+  for _, id in ipairs(ids) do pcall(reg[id], api) end
+  shop_reg_count = #ids
+  -- the bench is sold by Hopert once something can be made on it
+  local bench = byname.bench
+  local any = false
+  for _, t in ipairs(bench and bench.tabs or {}) do
+    if type(t.items) == 'table' and #t.items > 0 then any = true end
+  end
+  if any and byname.hopert then
+    local has = false
+    for _, t in ipairs(byname.hopert.tabs or {}) do
+      for _, e in ipairs(type(t.items) == 'table' and t.items or {}) do
+        if type(e) == 'table' and e.item == BENCH then has = true end
+      end
+    end
+    if not has then api.add('hopert', 'machine', BENCH_ENTRY) end
+  end
+  for oid, name in pairs(files) do shop_data[oid] = byname[name] or false end
 end
 
 local function known(oid)
   return type(oid) == 'string' and oid ~= '' and game.g.dictionary[oid] ~= nil
 end
 
+-- which price an entry uses in a mode: with Buy off, Buy items are made under
+-- Craft too; Sell only shows once it's on
+local function priceOf(data, e, mode)
+  local on = data and data.enabled or {}
+  if mode == 'craft' then
+    if e.craft ~= nil then return e.craft end
+    if not on.buy then return e.buy end
+    return nil
+  end
+  if not on[mode] then return nil end
+  return e[mode]
+end
+
 -- an entry shows if its item and every ingredient exist (so items from mods you
 -- don't have are skipped) and it belongs to this world
-local function entryShows(e, mode)
+local function entryShows(data, e, mode)
   if type(e) ~= 'table' or not known(e.item) then return false end
   if e.world and e.world ~= (game.g.world == 'dream' and 'dream' or 'awake') then return false end
-  local price = e[mode]
+  local price = priceOf(data, e, mode)
   if mode == 'sell' then
     return type(price) == 'table' and type(price.give) == 'table' and known(price.give[1])
   end
@@ -841,20 +960,25 @@ local function entryShows(e, mode)
   return true
 end
 
-local function shopModes(data)
-  local out = {}
-  for _, m in ipairs(type(data.modes) == 'table' and data.modes or { 'buy' }) do
-    if MODE_NAME[m] then table.insert(out, m) end
-  end
-  if #out == 0 then out = { 'buy' } end
-  return out
-end
-
 local function tabItems(data, tab, mode)
   local out = {}
   for _, e in ipairs(type(tab) == 'table' and type(tab.items) == 'table' and tab.items or {}) do
-    if entryShows(e, mode) then table.insert(out, e) end
+    if entryShows(data, e, mode) then table.insert(out, e) end
   end
+  return out
+end
+
+-- Craft, plus Buy / Sell when a mod turned them on and something uses them
+local function shopModes(data)
+  local out = {}
+  for _, m in ipairs({ 'craft', 'buy', 'sell' }) do
+    if m == 'craft' or (data.enabled and data.enabled[m]) then
+      for _, t in ipairs(type(data.tabs) == 'table' and data.tabs or {}) do
+        if #tabItems(data, t, m) > 0 then table.insert(out, m); break end
+      end
+    end
+  end
+  if #out == 0 then out = { 'craft' } end
   return out
 end
 
@@ -871,6 +995,7 @@ end
 
 local function setRecipe(menu, e, mode)
   local p = menu.props
+  local data = shop_data[menu.inst and menu.inst.oid]
   local ings = {}
   if e and mode == 'sell' then
     p.output.props.item = e.sell.give[1]
@@ -884,7 +1009,7 @@ local function setRecipe(menu, e, mode)
     end
     p.output.props.item = e.item
     p.output.props.count = count
-    ings = e[mode]
+    ings = priceOf(data, e, mode) or {}
   else
     p.output.props.item = ''
     p.output.props.count = 0
@@ -899,7 +1024,7 @@ end
 local function stateOf(inst)
   local st = shop_state[inst.oid]
   if not st then
-    st = { tab = 1, mode = 'buy' }
+    st = { tab = 1, mode = 'craft' }
     shop_state[inst.oid] = st
   end
   return st
@@ -907,7 +1032,7 @@ end
 
 -- fill the 24 slots from the current tab + mode
 local function shopStock(inst)
-  local data = shop_data[inst.oid] or { modes = { 'craft' }, tabs = {} }
+  local data = shop_data[inst.oid] or { tabs = {} }
   local st = stateOf(inst)
   local modes = shopModes(data)
   local okmode = false
@@ -1294,7 +1419,7 @@ local function restoreBenches()
   end
 end
 
--- reread the files and refresh every vendor and bench (preset changed)
+-- reread the files, rerun every mod's changes and refresh every vendor and bench
 local function reloadShops()
   loadShops()
   shop_state = {}
@@ -1401,23 +1526,7 @@ M.load = function(id)
   patchEvents()
   patchControlsMenu()
   patchModdingMenu(id)
-  -- QoL's own settings: the shop preset (one of them is always on)
   qol_id = id
-  local saved = mod.load('mudcow_settings_MudcowQoL.json')
-  if type(saved) == 'table' then
-    local any = false
-    for _, p in ipairs(PRESETS) do
-      local v = saved['preset_' .. p[1]]
-      if type(v) == 'boolean' then qol_cfg['preset_' .. p[1]] = v; any = any or v end
-    end
-    if not any then qol_cfg.preset_vanilla_sorted = true end
-  end
-  local items = {}
-  for _, p in ipairs(PRESETS) do
-    table.insert(items, { key = 'preset_' .. p[1], label = p[2], type = 'toggle', group = 'shop_preset' })
-  end
-  registry()['MudcowQoL'] = { title = 'Quality Of Life', cfg = qol_cfg, items = items,
-    file = 'mudcow_settings_MudcowQoL.json', changed = function() reloadShops() end }
   defineBench(id)
   tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
   for mode, x in pairs(MODE_SPRITE_X) do
@@ -1445,6 +1554,10 @@ end
 
 M.step = function(dt)
   wrapEat()
+  -- a mod that loaded after QoL registers its shop changes late
+  local n = 0
+  for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
+  if n ~= shop_reg_count then reloadShops() end
   patchShops()          -- vendors are made again when a save loads
   layoutControlsMenu()
   layoutModdingMenu()

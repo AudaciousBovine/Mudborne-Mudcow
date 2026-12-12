@@ -1,14 +1,11 @@
 {
   "name": "kroaka",
-  "modes": ["buy", "craft"],
   "tabs": [
     { "id": "tool", "icon": "hammer1", "items": [
       {"item": "axe2", "buy": [["critter14", 1]]},
       {"item": "hammer2", "buy": [["critter15", 1]]},
       {"item": "shovel2", "buy": [["critter11", 1]]},
-      {"item": "filler", "craft": [["critter11", 5], ["critter3", 5], ["waterproof", 5]]},
-      {"item": "hammer_prop2", "craft": [["hammer2", 1], ["log", 10]]},
-      {"item": "shovel_prop2", "craft": [["shovel2", 1], ["log", 10]]}
+      {"item": "filler", "craft": [["critter11", 5], ["critter3", 5], ["waterproof", 5]]}
     ]},
     { "id": "machine", "icon": "cultivator", "items": [
       {"item": "dehydrator", "craft": [["critter4", 5], ["log", 5], ["waterproof", 5]]},
