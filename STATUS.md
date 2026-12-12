@@ -9,7 +9,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 
 ## In the repo, not released yet
 
-- **MudcowCore** ("Mudcow Core", formerly MudcowQoL): second keybinds, mod settings registry, shop foundation (tabs, Craft/Buy/Sell modes, shop API, `shops/*.json`), Crafting Bench. Reviewed 2026-12-11: this is already the right size for Core v1, nothing to trim.
+- **MudcowCore** ("Mudcow Core", formerly MudcowQoL): second keybinds, mod settings registry, shop foundation (tabs, Craft/Buy/Sell modes, shop API, `shops/*.json`), Crafting Bench, restart note, Modding-menu fixes (list hover clip, nothing hovers under a settings window, settings Back full hitbox, wrapping setting labels). Dead code removed 2026-12-11.
 - **MudcowRenovation**: prop-pickup tools, restore-on-sleep toggle, shop recipes through the shop API.
 
 ## Next: Core v1 release
@@ -17,7 +17,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 1. [x] Presets cleanup in code: mod.lua reads `shops/`, `tools/gen_shops.py` exists.
 2. [x] Old `src/MudcowQoL/presets/` and `tools/gen_shop_presets.py` are gone (removal is in commit 6cd81f0).
 3. [x] Renamed MudcowQoL to **MudcowCore** (title "Mudcow Core"): folder, comments, `qol_id` -> `core_id`, gen_shops.py, README, tests, CLAUDE.md. The install script needed no change. By hand: delete the game's `mods\MudcowQoL\` folder and the stale `mods\data\mudcow_settings_MudcowQoL.json`, then enable MudcowCore in the in-game mod list.
-4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-11); in-game check still to do.
+4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-11). Modding menu + settings windows checked in game; shops, bench and keybinds still to check.
 5. [ ] Release Core v1 on the Workshop alongside Renovation.
 
 ## After that (one small update at a time)
@@ -36,3 +36,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-11 (chat): Created `STATUS.md` and `docs/IDEAS.md`; moved the plans section out of `CLAUDE.md` into `docs/IDEAS.md` and added the "Two Claudes, one repo" section. Reviewed MudcowQoL: four features, ready for v1 as is.
 - 2026-12-11 (Code): Core fixes a vanilla Modding-menu bug: off-screen mod cards stole hover from Back. Needs an in-game check. Game source is at `D:\Steam\steamapps\common\Mudborne\Mudborne\` (noted in CLAUDE.md).
 - 2026-12-11 (Code): Confirmed presets are gone. Renamed MudcowQoL to MudcowCore (title "Mudcow Core"). Installed lupa; all tests pass.
+- 2026-12-11 (Code, later): Modding menu work in Core, all checked in game by her: settings windows hide the menu underneath, Back hitbox fixed, labels wrap, orange restart note (mods ticked/unticked since boot, or `restart = true` settings; none of the current settings need it). A Restart button was tried and removed: the mod sandbox has no `love.event` (see CLAUDE.md, don't work around it). Removed dead code. Claude Code now commits and pushes itself.
