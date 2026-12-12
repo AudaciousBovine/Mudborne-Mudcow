@@ -46,7 +46,7 @@ All are single-file `mod.lua` (the game blocks `loadstring`, `load` and `loadfil
 - **Second keybinds:** a second column in Controls. Ribbit (Space, via the game's own `ui_remap`) and Tongue (`TONGUE_MAIN`, default mouse2) rows; right-click eat is blocked when Tongue is moved. `EXTRA_H = 36`. Empty second slots take the first column's shape. Fixes vanilla Reset Mappings not saving.
 - **Mod settings registry:** a wrench button in the widened Modding menu (sprite still named `sp_mudcow_gear`). Mods register:
   `game.g.mudcow.settings[id] = { title, cfg, file = 'mudcow_settings_<id>.json', items = { {key,label,type='toggle'|'number'|'key', group=?, restart=?} }, changed = fn }`
-  Toggles that share a `group` act as radio buttons. Core itself has no settings now, so it has no wrench. Long labels wrap before their control (`rowLayout`); the row grows by one text line per extra line, with the control centred.
+  Toggles that share a `group` act as radio buttons. Core's own settings (`mudcow_settings_MudcowCore.json`): `sell_bench` (Hopert sells the bench, off by default), `hide_local_mark` (hides the yellow (!) the game draws on mods not from the Workshop), `hud_key` (default F1; toggles the game's own photo mode `game.g.dev_photo_mode`, same as the `/photo` dev command, which also hides the frog; Esc leaves it). Long labels wrap before their control (`rowLayout`); the row grows by one text line per extra line, with the control centred.
 - **Restart note:** an orange `sp_book_pingy3` "!" plus "Restart the game to apply mod changes." in `font_temperature`. In the Modding menu (my+62, between the description and the list) it shows when any mod's tick differs from the snapshot taken in M.load, or any `restart = true` setting differs from its value before its first change. The settings window shows it near the bottom for its own restart settings. Undoing the change hides it.
 - **Modding menu hover fix (vanilla bug):** after each refresh, `clipModRows` trims every mod card's and button's bbox to the list window (y 77 to 77+155-1), so off-screen cards can't steal hover from Back and the links.
 - While a settings panel is open, `hideModdingUnderPanel` (in M.step) sets the Modding menu's visible UI to `visible = false` so nothing underneath hovers, and restores only what it hid when the panel closes.
@@ -111,7 +111,7 @@ end
 - Until Buy is enabled, Buy items show under Craft.
 - Sell is hidden until it's enabled.
 - Mode buttons only show when more than one mode has items. From the bottom up they are Sell, Buy, Craft (Craft on top).
-- Hopert auto-sells the bench (10 logs + 1 crate1, Machines tab) once the bench has any recipe.
+- Hopert sells the bench (10 logs + 1 crate1, Machines tab) once the bench has any recipe, only when Core's `sell_bench` setting is on (off by default). Placed benches always work.
 
 ### Planned: up to 6 recipe ingredients (decided 2026-12-11, not built)
 

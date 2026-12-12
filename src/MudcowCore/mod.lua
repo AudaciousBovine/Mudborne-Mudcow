@@ -13,6 +13,10 @@
 -- Sell modes, from shops/<vendor>.json; other mods change them through
 -- game.g.mudcow.shops. Also the Crafting Bench, a placeable vendor-less shop.
 --
+-- Core's settings: Hopert sells the bench (off by default), hide the yellow (!)
+-- on local mods, and a Hide HUD key (F1) that toggles the game's photo mode
+-- (Esc also leaves it).
+--
 -- Adds Ribbit (Space) and Tongue (right click) to the Controls menu. Ribbit is the
 -- game's own action; Tongue is hard-wired to right click in the game, so its
 -- binds are kept here and pressing one eats like a right click does.
@@ -57,6 +61,29 @@ local menuMouse           -- defined with the Controls menu code below
 local settingsMouse, settingsKey   -- defined with the mod settings code below
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
+
+-- Core's own settings (wrench in the Modding menu)
+local CORE_SETTINGS_FILE = 'mudcow_settings_MudcowCore.json'
+local core_cfg = {
+  sell_bench = false,        -- Hopert sells the Crafting Bench
+  hide_local_mark = false,   -- no yellow (!) on mod cards not from the Workshop
+  hud_key = 'f1',            -- toggles the game's photo mode ('' = off)
+}
+
+-- the game's own photo mode (the /photo dev command): hides the HUD, cursor,
+-- notifications, tooltips and the frog
+local PHOTO_MENUS = { 'menu', 'utility', 'gui_tl', 'gui_tr', 'library' }
+local function setPhotoMode(on)
+  local p = game.g.player
+  game.g.dev_photo_mode = on
+  if not p then return end
+  for _, name in ipairs(PHOTO_MENUS) do
+    local m = p[name]
+    if m then
+      if on then m:close() else m:open() end
+    end
+  end
+end
 
 ----------------------------------------------------------------------------
 -- helpers
@@ -209,6 +236,17 @@ local function patchEvents()
     local typing = (game.g.console or '') ~= '' or game.g.remap ~= nil or game.g.game_state ~= 'GAME'
       or (game.g.highlighted_menu and game.g.highlighted_menu.inst
           and (game.g.highlighted_menu.inst.oid == 'sign2' or game.g.highlighted_menu.inst.oid == 'postit'))
+    -- Hide HUD key toggles photo mode; Esc also leaves it
+    if not typing then
+      if game.g.dev_photo_mode and k == 'escape' then
+        setPhotoMode(false)
+        return nil
+      end
+      if core_cfg.hud_key ~= '' and k == core_cfg.hud_key then
+        setPhotoMode(not game.g.dev_photo_mode)
+        return nil
+      end
+    end
     if not typing and isTongueKey(k) then
       doEat()
       return nil
@@ -238,6 +276,10 @@ local function patchEvents()
     -- Tongue on a mouse button
     if btn and btn >= 2 and mtype == 'pressed' and game.g.game_state == 'GAME' then
       local token = 'mouse' .. tostring(btn)
+      if btn >= 3 and core_cfg.hud_key == token then
+        setPhotoMode(not game.g.dev_photo_mode)
+        return nil
+      end
       if btn >= 3 and isTongueKey(token) then
         doEat()
         return nil
@@ -815,7 +857,7 @@ local function drawCard(row)
   end
   tn.draw.text(info.title, sx + 26, sy + 3)
   tn.draw.text(info.author, sx + 26, sy + 13, game.g.colors.font_lbgrey)
-  if not info.workshop then
+  if not info.workshop and not core_cfg.hide_local_mark then
     tn.draw.sprite('sp_book_pingy3', 1, sx + 146, sy + 10)
   end
   if info.icon then love.graphics.draw(info.icon, sx + 6, sy + 6) end
@@ -979,13 +1021,13 @@ local function loadShops()
   local api = shopApi(byname)
   for _, id in ipairs(ids) do pcall(reg[id], api) end
   shop_reg_count = #ids
-  -- the bench is sold by Hopert once something can be made on it
+  -- with the setting on, Hopert sells the bench once something can be made on it
   local bench = byname.bench
   local any = false
   for _, t in ipairs(bench and bench.tabs or {}) do
     if type(t.items) == 'table' and #t.items > 0 then any = true end
   end
-  if any and byname.hopert then
+  if core_cfg.sell_bench and any and byname.hopert then
     local has = false
     for _, t in ipairs(byname.hopert.tabs or {}) do
       for _, e in ipairs(type(t.items) == 'table' and t.items or {}) do
@@ -1645,6 +1687,24 @@ M.load = function(id)
   patchControlsMenu()
   patchModdingMenu(id)
   core_id = id
+  -- Core's own settings, under its wrench
+  local saved = mod.load(CORE_SETTINGS_FILE)
+  if type(saved) == 'table' then
+    for k, v in pairs(core_cfg) do
+      if type(saved[k]) == type(v) then core_cfg[k] = saved[k] end
+    end
+  end
+  registry()[(tostring(id):gsub('^mods/', ''))] = {
+    title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
+    items = {
+      { key = 'sell_bench', label = 'Hopert sells the Crafting Bench', type = 'toggle' },
+      { key = 'hide_local_mark', label = 'Hide the (!) on mods not from the Workshop', type = 'toggle' },
+      { key = 'hud_key', label = 'Hide HUD (photo mode)', type = 'key' },
+    },
+    changed = function(key)
+      if key == 'sell_bench' then reloadShops() end
+    end,
+  }
   defineBench(id)
   tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
   for mode, x in pairs(MODE_SPRITE_X) do
@@ -1663,6 +1723,7 @@ M.load = function(id)
 end
 
 M.start = function()
+  game.g.dev_photo_mode = false   -- never carry photo mode into a newly loaded world
   restoreBenches()
 end
 

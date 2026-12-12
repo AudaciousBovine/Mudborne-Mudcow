@@ -34,9 +34,9 @@ local gear = nil
 local gears = {}
 for _,row in ipairs(menu.mods) do for _,b in ipairs(row.props.buttons) do if b.type=='mudcow_settings' then gears[row.props.mod.id]=true; if row.props.mod.id=='MudcowPersistentNature' then gear={b,row.props.mod.id} end end end end
 assert(gear, 'no gear on wildlife')
-assert(not gears.MudcowCore, 'gear on Core (it has no settings now)')
+assert(gears.MudcowCore, 'no gear on Core')
 local n=0 for _ in pairs(gears) do n=n+1 end
-assert(n==1, 'gear on wrong mods: '..n)
+assert(n==2, 'gear on wrong mods: '..n)
 local row1 = menu.mods[1]
 assert(row1.props.buttons[1].ox == 7+152+26 and row1.props.buttons[3].ox == 7+155, 'button layout')
 assert(menu.rel_x == math.floor((640-236)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')
@@ -164,4 +164,43 @@ game.event.key('escape')
 pn.items[2].restart = nil
 tn.draw.text = orig_text
 print('restart note ok')
+-- Core setting: hide the yellow (!) on mods not from the Workshop
+local core = game.g.mudcow.settings['MudcowCore']
+local orig_sprite = tn.draw.sprite
+local marks = 0
+tn.draw.sprite = function(s, ...) if s == 'sp_book_pingy3' then marks = marks + 1 end end
+menu:call('refresh')
+local card = menu.mods[1]
+card.x, card.y, card.id = 0, 0, 5; card.props.mod.title = 'T'; card.props.mod.author = 'A'
+card.props.mod.workshop = false
+card.scripts.draw(card)
+assert(marks == 1, 'no (!) on a local mod with the setting off')
+core.cfg.hide_local_mark = true
+marks = 0; card.scripts.draw(card)
+assert(marks == 0, '(!) still drawn with the setting on')
+core.cfg.hide_local_mark = false
+tn.draw.sprite = orig_sprite
+print('local mod mark ok')
+-- Core setting: Hide HUD key toggles the game's photo mode; Esc leaves it
+local function hudMenu() local m = { open_ = true }; function m:open() self.open_ = true end; function m:close() self.open_ = false end; return m end
+G.player = { menu = hudMenu(), utility = hudMenu(), gui_tl = hudMenu(), gui_tr = hudMenu(), library = hudMenu() }
+G.dev_photo_mode = false
+G.game_state = 'GAME'
+game.event.key('f1')
+assert(G.dev_photo_mode == true and G.player.menu.open_ == false and G.player.library.open_ == false, 'F1 did not hide the HUD')
+game.event.key('f1')
+assert(G.dev_photo_mode == false and G.player.menu.open_ == true, 'F1 again did not show the HUD')
+game.event.key('f1'); game.event.key('escape')
+assert(G.dev_photo_mode == false and G.player.gui_tl.open_ == true, 'Esc did not show the HUD')
+core.cfg.hud_key = 'f2'
+game.event.key('f1')
+assert(G.dev_photo_mode == false, 'old key still toggles')
+game.event.key('f2')
+assert(G.dev_photo_mode == true, 'new key does not toggle')
+game.event.key('escape')
+G.game_state = 'HOME'
+game.event.key('f2')
+assert(G.dev_photo_mode == false, 'toggled on the title screen')
+core.cfg.hud_key = 'f1'
+print('hide hud ok')
 print('settings ok')

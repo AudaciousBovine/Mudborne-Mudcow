@@ -161,9 +161,17 @@ hop:call('change')
 m.props.trade.scripts.click(m.props.trade)
 assert(made[#made].item == 'hammer_prop' and made[#made].count == 0, 'craft failed')
 for _, sl in ipairs(slots) do assert(sl.props.item ~= 'hammer1' and sl.props.item ~= 'log', 'ingredients not taken: ' .. sl.props.item) end
--- the bench has something now, so Hopert makes it
+-- the bench has something now, but Hopert only sells it with Core's setting on (off by default)
+find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
+assert(not stockItems(hop):find('mudcow_bench'), 'bench sold with the setting off: ' .. stockItems(hop))
+local core_set = G.mudcow.settings.MudcowCore
+assert(core_set and core_set.cfg.sell_bench == false, 'Core sell_bench setting missing or not off')
+core_set.cfg.sell_bench = true; core_set.changed('sell_bench')
 find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
 assert(stockItems(hop):find('mudcow_bench'), 'bench not sold: ' .. stockItems(hop))
+core_set.cfg.sell_bench = false; core_set.changed('sell_bench')
+find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
+assert(not stockItems(hop):find('mudcow_bench'), 'bench still sold after the setting went off')
 print('shop mod api ok')
 
 -- your own file replaces the starting one, and can turn Sell on itself
