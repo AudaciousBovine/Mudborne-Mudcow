@@ -248,7 +248,8 @@ local function omenu()
 end
 tn.class.menu = { new = function() return omenu() end }
 local made_btns = {}
-function G.controller:createButton(x, y, m, props)
+game.class.controller = {}
+function game.class.controller:createButton(x, y, m, props)
   local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type }
   table.insert(made_btns, b)
   return b

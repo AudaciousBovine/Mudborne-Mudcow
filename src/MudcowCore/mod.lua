@@ -1808,7 +1808,9 @@ end
 
 local function makePauseMenu()
   local c = game.g.controller
-  if pause_menu or not c or not c.createButton or not (tn.class.menu and tn.class.menu.new) then return end
+  -- createButton lives on the controller class (extend copies it into scripts)
+  local cls = game.class.controller
+  if pause_menu or not c or not (cls and cls.createButton) or not (tn.class.menu and tn.class.menu.new) then return end
   local m = tn.class.menu:new(0, 0, 0, 0, 'sp_none', false, false, 'mudcow_pause_menu')
   m.is_persistent = true
   m.depth_mod = 10
@@ -1826,7 +1828,7 @@ local function makePauseMenu()
     end
   end
   local function button(y, label, fn)
-    local b = c:createButton(0, y, m, { label = label, type = 'mudcow_pause' })
+    local b = cls.createButton(cls, 0, y, m, { label = label, type = 'mudcow_pause' })
     b.scripts.click = function()
       game.g.audio:call('play', 'click')
       fn()
