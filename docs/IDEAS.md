@@ -151,3 +151,5 @@ Decisions and ideas from planning sessions. Stable facts live in `CLAUDE.md`; cu
 - **Steam workshop descriptions** may need writing later; she asked about formatting once.
 
 - **Shop API gaps (noted 2026-12-11, tackle when a mod actually needs them):** no new vendors (fixed list); no get/list to read stock; items must already exist in the dictionary; no on-trade hook; max 4 tabs and 24 slots per tab (extras silently hidden); max 3 ingredients (6 planned); no tab ordering; bench recipes ignore unlocks; `remove` only takes the first match while `set` changes all; errors in a mod's shop function are swallowed silently by `pcall` (cheapest fix: log them).
+
+- **PersistentNature: cultivator mushrooms (idea, 2026-12-12, not wanted yet):** vanilla `mo_cultivator.lua` un-blooms when conditions stop matching and clears the spore 60 s later (`alarm104`), losing the species. A "Cultivator mushrooms stay" toggle could skip that clear so the same species re-blooms when conditions return; compost and harvesting stay vanilla. Check `mo_scultivator.lua` (second cultivator type) before designing.

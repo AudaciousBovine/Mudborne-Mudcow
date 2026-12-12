@@ -1,6 +1,6 @@
 # Mudcow status
 
-Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-11, evening (Code).
+Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-12 (Code).
 
 ## Released (Steam Workshop)
 
@@ -18,6 +18,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 2. [x] Old `src/MudcowQoL/presets/` and `tools/gen_shop_presets.py` are gone (removal is in commit 6cd81f0).
 3. [x] Renamed MudcowQoL to **MudcowCore** (title "Mudcow Core"): folder, comments, `qol_id` -> `core_id`, gen_shops.py, README, tests, CLAUDE.md. The install script needed no change. By hand: delete the game's `mods\MudcowQoL\` folder and the stale `mods\data\mudcow_settings_MudcowQoL.json`, then enable MudcowCore in the in-game mod list.
 4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-11). Modding menu + settings windows checked in game; shops, bench and keybinds still to check.
+4b. [x] Workshop text: she wrote `readme.txt` for all four mods (in `src/<Mod>/`, ships with each mod) and made new 16×16 icons for all four.
 5. [ ] Release Core v1 on the Workshop alongside Renovation, then tag the commit: `core-v1.0` and `renovation-v1.0` (Claude Code pushes the tags).
 
 ## After that (one small update at a time)
@@ -37,3 +38,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-11 (Code): Core fixes a vanilla Modding-menu bug: off-screen mod cards stole hover from Back. Needs an in-game check. Game source is at `D:\Steam\steamapps\common\Mudborne\Mudborne\` (noted in CLAUDE.md).
 - 2026-12-11 (Code): Confirmed presets are gone. Renamed MudcowQoL to MudcowCore (title "Mudcow Core"). Installed lupa; all tests pass.
 - 2026-12-11 (Code, later): Modding menu work in Core, all checked in game by her: settings windows hide the menu underneath, Back hitbox fixed, labels wrap, orange restart note (mods ticked/unticked since boot, or `restart = true` settings; none of the current settings need it). A Restart button was tried and removed: the mod sandbox has no `love.event` (see CLAUDE.md, don't work around it). Removed dead code. Claude Code now commits and pushes itself.
+- 2026-12-12 (Code): Settings button is now a wrench (docs/comments updated, sprite still `sp_mudcow_gear`). Committed her new icons and readmes. Versioning decided: tags per mod release (`core-v1.0`), no branches, no config version field (see CLAUDE.md); DreamAppearance and PersistentNature get their first tags at their next update. Checked: PersistentNature doesn't touch cultivators (vanilla clears a cultivator's spore 60 s after conditions stop matching); a "cultivator mushrooms stay" toggle is a possible idea, not wanted yet. Shop API gaps listed in IDEAS.md for when a mod needs them. Next: her in-game check of shops, bench and keybinds (item 4), then release + tags.
