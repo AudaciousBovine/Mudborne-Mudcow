@@ -40,6 +40,16 @@ assert(n==1, 'gear on wrong mods: '..n)
 local row1 = menu.mods[1]
 assert(row1.props.buttons[1].ox == 7+152+26 and row1.props.buttons[3].ox == 7+155, 'button layout')
 assert(menu.rel_x == math.floor((640-236)/2) and menu.back.ox == math.floor((236-145)/2), 'menu not centred')
+-- Restart button: under the folder links (none in this stub, so at the top), restarts the game
+local rs = menu.mudcow_restart
+assert(rs and rs.type == 'mudcow_restart', 'no Restart button')
+assert(rs.ox == -menu.rel_x + 3 and rs.oy == -menu.rel_y + 3, 'Restart not top left')
+assert(G.locale['mudcow_restart'] == 'Restart', 'Restart label missing')
+local quit_arg
+love.event = { quit = function(a) quit_arg = a end }
+rs.scripts.click(rs, 1)
+assert(quit_arg == 'restart', 'Restart did not restart the game')
+print('restart button ok')
 tn.internals.sprites['sp_ui_mod'] = { texture={}, frames={ love.graphics.newQuad(0,0,202,28), love.graphics.newQuad(0,28,202,28) } }
 tn.internals.view = { draw_x=0, draw_y=0 }; tn.highlighted = tn.highlighted or {}
 row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.author='A'

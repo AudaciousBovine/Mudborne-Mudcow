@@ -1493,12 +1493,36 @@ local function clipModRows(m)
   end
 end
 
+-- Restart button: sits under the folder links (top left), restarts the game
+-- (LÖVE reloads everything, so mods switched off are really gone)
+local function restartPos(menu)
+  local n = 0
+  for _, k in ipairs({ 'link_workshop', 'link_folder1', 'link_folder2' }) do
+    if menu[k] and not menu[k].disabled then n = n + 1 end
+  end
+  return -menu.rel_x + 3, -menu.rel_y + 3 + n * 20
+end
+
+local function addRestartButton(menu)
+  game.g.locale['mudcow_restart'] = game.g.locale['mudcow_restart'] or 'Restart'
+  local x, y = restartPos(menu)
+  local b = game.class.ui_button:new(x, y, 'sp_none', menu, 'mudcow_restart', 'mudcow_restart',
+    { sprite_id = 'sp_button', width = 100, height = 13 })
+  b.props.color = game.g.colors.font_lgrey
+  b.scripts.click = function()
+    game.g.audio:call('play', 'click')
+    love.event.quit('restart')
+  end
+  menu.mudcow_restart = b
+end
+
 local function patchModdingMenu(id)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
   tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
   local menu = game.g.controller and game.g.controller.props.modding
   if not menu or menu.mudcow_patched then return end
   menu.mudcow_patched = true
+  addRestartButton(menu)
 
   local scroll_height = tn.util.ternary(game.g.steamdeck, 95, 155)
   menu.scroller = love.graphics.newCanvas(MOD_CARD_W, scroll_height)
@@ -1564,6 +1588,7 @@ local function layoutModdingMenu()
       menu.link_folder1:reposition(-menu.rel_x + 3, -menu.rel_y + 23)
       menu.link_folder2:reposition(-menu.rel_x + 3, -menu.rel_y + 43)
     end
+    if menu.mudcow_restart then menu.mudcow_restart:reposition(restartPos(menu)) end
     if menu.back then menu.back:reposition(math.floor((MOD_PANEL_W - 145) / 2), menu.back.oy) end
   end
   if moved or regCount() ~= last_reg_count then
