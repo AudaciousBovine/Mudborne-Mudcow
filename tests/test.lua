@@ -86,7 +86,7 @@ G.remaps = { respawn }
 function cm:relative(x,y) self.rel_x=x; self.rel_y=y end
 G.controller = { props = { controls = cm } }
 game.world.saveSettings = function() end
-local D = loadMod('' .. MODS .. '/MudcowQoL/mod.lua','mods/MudcowQoL')
+local D = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 G.game_state='HOME'
 D.step(0.01); cm.scripts.draw(cm, 100, 50, false)
 G.mouse.x, G.mouse.y = 100+134+60+3, 50+5+3     -- UP second slot
@@ -380,7 +380,7 @@ local rebuilt
 for _, m in pairs(tn.internals.menus) do if m.label == 'DREAM APPEARANCE' then rebuilt = m end end
 assert(rebuilt and rebuilt ~= picker and rebuilt.is_open, 'picker not rebuilt')
 rebuilt:close()
-G.mouse.x, G.mouse.y = 353, 239   -- park the screen mouse away from the QoL controls slots
+G.mouse.x, G.mouse.y = 353, 239   -- park the screen mouse away from the Core controls slots
 G.player.call = orig_pcall
 print('colour ok')
 

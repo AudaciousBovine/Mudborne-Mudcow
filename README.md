@@ -1,17 +1,17 @@
 # Mudborne-Mudcow
 
 **Mudcow** is a suite of quality of life mods for [Mudborne](https://store.steampowered.com/app/2355150/Mudborne/).
-Each mod works on its own. **Mudcow QoL** adds an in-game settings menu that the others plug into.
+Each mod works on its own. **Mudcow Core** adds an in-game settings menu that the others plug into.
 
 Using mods does not disable achievements in Mudborne.
 
 ## The mods
 
-### Mudcow QoL (`MudcowQoL`)
+### Mudcow Core (`MudcowCore`)
 - **Second keybinds:** the Controls menu gets a second column, so every action can have a second key or extra mouse button (3, 4, 5). Left click a slot and press a key to bind it, right click to clear it. Slots resize like the game's own buttons.
 - **Ribbit and Tongue binds:** two new Controls rows. Ribbit (Space) uses the game's own rebind button; Tongue (right click by default) can be any key or mouse button 2–5, and right click stops eating once it's moved.
 - **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a gear button beside their tick and cross.
-- **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. QoL is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
+- **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. Core is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
 - **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed benches are kept in `mods/data`, not the game's save.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
 
@@ -34,13 +34,13 @@ Props you're meant to click (the fishing rod pickup, the manalyser pickup, the p
 
 Removed props stay removed after reloading, and props you place stay where you put them. Press **F8** in game to get all four.
 
-With Mudcow QoL, each tool is crafted from the vanilla tool plus logs (5 for the normal ones, 10 for the Sturdy ones), from the vendor who sells that tool and on the Crafting Bench.
+With Mudcow Core, each tool is crafted from the vanilla tool plus logs (5 for the normal ones, 10 for the Sturdy ones), from the vendor who sells that tool and on the Crafting Bench.
 
 Changed your mind? Turn on **Restore props + floors on next sleep** in its settings: the next time you sleep, every background prop you removed comes back as it was, along with any map floor lifted since this option was added. The toggle then switches itself off.
 
 ## Customising the shops
 
-Each vendor is one JSON file in `MudcowQoL/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
+Each vendor is one JSON file in `MudcowCore/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
 
 ```json
 {
@@ -65,7 +65,7 @@ Each vendor is one JSON file in `MudcowQoL/shops/`: `hopert`, `ribbert`, `kroaka
 
 ### Changing the shops from another mod
 
-Register a function; QoL runs it over the shop files (load order doesn't matter):
+Register a function; Core runs it over the shop files (load order doesn't matter):
 
 ```lua
 game.g.mudcow = game.g.mudcow or {}
@@ -89,7 +89,7 @@ Entries use the same fields as the JSON above. In `shop.set`, a field set to `fa
 | Dream Appearance | Open picker key |
 | Renovation | Spawn tools key, Hammer lifts map floors, Restore props + floors on next sleep |
 
-Change them from the gear button in the Modding menu (needs Mudcow QoL). Values are saved in `%APPDATA%\Mudborne\mods\data`.
+Change them from the gear button in the Modding menu (needs Mudcow Core). Values are saved in `%APPDATA%\Mudborne\mods\data`.
 
 ## Installing
 

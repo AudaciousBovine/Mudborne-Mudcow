@@ -8,7 +8,7 @@ game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() en
 game.class.critter = { deactivate=function() end }
 G.input = setmetatable({ config={ UP={'w',''} }, mode=1 }, tn.class.input)
 G.audio = { call=function() end }
-G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowQoL', active=true, valid=true }, { id='3537675269', active=true, valid=true } }
+G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowCore', active=true, valid=true }, { id='3537675269', active=true, valid=true } }
 local function uib(x,y,spr,menu,typ) local b={ox=x,oy=y,type=typ,scripts={}}; function b:reposition(x,y) self.ox=x self.oy=y end; return b end
 game.class.ui_button = { new=function(self,...) return uib(...) end }
 local menu = { mods={}, scripts={}, rel_x=215, rel_y=50, back={oy=241, reposition=function(self,x,y) self.ox=x end} }
@@ -26,15 +26,15 @@ local cm = { scripts={ draw=function() end }, rel_x=0, rel_y=0 }
 function cm:relative(x,y) self.rel_x=x self.rel_y=y end
 G.controller = { props = { modding=menu, controls=cm } }
 G.game_state='HOME'
--- QoL loads first, wildlife after (like the real load order)
-local Q = loadMod('' .. MODS .. '/MudcowQoL/mod.lua','mods/MudcowQoL')
+-- Core loads first, wildlife after (like the real load order)
+local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 local W = loadMod('' .. MODS .. '/MudcowPersistentNature/mod.lua','mods/MudcowPersistentNature')
 Q.step(0.01)  -- notices the new registration and refreshes
 local gear = nil
 local gears = {}
 for _,row in ipairs(menu.mods) do for _,b in ipairs(row.props.buttons) do if b.type=='mudcow_settings' then gears[row.props.mod.id]=true; if row.props.mod.id=='MudcowPersistentNature' then gear={b,row.props.mod.id} end end end end
 assert(gear, 'no gear on wildlife')
-assert(not gears.MudcowQoL, 'gear on QoL (it has no settings now)')
+assert(not gears.MudcowCore, 'gear on Core (it has no settings now)')
 local n=0 for _ in pairs(gears) do n=n+1 end
 assert(n==1, 'gear on wrong mods: '..n)
 local row1 = menu.mods[1]

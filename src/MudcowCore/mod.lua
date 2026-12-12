@@ -1,4 +1,4 @@
--- Mudcow QoL
+-- Mudcow Core
 --
 -- Second keybinds: adds a second keyboard (or extra mouse button) binding to
 -- every action in the game's Controls menu, which is widened with a second column
@@ -761,7 +761,7 @@ end
 ----------------------------------------------------------------------------
 -- Shops: tabs down the left of every vendor, and Craft / Buy / Sell modes.
 --
--- QoL is the foundation: MudcowQoL/shops/<vendor>.json holds every vendor's
+-- Core is the foundation: MudcowCore/shops/<vendor>.json holds every vendor's
 -- vanilla stock and prices, sorted into tabs, and each item marked Buy (a single
 -- bug or frog, or free) or Craft (materials). A file named
 -- mods/data/mudcow_shop_<vendor>.json replaces that starting file.
@@ -798,7 +798,7 @@ local TAB_ICON = { tool = 'hammer1', machine = 'cultivator', furniture = 'crate1
 local SHOP_SHIFT = 22        -- width added on the left for the tab column
 local MAX_TABS, MAX_MODES = 4, 3
 
-local qol_id = nil
+local core_id = nil
 local shop_data = {}         -- [npc oid] = vendor table, or false for vanilla
 local shop_state = {}        -- [npc oid] = { tab = n, mode = 'craft', entry = selected }
 
@@ -889,8 +889,8 @@ local function loadShops()
   for oid, name in pairs(files) do
     local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
     local data = ok and type(mine) == 'table' and mine or nil
-    if not data and qol_id then
-      data = decode(mod.read(qol_id, 'shops/' .. name .. '.json'))
+    if not data and core_id then
+      data = decode(mod.read(core_id, 'shops/' .. name .. '.json'))
     end
     if data then
       data.enabled = {}
@@ -1526,7 +1526,7 @@ M.load = function(id)
   patchEvents()
   patchControlsMenu()
   patchModdingMenu(id)
-  qol_id = id
+  core_id = id
   defineBench(id)
   tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
   for mode, x in pairs(MODE_SPRITE_X) do
@@ -1554,7 +1554,7 @@ end
 
 M.step = function(dt)
   wrapEat()
-  -- a mod that loaded after QoL registers its shop changes late
+  -- a mod that loaded after Core registers its shop changes late
   local n = 0
   for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
   if n ~= shop_reg_count then reloadShops() end

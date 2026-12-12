@@ -1,18 +1,18 @@
-"""Builds MudcowQoL's starting shop files from the game's own data.
+"""Builds MudcowCore's starting shop files from the game's own data.
 
     python tools/gen_shops.py <path to Mudborne/game>
 
 Every vendor's exact stock and prices, sorted into Tool / Machine / Furniture
 tabs, and each item marked Buy (a single bug or frog, or free) or Craft
-(anything made from materials). Writes src/MudcowQoL/shops/<vendor>.json and an
-empty bench.json. Other mods change the shops through QoL (see README).
+(anything made from materials). Writes src/MudcowCore/shops/<vendor>.json and an
+empty bench.json. Other mods change the shops through Core (see README).
 """
 import json, os, re, sys
 from lupa import luajit21
 
 ARGS = sys.argv[1:]
 GAME = ARGS[0] if ARGS else '/mnt/user-data/uploads/Mudborne/Mudborne/game'
-OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'MudcowQoL', 'shops')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'MudcowCore', 'shops')
 
 L = luajit21.LuaRuntime()
 dictionary = L.execute(open(os.path.join(GAME, 'resources/re_dictionary.lua'), encoding='utf-8').read())

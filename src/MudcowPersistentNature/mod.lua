@@ -21,7 +21,7 @@ local cfg = {
 
 local mod_id = nil
 
--- register with the Mudcow QoL settings menu (works without it too:
+-- register with the Mudcow Core settings menu (works without it too:
 -- saved values are still applied on load)
 local function mudcowSettings(id, title, cfg, items, changed)
   local short = tostring(id):gsub('^mods/', '')

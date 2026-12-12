@@ -1,4 +1,4 @@
--- shop tabs + Craft / Buy / Sell: QoL's vanilla files, and other mods' changes
+-- shop tabs + Craft / Buy / Sell: Core's vanilla files, and other mods' changes
 local G = game.g
 local H = _H
 USE_PYREAD = true
@@ -82,7 +82,7 @@ end
 local hop = makeNpc('npc1')
 local rib = makeNpc('npc2')
 
-local Q = loadMod(MODS .. '/MudcowQoL/mod.lua', 'mods/MudcowQoL')
+local Q = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 Q.step(0.01)
 local m = hop.menu
 local function stockItems(inst)
@@ -137,7 +137,7 @@ assert(made[#made].item == 'hammer1' and made[#made].stats.mhp == 300 and slots[
 assert(not hop.vanilla_traded and not hop.vanilla_stocked, 'vanilla shop code ran')
 print('shop vanilla ok')
 
--- a mod (registered after QoL loaded) turns Buy on and adds a Craft recipe
+-- a mod (registered after Core loaded) turns Buy on and adds a Craft recipe
 G.mudcow.shops.TestMod = function(shop)
   shop.enable('buy')
   shop.add('hopert', 'tool', { item = 'hammer_prop', craft = { { 'hammer1', 1 }, { 'log', 5 } } })
