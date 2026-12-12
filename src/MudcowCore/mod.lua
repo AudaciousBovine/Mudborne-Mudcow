@@ -5,14 +5,21 @@
 -- of key slots. Left click a slot and press a key to bind it, right click to clear.
 --
 -- Mod settings: the Modding menu is widened and any Mudcow mod with settings gets
--- a gear button beside its tick and cross to change its settings in game.
+-- a gear button beside its tick and cross to change its settings in game. An
+-- orange note asks for a restart after mods are switched on or off (or a setting
+-- marked restart = true changes).
+--
+-- Shops: every vendor gets tabs (Tools, Machines, Furniture) and Craft / Buy /
+-- Sell modes, from shops/<vendor>.json; other mods change them through
+-- game.g.mudcow.shops. Also the Crafting Bench, a placeable vendor-less shop.
 --
 -- Adds Ribbit (Space) and Tongue (right click) to the Controls menu. Ribbit is the
 -- game's own action; Tongue is hard-wired to right click in the game, so its
 -- binds are kept here and pressing one eats like a right click does.
 --
--- Also fixes a vanilla bug: the Controls menu's "Reset Mappings" button never
--- saved, so the old binds came back on restart. It now saves.
+-- Also fixes vanilla bugs: the Controls menu's "Reset Mappings" button never
+-- saved, so the old binds came back on restart (it now saves), and mod cards
+-- scrolled out of the Modding list stole the hover from Back and the links.
 --
 -- All mods share one global environment, so everything here is local.
 
@@ -494,24 +501,19 @@ menuMouse = function(mtype, btn)
     end
     return true
   end
-  if binding then
-    if btn >= 3 then
-      tryBind('mouse' .. tostring(btn))
-      return true
-    end
-    binding = nil
-  end
+  binding = nil   -- any other click cancels a rebind in progress
   return false
 end
 
 ----------------------------------------------------------------------------
--- Mudcow mod settings (gear on the mod icon in the Modding menu)
+-- Mudcow mod settings (gear beside the tick and cross in the Modding menu)
 --
 -- Other mods register with:
 --   game.g.mudcow.settings[mod_folder_id] = {
 --     title = 'Shown title', cfg = <their live settings table>,
 --     file = 'mudcow_settings_<id>.json',
---     items = { { key=, label=, type='toggle'|'number'|'key', min=, max=, step= } },
+--     items = { { key=, label=, type='toggle'|'number'|'key', min=, max=, step=,
+--                 group=, restart= } },
 --     changed = function(key) end   -- optional
 --   }
 ----------------------------------------------------------------------------
@@ -525,7 +527,7 @@ end
 local panel = nil            -- registry entry currently open
 local panel_title = nil
 local panel_key = nil        -- item key waiting for a key press
-local PNL_W = 230
+local PNL_W = 210 + 26       -- same as the widened Modding menu
 local ROW = 18
 local pnl_x, pnl_y, pnl_h = 0, 0, 0
 local last_reg_count = -1
@@ -535,8 +537,6 @@ local function regCount()
   for _ in pairs(registry()) do n = n + 1 end
   return n
 end
-
-local back_y = nil
 
 -- room for a label: from its left edge to just before the row's control
 local LABEL_X, LABEL_GAP = 8, 6
@@ -565,23 +565,14 @@ local function rowLayout()
   return rows, y
 end
 
--- the settings panel sits exactly over the Modding menu (same place and size)
+-- the settings panel sits exactly over the Modding menu (same place and size);
+-- it only opens from a gear in that menu, so the menu is always there
 local function panelLayout()
-  local menu = game.g.controller and game.g.controller.props.modding
-  if menu and menu.x then
-    local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
-    PNL_W = 210 + 26
-    pnl_x = math.floor(menu.x - tn.internals.view.draw_x) + 1
-    pnl_y = math.floor(menu.y - tn.internals.view.draw_y)
-    pnl_h = theight + 80
-    back_y = pnl_y + tn.util.ternary(game.g.steamdeck, 196, 241)
-  else
-    local _, total = rowLayout()
-    pnl_h = 12 + total + 8
-    pnl_x = math.floor((game.g.game_width - PNL_W) / 2)
-    pnl_y = math.floor((game.g.game_height - (pnl_h + 24)) / 2)
-    back_y = pnl_y + pnl_h + 6
-  end
+  local menu = game.g.controller.props.modding
+  local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
+  pnl_x = math.floor(menu.x - tn.internals.view.draw_x) + 1
+  pnl_y = math.floor(menu.y - tn.internals.view.draw_y)
+  pnl_h = theight + 80
 end
 
 local function itemRects(row, it)
@@ -595,14 +586,10 @@ end
 
 local function backRect()
   -- sit exactly on top of the Modding menu's own Back button
-  local menu = game.g.controller and game.g.controller.props.modding
-  local back = menu and menu.back
-  if back and back.x then
-    local w = (back.props.slice and back.props.slice.width) or 145
-    local h = (back.props.slice and back.props.slice.height) or 13
-    return math.floor(back.x - tn.internals.view.draw_x), math.floor(back.y - tn.internals.view.draw_y), w, h
-  end
-  return pnl_x - 1 + math.floor((PNL_W - 145) / 2), back_y, 145, 13
+  local back = game.g.controller.props.modding.back
+  local w = (back.props.slice and back.props.slice.width) or 145
+  local h = (back.props.slice and back.props.slice.height) or 13
+  return math.floor(back.x - tn.internals.view.draw_x), math.floor(back.y - tn.internals.view.draw_y), w, h
 end
 
 -- hover / click area: a sliced button is drawn 5 px wider and taller than its

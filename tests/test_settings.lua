@@ -45,6 +45,8 @@ tn.internals.view = { draw_x=0, draw_y=0 }; tn.highlighted = tn.highlighted or {
 row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.author='A'
 row1.scripts.draw(row1)
 menu.scripts.draw(menu, 10, 10, true); menu.scripts.draw(menu, 10, 10, false)
+menu.x, menu.y = 100, 40
+menu.back.x, menu.back.y, menu.back.props = 100 + menu.back.ox, 40 + 241, {}   -- the game keeps x/y = menu + offset
 gear[1].scripts.click()
 -- the Modding menu underneath can't be hovered while the panel is open
 local link_off = { visible=false }   -- hidden by the game itself (no folder path)
@@ -54,7 +56,6 @@ Q.step(0.01)
 assert(menu.back.visible == false, 'Back still hoverable under the settings panel')
 Q.draw('ui')
 -- click the first toggle (insects_stay): rows at pnl_y+8, main rect right-52
-menu.x, menu.y = 100, 40
 local px = 100+1; local py = 40; local W = 236
 G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+3
 game.event.mouse('pressed',0,0,1)
