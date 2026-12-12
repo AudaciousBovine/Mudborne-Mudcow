@@ -10,6 +10,7 @@ Read this first in any new session about these mods. It covers what exists, what
 - **"Before you do anything, talk to me about it."** Propose a design and ask, then build once she says yes or gives explicit specs. Asking one to three numbered questions works well, and she answers them by number.
 - Claude Code commits and pushes after each change (her standing instruction since 2026-12-11). The chat Claude has no shell, so it still gives her the commands:
   `git add -A` / `git commit -m "..."` / `git push`
+- **Versioning (decided 2026-12-12):** everything stays on `main`, no release branches. When she uploads a mod to the Workshop, Claude Code tags that commit and pushes the tag: `<mod>-v<version>` with the mod lowercased and without "Mudcow" (`core-v1.0`, `renovation-v1.0`, `dreamappearance-v1.1`, `persistentnature-v1.0`). Versions and changelogs live in each mod's `readme.txt` (she writes them). No `version` field in config.json.
 - She runs `tools\install.bat` (robocopy /MIR from repo `src\` into the game's mods folder) to test in game.
 - She edits the art herself. Never overwrite her PNGs: mudcow_modes.png, mudcow_bench.png, mudcow_ui.png, prop_tools.png, dream_button.png.
 - She'd rather look up current technical info herself; ask her for specifics rather than guessing.

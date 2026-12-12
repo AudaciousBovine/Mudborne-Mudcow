@@ -18,7 +18,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 2. [x] Old `src/MudcowQoL/presets/` and `tools/gen_shop_presets.py` are gone (removal is in commit 6cd81f0).
 3. [x] Renamed MudcowQoL to **MudcowCore** (title "Mudcow Core"): folder, comments, `qol_id` -> `core_id`, gen_shops.py, README, tests, CLAUDE.md. The install script needed no change. By hand: delete the game's `mods\MudcowQoL\` folder and the stale `mods\data\mudcow_settings_MudcowQoL.json`, then enable MudcowCore in the in-game mod list.
 4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-11). Modding menu + settings windows checked in game; shops, bench and keybinds still to check.
-5. [ ] Release Core v1 on the Workshop alongside Renovation.
+5. [ ] Release Core v1 on the Workshop alongside Renovation, then tag the commit: `core-v1.0` and `renovation-v1.0` (Claude Code pushes the tags).
 
 ## After that (one small update at a time)
 
