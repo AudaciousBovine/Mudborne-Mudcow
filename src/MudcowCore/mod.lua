@@ -1788,8 +1788,10 @@ local function resumeGame()
   game.g.highlighted_ui = nil
 end
 
+-- five buttons 21 apart, each 18 tall (13 slice + 5): 102 px, centred on screen
+local PAUSE_H = 4 * 21 + 18
 local function pausePos()
-  return math.floor((game.g.game_width - 150) / 2), math.floor((game.g.game_height - 60) / 2) + 30
+  return math.floor((game.g.game_width - 150) / 2), math.floor((game.g.game_height - PAUSE_H) / 2)
 end
 
 -- a Back button of a title-screen menu: in game it returns to the pause menu
