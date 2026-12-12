@@ -3,6 +3,7 @@ local H = _H
 game.event.key = function(k) end
 game.event.mouse = function() end
 game.world.resetGame=function() end; game.world.saveSettings=function() end
+game.world.pauseGame=function() G.paused = true; G.controller.props.settings.back.props.label = 'ui_menu_savequit'; G.controller.props.settings:open() end
 game.world.setWorld=function() end; game.world.loadFromSave=function() end
 game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() end
 game.class.critter = { deactivate=function() end }
@@ -236,4 +237,91 @@ assert(menu.back.ox + menu.rel_x == settings_m.rel_x + 20, 'modding Back not on 
 assert(tn.draw.sprite == orig_spr, 'draw functions not restored')
 G.controller.props.settings, G.controller.props.a11y, G.controller.props.achievements = nil, nil, nil
 print('menu centring ok')
+-- pause menu: Escape in game opens it instead of Settings; its buttons open the
+-- title-screen menus, whose Back / Escape come back to it
+local function omenu()
+  local m = { is_open = false, scripts = {}, props = {}, rel_x = 0, rel_y = 0 }
+  function m:open() self.is_open = true end
+  function m:close() self.is_open = false end
+  function m:relative(x, y) self.rel_x, self.rel_y = x, y end
+  return m
+end
+tn.class.menu = { new = function() return omenu() end }
+local made_btns = {}
+function G.controller:createButton(x, y, m, props)
+  local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type }
+  table.insert(made_btns, b)
+  return b
+end
+local vanilla_back = 0
+for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do
+  local m = G.controller.props[name] or omenu()
+  if not m.open then m.open = function(self) self.is_open = true end; m.close = function(self) self.is_open = false end end
+  m.is_open = false
+  m.back = m.back or {}
+  m.back.props = m.back.props or {}
+  m.back.scripts = m.back.scripts or {}
+  m.back.scripts.click = function() vanilla_back = vanilla_back + 1 end
+  m.back.mudcow_pause_back = nil
+  G.controller.props[name] = m
+end
+local saved_settings = G.controller.props.settings
+saved_settings.rel_x, saved_settings.rel_y = 225, 50
+G.controller.props.controls = G.controller.props.controls or cm
+G.controller.props.a11y = omenu()
+G.player = { props = { open = false }, menu = hudMenu(), utility = hudMenu(), gui_tl = hudMenu(), gui_tr = hudMenu(), library = hudMenu() }
+G.input.config.ESCAPE = { 'escape', '' }
+local esc_down = false
+local orig_isdown = love.keyboard.isDown
+love.keyboard.isDown = function(k) if k == 'escape' then return esc_down end return orig_isdown(k) end
+local function esc() esc_down = true; game.event.key('escape'); esc_down = false end
+G.game_state = 'GAME'; G.paused = false
+Q.step(0.01)
+local labels = {}
+for _, b in ipairs(made_btns) do if b.type == 'mudcow_pause' then table.insert(labels, b.props.label) end end
+assert(table.concat(labels, ',') == 'mudcow_menu_resume,ui_menu_settings,achievements_title,modding_title,ui_menu_savequit', 'pause buttons: ' .. table.concat(labels, ','))
+assert(G.locale.mudcow_menu_resume == 'Resume', 'no Resume label')
+local function pbtn(label) for _, b in ipairs(made_btns) do if b.props.label == label and b.type == 'mudcow_pause' then return b end end end
+local C = G.controller.props
+game.world.pauseGame()
+local pm = nil
+for _, b in ipairs(made_btns) do if b.type == 'mudcow_pause' then pm = true end end
+assert(G.paused and not C.settings.is_open, 'Settings opened instead of the pause menu')
+-- Settings from the pause menu, Back returns to the pause menu
+pbtn('ui_menu_settings').scripts.click()
+assert(C.settings.is_open and C.settings.back.props.label == 'ui_menu_back', 'Settings not opened with Back')
+C.settings.back.scripts.click(C.settings.back)
+assert(not C.settings.is_open and vanilla_back == 0, 'Settings Back did not come back to the pause menu')
+-- Achievements, Escape returns to the pause menu
+pbtn('achievements_title').scripts.click()
+assert(C.achievements.is_open, 'Achievements not opened')
+esc()
+assert(not C.achievements.is_open and G.paused, 'Escape did not return from Achievements')
+-- Modding
+pbtn('modding_title').scripts.click()
+assert(C.modding.is_open, 'Modding not opened')
+C.modding.back.scripts.click(C.modding.back)
+assert(not C.modding.is_open, 'Modding Back did not return')
+-- Escape on the pause menu resumes
+G.player.menu.open_ = false
+esc()
+assert(not G.paused and G.player.menu.open_, 'Escape did not resume')
+-- Resume button
+game.world.pauseGame()
+pbtn('mudcow_menu_resume').scripts.click()
+assert(not G.paused, 'Resume did not resume')
+-- Save & Quit
+local saved_file = nil
+game.world.saveGame = function(f) saved_file = f end
+game.world.pauseGame()
+pbtn('ui_menu_savequit').scripts.click()
+assert(G.game_savequit == true and saved_file == G.settings.file, 'Save & Quit did not save')
+-- on the title screen the Back buttons work as before
+G.game_state = 'HOME'
+C.settings.back.scripts.click(C.settings.back)
+assert(vanilla_back == 1, 'title-screen Back changed')
+Q.step(0.01)
+love.keyboard.isDown = orig_isdown
+G.paused = false; G.game_savequit = false
+print('pause menu ok')
 print('settings ok')

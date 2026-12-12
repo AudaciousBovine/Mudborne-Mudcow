@@ -59,6 +59,7 @@ local binds = {}          -- [ACTION] = 'key' or 'mouseN'
 local binding = nil       -- action currently waiting for a key
 local menuMouse           -- defined with the Controls menu code below
 local settingsMouse, settingsKey   -- defined with the mod settings code below
+local pauseEscape                  -- defined with the pause menu code below
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
 
@@ -272,7 +273,8 @@ local function patchEvents()
         setPhotoMode(false)
         return nil
       end
-      if core_cfg.hud_key ~= '' and k == core_cfg.hud_key then
+      if pauseEscape() then return nil end
+      if core_cfg.hud_key ~= '' and k == core_cfg.hud_key and not game.g.paused then
         setPhotoMode(not game.g.dev_photo_mode)
         return nil
       end
@@ -1751,6 +1753,157 @@ local function hideModdingUnderPanel()
 end
 
 ----------------------------------------------------------------------------
+-- pause menu: Escape in game opens a copy of the title menu (logo, Resume,
+-- Settings, Achievements, Modding, Save & Quit) instead of Settings. Settings,
+-- Achievements and Modding open as on the title screen, and their Back (or
+-- Escape) comes back here.
+----------------------------------------------------------------------------
+
+local pause_menu = nil
+
+local function hudOpen()
+  local p = game.g.player
+  if not p then return end
+  p.menu:open()
+  if p.props.open then p.utility:open() end
+  p.library:open()
+  p.gui_tl:open()
+  p.gui_tr:open()
+end
+
+local function openPause()
+  if not pause_menu then return end
+  pause_menu:open()
+  if game.g.gamepad then
+    game.g.highlighted_menu = pause_menu
+    game.g.highlighted_ui = pause_menu.resume
+  end
+end
+
+local function resumeGame()
+  if pause_menu then pause_menu:close() end
+  game.g.paused = false
+  hudOpen()
+  game.g.highlighted_menu = nil
+  game.g.highlighted_ui = nil
+end
+
+local function pausePos()
+  return math.floor((game.g.game_width - 150) / 2), math.floor((game.g.game_height - 60) / 2) + 30
+end
+
+-- a Back button of a title-screen menu: in game it returns to the pause menu
+local function backToPause(menu)
+  local b = menu and menu.back
+  if not b or b.mudcow_pause_back then return end
+  b.mudcow_pause_back = true
+  local orig = b.scripts.click
+  b.scripts.click = function(self, ...)
+    if game.g.game_state ~= 'GAME' then return orig(self, ...) end
+    game.g.audio:call('play', 'click')
+    menu:close()
+    openPause()
+  end
+end
+
+local function makePauseMenu()
+  local c = game.g.controller
+  if pause_menu or not c or not c.createButton or not (tn.class.menu and tn.class.menu.new) then return end
+  local m = tn.class.menu:new(0, 0, 0, 0, 'sp_none', false, false, 'mudcow_pause_menu')
+  m.is_persistent = true
+  m.depth_mod = 10
+  m:relative(pausePos())
+  m.scripts.draw = function(menu, mx, my, bg)
+    if bg ~= true then return end
+    tn.draw.sprite('sp_book_overlay', 1, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
+    local lx = math.floor((game.g.game_width - 282) / 2)
+    local ly = math.floor((game.g.game_height - 60) / 2)
+    tn.draw.sprite('sp_logo_large', 1, lx, ly - 50)
+    local v = c.props.version
+    if v and v.dimensions and v.draw then
+      local tw = v:dimensions()
+      v:draw(lx + 282 - tw, ly + 12, 'sp_tooltip')
+    end
+  end
+  local function button(y, label, fn)
+    local b = c:createButton(0, y, m, { label = label, type = 'mudcow_pause' })
+    b.scripts.click = function()
+      game.g.audio:call('play', 'click')
+      fn()
+    end
+    return b
+  end
+  m.resume = button(0, 'mudcow_menu_resume', resumeGame)
+  button(21, 'ui_menu_settings', function()
+    m:close()
+    c.props.settings.back.props.label = 'ui_menu_back'
+    c.props.settings:open()
+    if game.g.gamepad then
+      game.g.highlighted_menu = c.props.settings
+      game.g.highlighted_ui = c.props.settings.back
+    end
+  end)
+  button(42, 'achievements_title', function()
+    m:close()
+    c.props.achievements:open()
+    if game.g.gamepad then
+      game.g.highlighted_menu = c.props.achievements
+      game.g.highlighted_ui = c.props.achievements.back
+    end
+  end)
+  button(63, 'modding_title', function()
+    m:close()
+    c.props.modding:open()
+    if game.modding and game.modding.getMods then game.modding.getMods() end
+    if game.g.gamepad then
+      game.g.highlighted_menu = c.props.modding
+      game.g.highlighted_ui = c.props.modding.back
+    end
+  end)
+  button(84, 'ui_menu_savequit', function()
+    if not game.g.game_saving then
+      game.g.game_savequit = true
+      game.world.saveGame(game.g.settings.file)
+    end
+  end)
+  pause_menu = m
+  for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do backToPause(c.props[name]) end
+end
+
+-- Escape while paused: the pause menu resumes; Settings, Achievements and
+-- Modding go back to it (Controls and Accessibility still go back to Settings)
+pauseEscape = function()
+  if not pause_menu or game.g.game_state ~= 'GAME' or not game.g.paused then return false end
+  if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
+  local c = game.g.controller.props
+  if pause_menu.is_open then
+    game.g.audio:call('play', 'click')
+    resumeGame()
+    return true
+  end
+  if c.controls.is_open or c.a11y.is_open then return false end
+  for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do
+    if c[name].is_open then
+      c[name]:close()
+      openPause()
+      return true
+    end
+  end
+  return false
+end
+
+local function stepPause()
+  -- the game reloads its locale on a language change
+  if game.g.locale and not game.g.locale.mudcow_menu_resume then game.g.locale.mudcow_menu_resume = 'Resume' end
+  makePauseMenu()
+  if not pause_menu then return end
+  -- left the game (Save & Quit) or unpaused some other way (gamepad)
+  if pause_menu.is_open and (game.g.game_state ~= 'GAME' or not game.g.paused) then pause_menu:close() end
+  local rx, ry = pausePos()
+  if pause_menu.rel_x ~= rx or pause_menu.rel_y ~= ry then pause_menu:relative(rx, ry) end
+end
+
+----------------------------------------------------------------------------
 -- mod events
 ----------------------------------------------------------------------------
 
@@ -1792,6 +1945,19 @@ M.load = function(id)
   for mode, x in pairs(MODE_SPRITE_X) do
     tn.class.sprite:new(MODE_ICON[mode], 'mudcow_modes', x, 0, 16, 16, 1)
   end
+  -- Escape in game opens the pause menu instead of Settings
+  local orig_pause = game.world.pauseGame
+  if orig_pause then
+    game.world.pauseGame = function(...)
+      local res = orig_pause(...)
+      makePauseMenu()
+      if pause_menu then
+        game.g.controller.props.settings:close()
+        openPause()
+      end
+      return res
+    end
+  end
   local orig_reset = game.world.resetGame
   if orig_reset then
     game.world.resetGame = function(clear, ...)
@@ -1823,6 +1989,7 @@ M.step = function(dt)
   layoutControlsMenu()
   layoutModdingMenu()
   layoutVanillaMenus()
+  stepPause()
   hideModdingUnderPanel()
   for k, v in pairs(flash) do
     flash[k] = v - dt
