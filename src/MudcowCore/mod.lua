@@ -5,7 +5,7 @@
 -- of key slots. Left click a slot and press a key to bind it, right click to clear.
 --
 -- Mod settings: the Modding menu is widened and any Mudcow mod with settings gets
--- a gear button beside its tick and cross to change its settings in game. An
+-- a wrench button beside its tick and cross to change its settings in game. An
 -- orange note asks for a restart after mods are switched on or off (or a setting
 -- marked restart = true changes).
 --
@@ -506,7 +506,7 @@ menuMouse = function(mtype, btn)
 end
 
 ----------------------------------------------------------------------------
--- Mudcow mod settings (gear beside the tick and cross in the Modding menu)
+-- Mudcow mod settings (wrench beside the tick and cross in the Modding menu)
 --
 -- Other mods register with:
 --   game.g.mudcow.settings[mod_folder_id] = {
@@ -566,7 +566,7 @@ local function rowLayout()
 end
 
 -- the settings panel sits exactly over the Modding menu (same place and size);
--- it only opens from a gear in that menu, so the menu is always there
+-- it only opens from a wrench in that menu, so the menu is always there
 local function panelLayout()
   local menu = game.g.controller.props.modding
   local theight = tn.util.ternary(game.g.steamdeck, 110, 155)

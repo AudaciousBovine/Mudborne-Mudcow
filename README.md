@@ -10,7 +10,7 @@ Using mods does not disable achievements in Mudborne.
 ### Mudcow Core (`MudcowCore`)
 - **Second keybinds:** the Controls menu gets a second column, so every action can have a second key or extra mouse button (3, 4, 5). Left click a slot and press a key to bind it, right click to clear it. Slots resize like the game's own buttons.
 - **Ribbit and Tongue binds:** two new Controls rows. Ribbit (Space) uses the game's own rebind button; Tongue (right click by default) can be any key or mouse button 2–5, and right click stops eating once it's moved.
-- **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a gear button beside their tick and cross.
+- **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a wrench button beside their tick and cross.
 - **Restart note:** after you switch a mod on or off (or change a setting that needs it), the Modding menu shows an orange note to restart the game.
 - **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. Core is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
 - **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed benches are kept in `mods/data`, not the game's save.
@@ -91,7 +91,7 @@ Entries use the same fields as the JSON above. In `shop.set`, a field set to `fa
 | Dream Appearance | Open picker key |
 | Renovation | Spawn tools key, Hammer lifts map floors, Restore props + floors on next sleep |
 
-Change them from the gear button in the Modding menu (needs Mudcow Core). Values are saved in `%APPDATA%\Mudborne\mods\data`.
+Change them from the wrench button in the Modding menu (needs Mudcow Core). Values are saved in `%APPDATA%\Mudborne\mods\data`.
 
 ## Installing
 
