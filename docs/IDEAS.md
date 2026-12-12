@@ -149,3 +149,5 @@ Decisions and ideas from planning sessions. Stable facts live in `CLAUDE.md`; cu
 - **Design rule (2026-12-11):** everything should be both craftable and purchasable, so players can pick their route.
 - **The Crafting Bench art** is a placeholder she may redraw. The bench's own price is a placeholder too.
 - **Steam workshop descriptions** may need writing later; she asked about formatting once.
+
+- **Shop API gaps (noted 2026-12-11, tackle when a mod actually needs them):** no new vendors (fixed list); no get/list to read stock; items must already exist in the dictionary; no on-trade hook; max 4 tabs and 24 slots per tab (extras silently hidden); max 3 ingredients (6 planned); no tab ordering; bench recipes ignore unlocks; `remove` only takes the first match while `set` changes all; errors in a mod's shop function are swallowed silently by `pcall` (cheapest fix: log them).
