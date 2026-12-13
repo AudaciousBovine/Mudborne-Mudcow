@@ -402,6 +402,9 @@ local function keyboardMode()
 end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
+-- the game's mouse icons for left / middle / right click (keycap-sized, 9 x 13:
+-- they take the small one-letter slot)
+local MOUSE_ICON = { mouse1 = 'sp_key_mouseleft', mouse2 = 'sp_key_mouseright', mouse3 = 'sp_key_mousemiddle' }
 
 -- like the game's own buttons: 'd' slots are small (right-aligned) for a single
 -- character or arrow key, and long for anything else; empty ones match column one
@@ -412,7 +415,7 @@ local function slotSize(slot)
   if (k == nil or k == '') and not slot[5] then
     k = slot[1] == 'TONGUE' and tongueMain() or primaryOf(slot[1])
   end
-  if k == nil or k == '' or #k == 1 or ARROWS[k] then return 's' end
+  if k == nil or k == '' or #k == 1 or ARROWS[k] or MOUSE_ICON[k] then return 's' end
   return 'l'
 end
 
@@ -432,8 +435,6 @@ local function slotAt(mx, my)
   return nil
 end
 
--- the game's mouse icons for left / middle / right click
-local MOUSE_ICON = { mouse1 = 'sp_key_mouseleft', mouse2 = 'sp_key_mouseright', mouse3 = 'sp_key_mousemiddle' }
 local function drawMouseIcon(k, x, y, w, h)
   local spr = MOUSE_ICON[k or '']
   local sp = spr and tn.internals.sprites[spr]
@@ -2258,8 +2259,16 @@ local function makeSettingsTabs()
           k.scripts.draw = function(self, x, yy)
             local hov = tn.highlighted.ui == self.id
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
+            local v = rowValue(r)
+            if set_key_wait ~= r and MOUSE_ICON[v or ''] then
+              -- a mouse button: the small one-letter key slot with its icon
+              local sx = x + cw - 13
+              tn.draw.sprite('sp_button_controls_s', frame, sx, yy)
+              drawMouseIcon(v, sx, yy, 13, 15)
+              return
+            end
             wideButton(frame, x, yy, cw)
-            if set_key_wait ~= r and not drawMouseIcon(rowValue(r), x, yy, cw, 15) then
+            if set_key_wait ~= r then
               tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
           end

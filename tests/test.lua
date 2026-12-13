@@ -113,8 +113,9 @@ assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty long slot not where expec
 G.mouse.x, G.mouse.y = 100+173+60+3, 50+107+3
 game.event.mouse('pressed',0,0,2)
 assert(H.store['dual_binds.json'].SHIFT == nil)
--- Tongue: rebind the main bind (first column) to F
-G.mouse.x, G.mouse.y = 100+134+3, 50+179+3
+-- Tongue: rebind the main bind (first column) to F; right click shows as the
+-- mouse icon in the small one-letter slot
+G.mouse.x, G.mouse.y = 100+173+3, 50+179+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
 -- Photo Mode (Core's setting) has its own row under Tongue, first column
