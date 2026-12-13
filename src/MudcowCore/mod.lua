@@ -231,13 +231,27 @@ for _, j in ipairs(PAD.JOBS) do PAD.JOB[j.id] = j end
 PAD.BINDABLE = { a = true, b = true, x = true, y = true, back = true, start = true, leftshoulder = true, rightshoulder = true,
   leftstick = true, rightstick = true, dpup = true, dpdown = true, dpleft = true, dpright = true,
   triggerleft = true, triggerright = true }
--- a stand-in for the joystick whose triggers read 0 (everything else is the real one)
+-- is the game's button v held, as the button(s) bound to its jobs: a press
+-- handed on as v counts while its own button is down; otherwise v itself
+function PAD.heldAs(real, v)
+  for p, sent in pairs(PAD.sent) do
+    for _, x in ipairs(sent) do
+      if x == v and PAD.isDown(p, real) then return true end
+    end
+  end
+  if PAD.sent[v] ~= nil then return false end
+  local ok, down = pcall(real.isGamepadDown, real, v)
+  return ok and down
+end
+-- a stand-in for the joystick whose triggers read 0 and whose buttons read as
+-- their binds (the game re-presses a held A / X / d-pad on a timer if still down)
 function PAD.noTriggers(real)
   return setmetatable({
     getGamepadAxis = function(_, axis)
       if axis == 'triggerleft' or axis == 'triggerright' then return 0 end
       return real:getGamepadAxis(axis)
     end,
+    isGamepadDown = function(_, v) return PAD.heldAs(real, v) end,
   }, { __index = function(_, k)
     local v = real[k]
     if type(v) == 'function' then return function(_, ...) return v(real, ...) end end
@@ -310,14 +324,15 @@ function PAD.aimStick(real)
 end
 
 -- is a bound button held right now (triggers are axes)
-function PAD.isDown(b)
-  local j = game.g.joystick
+function PAD.isDown(b, j)
+  j = j or game.g.joystick
   if not j or not b or b == '' then return false end
   if b == 'triggerleft' or b == 'triggerright' then return j:getGamepadAxis(b) > 0.3 end
   local ok, down = pcall(j.isGamepadDown, j, b)
   return ok and down
 end
 PAD.FILE = 'gamepad_binds.json'
+PAD.RETRIGGER = { a = true, x = true, dpup = true, dpdown = true, dpleft = true, dpright = true }
 PAD.HOLD_B = 0.5     -- seconds of holding B that back out of a bind
 function PAD.stepWait()
   if PAD.b_down and PAD.wait and love.timer.getTime() - PAD.b_down >= PAD.HOLD_B then
@@ -495,6 +510,15 @@ function PAD.patch()
     if PAD.nav and PAD.nav(gtype, button) then return nil end
     -- on a lily pad the d-pad picks the stones
     if PAD.stonePress(gtype, button) then return nil end
+    -- the game's own re-press of a held button (from inside setHighlighted) is
+    -- already the game's button: straight to the game
+    if PAD.in_pick and gtype == 'pressed' and PAD.RETRIGGER[button] then
+      PAD.busy = true
+      local ok, res = pcall(orig, gtype, joystick, button, ...)
+      PAD.busy = false
+      if not ok then error(res, 0) end
+      return res
+    end
     -- anything the game does for this press (the A button fakes a left click)
     -- is not a keyboard / mouse press; on a pad X / Y / B no longer pick stones
     -- (the game's own hop to the central pad on A stays)

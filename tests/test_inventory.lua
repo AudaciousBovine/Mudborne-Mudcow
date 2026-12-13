@@ -88,6 +88,8 @@ game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick 
     _NUDGE_SEEN = G.joystick and G.joystick:getGamepadAxis('triggerleft')
     -- the game polls the triggers in here (reads 0 while Core hides them)
     if G.joystick then game.event.gamepad('released', G.joystick, 'triggerright') end
+    -- the game re-presses a held A (on a timer) if it's still down
+    if G.joystick and _HOLD_A and G.joystick:isGamepadDown('a') then game.event.gamepad('pressed', G.joystick, 'a') end
     local best = nil
     for _, o in ipairs(_TARGETS or {}) do
       local ok = not o.disabled
@@ -448,3 +450,37 @@ game.gamepad.setHighlighted()
 assert(G.highlighted_obj == rock, 'nothing in the direction: no fallback to the automatic target')
 G.gamepad = false; G.joystick = nil
 print('right stick ok')
+
+-- holding Interact keeps swinging: the game's re-press reaches the game, and
+-- "is A down" reads the button Interact is bound to
+do
+  local down = {}
+  G.joystick = { getGamepadAxis = function() return 0 end, isGamepadDown = function(self, b) return down[b] == true end,
+    getGUID = function() return 'PAD1' end }
+  G.gamepad = true; G.game_state = 'GAME'; G.paused = false; G.highlighted_ui = nil; G.highlighted_menu = nil
+  G.player.props.open = false
+  _HOLD_A = true
+  down.a = true
+  game.event.gamepad('pressed', G.joystick, 'a')
+  _PAD_SENT = {}
+  game.gamepad.setHighlighted()
+  assert(table.concat(_PAD_SENT, ','):find('p:a'), 'held A not re-pressed: ' .. table.concat(_PAD_SENT, ','))
+  down.a = nil
+  game.event.gamepad('released', G.joystick, 'a')
+  -- Interact on RB: holding RB re-presses A; holding the real A does nothing
+  Q.setPadBind('interact', 'rightshoulder')
+  down.rightshoulder = true
+  game.event.gamepad('pressed', G.joystick, 'rightshoulder')
+  _PAD_SENT = {}
+  game.gamepad.setHighlighted()
+  assert(table.concat(_PAD_SENT, ','):find('p:a'), 'held RB (Interact) not re-pressed as A')
+  down.rightshoulder = nil
+  game.event.gamepad('released', G.joystick, 'rightshoulder')
+  _PAD_SENT = {}
+  game.gamepad.setHighlighted()
+  assert(not table.concat(_PAD_SENT, ','):find('p:a'), 'A re-pressed after RB was let go')
+  Q.setPadBind('interact', nil)
+  _HOLD_A = nil
+  G.gamepad = false; G.joystick = nil
+end
+print('hold interact ok')
