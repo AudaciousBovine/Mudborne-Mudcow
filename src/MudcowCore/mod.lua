@@ -403,10 +403,9 @@ end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
 -- mouse buttons show as icons (16 x 16 frames from mudcow_mouse.png, art in
--- the middle so it fits the small one-letter slot; middle click is the game's
--- own icon). Buttons 6 and up: a general mouse icon with the number beside it,
+-- the middle so it fits the small one-letter slot). Buttons 6 and up: a general mouse icon with the number beside it,
 -- in a long slot.
-local MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_key_mousemiddle',
+local MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
   mouse4 = 'sp_mudcow_mouse_4', mouse5 = 'sp_mudcow_mouse_5' }
 local MOUSE_ANY = 'sp_mudcow_mouse_any'
 
@@ -2585,7 +2584,7 @@ M.load = function(id)
   }
   defineBench(id)
   tn.class.texture:new('mudcow_mouse', id .. '/mudcow_mouse.png')
-  for i, name in ipairs({ 'left', 'right', '4', '5', 'any' }) do
+  for i, name in ipairs({ 'left', 'right', 'middle', '4', '5', 'any' }) do
     tn.class.sprite:new('sp_mudcow_mouse_' .. name, 'mudcow_mouse', (i - 1) * 16, 0, 16, 16, 1)
   end
   tn.class.texture:new('mudcow_settings_tabs', id .. '/mudcow_settings_tabs.png')
