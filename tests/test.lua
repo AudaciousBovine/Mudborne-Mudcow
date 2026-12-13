@@ -108,8 +108,9 @@ assert(respawn.visible and respawn.oy == 90, 'respawn not placed on the Gameplay
 D.setControlsTab('general'); D.step(0.01)
 assert(not respawn.visible and not remaps_made[1].visible, 'Gameplay keys shown on the General subtab')
 D.setControlsTab('gameplay'); D.step(0.01)
-assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
-assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
+-- the game's key buttons are her keycaps, right-aligned in the column (ends at 186)
+assert(respawn.ox == 173 and respawn.bbox.w == 13, 'respawn (R) not the small keycap: ' .. tostring(respawn.ox))
+assert(remaps_made[1].ox == 141 and remaps_made[1].bbox.w == 45, 'space not the large keycap: ' .. tostring(remaps_made[1].ox))
 -- the menu is the standard Settings size (218 tall): Reset Mappings 7 below it, then Back
 G.game_state='HOME'; D.step(0.01)
 assert(cm.input.visible == false, 'Use Gamepad still shown (input mode switches by itself)')
@@ -135,11 +136,11 @@ tn.draw.sprite = os3
 G.gamepad = false
 assert(tabs_drawn == 6, 'tab column not drawn on a gamepad: ' .. tabs_drawn)
 G.input.mode = 1
--- empty second slots match the first column: LSHIFT is long, so its empty slot is too
+-- an empty slot is the large keycap, right-aligned in its column (ends at 246)
 D.setControlsTab('inventory')
-G.mouse.x, G.mouse.y = 100+134+60+3, 50+84+3
+G.mouse.x, G.mouse.y = 100+246-40, 50+84+3
 game.event.mouse('pressed',0,0,1); game.event.key('k')
-assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty long slot not where expected')
+assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty slot not the large keycap')
 G.mouse.x, G.mouse.y = 100+173+60+3, 50+84+3
 game.event.mouse('pressed',0,0,2)
 assert(H.store['dual_binds.json'].SHIFT == nil)
@@ -192,14 +193,14 @@ do
   local function slots_drawn()
     local n = 0
     local o = tn.draw.sprite
-    tn.draw.sprite = function(id) if id == 'sp_button_controls_s' or id == 'sp_button_controls_l' then n = n + 1 end end
+    tn.draw.sprite = function(id) if id:find('sp_mudcow_key_') == 1 and not id:find('_hover') then n = n + 1 end end
     cm.scripts.draw(cm, 100, 50, false)
     tn.draw.sprite = o
     return n
   end
   local with_glyph = slots_drawn()
   local saved7 = H.store['dual_binds.json'].TONGUE
-  G.mouse.x, G.mouse.y = 100+134+60+3, 50+72+3
+  G.mouse.x, G.mouse.y = 100+243, 50+72+3
   game.event.mouse('pressed',0,0,1); game.event.key('delete')
   local without = slots_drawn()
   assert(without == with_glyph + 1, 'glyph drawn inside a slot (' .. with_glyph .. ' vs ' .. without .. ')')
@@ -207,7 +208,7 @@ do
   game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,7)
   assert(H.store['dual_binds.json'].TONGUE == saved7, 'mouse 7 not put back')
   -- mouse 4 gets its own icon
-  G.mouse.x, G.mouse.y = 100+134+60+3, 50+72+3
+  G.mouse.x, G.mouse.y = 100+243, 50+72+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,4)
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
@@ -217,7 +218,7 @@ do
 end
 -- Photo Mode (Core's setting) has its own row on the General subtab, first column
 D.setControlsTab('general')
-G.mouse.x, G.mouse.y = 100+134+3, 50+72+3
+G.mouse.x, G.mouse.y = 100+183, 50+72+3     -- F1: the medium keycap
 game.event.mouse('pressed',0,0,1); game.event.key('p')
 assert(H.store['mudcow_settings_MudcowCore.json'] and H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key not bound')
 -- a key already in use is refused (the slot is small now: one letter)
@@ -226,6 +227,34 @@ game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key took a key in use')
 game.event.key('escape')
 D.setControlsTab('gameplay')
+-- keycaps: her abbreviations (left / right the same), one character small,
+-- up to four medium, longer large; an empty slot is the large keycap; waiting
+-- is the empty keycap in the game's colours (a shader swaps hers)
+for k, want in pairs({ e = { 'E', 's' }, escape = { 'ESC', 'm' }, lshift = { 'SHFT', 'm' }, rshift = { 'SHFT', 'm' },
+  rctrl = { 'CTRL', 'm' }, ['return'] = { 'ENTR', 'm' }, up = { 'UP', 'm' }, right = { 'RIGHT', 'l' }, space = { 'SPACE', 'l' },
+  f12 = { 'F12', 'm' }, kp1 = { 'KP1', 'm' } }) do
+  local t, size = D.glyphKey(k)
+  assert(t == want[1] and size == want[2], 'keycap for ' .. k .. ': ' .. t .. ' ' .. size)
+end
+do
+  local _, _, w = D.glyphSlot('key', nil)
+  assert(w == 45, 'empty slot not the large keycap: ' .. w)
+  local _, _, ws = D.glyphSlot('key', nil, { small = true })
+  assert(ws == 13, 'empty one-character slot not the small keycap')
+  local _, _, we = D.glyphSlot('key', 'e', { state = 'wait' })
+  assert(we == 45, 'waiting not the empty large keycap')
+  local _, _, wm = D.glyphSlot('key', 'mouse2')
+  assert(wm == 13, 'right click not its glyph')
+  local _, _, wp = D.glyphSlot('pad', 'leftshoulder')
+  assert(wp == 25, 'LB glyph box: ' .. wp)
+  local shaders = 0
+  local os_ = love.graphics.setShader
+  love.graphics.setShader = function(sh) if sh then shaders = shaders + 1 end end
+  D.glyphSlot('key', 'e', { state = 'wait', hover = false })
+  love.graphics.setShader = os_
+  assert(shaders == 1, 'waiting keycap not recoloured')
+end
+print('keycaps ok')
 -- pressing F in game eats; right click no longer does
 cm.is_open=false; G.game_state='GAME'
 local eats = 0

@@ -117,6 +117,230 @@ function U.fillLocale()
   U.locale_done = loc
 end
 
+----------------------------------------------------------------------------
+-- GLYPH: every picture of an input (keyboard key, mouse button, gamepad
+-- button) comes from here, from her sheet mudcow_glyphs.png. Keys are her
+-- keycaps (small / medium / large) with the key's name in the game's font;
+-- mouse and gamepad buttons are her glyphs. Every glyph has a hover outline
+-- one pixel bigger all round, drawn over it.
+--
+-- A glyph's box is its art plus one pixel all round (the hover outline):
+-- GLYPH.box() measures it, GLYPH.draw() draws at its top-left, GLYPH.slot()
+-- is a bind slot (right-aligned, with the waiting / error look).
+----------------------------------------------------------------------------
+local GLYPH = {}
+do
+
+-- the sheet: { sprite, column, row, cell w, cell h, art box { x, y, w, h } in
+-- the cell }; a glyph's _hover sprite is its outline, drawn at the same cell origin
+GLYPH.CELLS = {}
+GLYPH.ART = {}       -- [sprite] = { ox, oy, w, h }
+local function cell(name, col, row, w, art, hover_col, hover_row)
+  table.insert(GLYPH.CELLS, { name, col * 16, row * 16, w, 16 })
+  if hover_col then table.insert(GLYPH.CELLS, { name .. '_hover', hover_col * 16, (hover_row or row) * 16, w, 16 }) end
+  GLYPH.ART[name] = art
+end
+-- row 1: sticks (plain, tilting, pressed); face buttons per controller type
+for i, n in ipairs({ 'lstick', 'rstick', 'ltilt', 'rtilt', 'lpress', 'rpress' }) do cell('sp_mudcow_gp_' .. n, i - 1, 0, 16, { 1, 1, 14, 14 }, 6, 0) end
+for t = 1, 4 do   -- columns 9-12: Xbox, Switch, PlayStation, Steam Deck; rows a / b / x / y
+  for r, b in ipairs({ 'a', 'b', 'x', 'y' }) do cell('sp_mudcow_gp_' .. b .. t, 7 + t, r - 1, 16, { 2, 1, 13, 13 }, 7, 0) end
+end
+-- rows 2-3: shoulders and triggers, Xbox style then PlayStation (32 wide)
+for row, style in pairs({ [1] = 'xb', [2] = 'ps' }) do
+  for col, n in pairs({ [0] = 'rb', [2] = 'rt', [4] = 'lb', [6] = 'lt' }) do
+    cell('sp_mudcow_gp_' .. n .. '_' .. style, col, row, 32, { 5, 1, 23, 13 }, 6, 3)
+  end
+end
+-- row 4: the d-pad; row 5: + / - / menu / view, and the mini d-pads (8 x 8)
+for col, n in pairs({ [0] = 'dpad', [1] = 'dpleft', [2] = 'dpdown', [3] = 'dpright', [4] = 'dpup' }) do
+  cell('sp_mudcow_gp_' .. n, col, 3, 16, { 1, 1, 14, 14 }, 5, 3)
+end
+for col, n in pairs({ [0] = 'plus', [1] = 'minus', [3] = 'menu', [4] = 'view' }) do
+  cell('sp_mudcow_gp_' .. n, col, 4, 16, { 2, 1, 13, 13 }, 5, 4)
+end
+for n, xy in pairs({ dpleft = { 0, 0 }, dpright = { 8, 0 }, dpdown = { 0, 8 }, dpup = { 8, 8 } }) do
+  table.insert(GLYPH.CELLS, { 'sp_mudcow_gp_' .. n .. '_mini', 160 + xy[1], 64 + xy[2], 8, 8 })
+  GLYPH.ART['sp_mudcow_gp_' .. n .. '_mini'] = { 0, 0, 8, 8 }
+end
+-- row 6: mouse buttons
+for i, n in ipairs({ 'left', 'right', 'middle' }) do cell('sp_mudcow_mouse_' .. n, i - 1, 5, 16, { 3, 1, 11, 13 }, 3) end
+for i, n in ipairs({ '4', '5', 'any' }) do cell('sp_mudcow_mouse_' .. n, 2 + i * 2, 5, 16, { 1, 1, 13, 13 }, 3 + i * 2) end
+-- row 7: keycaps, small / medium / large
+cell('sp_mudcow_key_s', 0, 6, 16, { 3, 1, 11, 13 }, 1)
+cell('sp_mudcow_key_m', 2, 6, 32, { 3, 1, 27, 13 }, 4)
+cell('sp_mudcow_key_l', 6, 6, 48, { 3, 1, 43, 13 }, 9)
+
+function GLYPH.load(id)
+  tn.class.texture:new('mudcow_glyphs', id .. '/mudcow_glyphs.png')
+  for _, c in ipairs(GLYPH.CELLS) do tn.class.sprite:new(c[1], 'mudcow_glyphs', c[2], c[3], c[4], c[5], 1) end
+end
+
+-- a gamepad button's glyph for the controller type (1 Xbox, 2 Switch,
+-- 3 PlayStation, 4 Steam Deck), or nil
+local PAD_GLYPH = { dpup = 'dpup', dpdown = 'dpdown', dpleft = 'dpleft', dpright = 'dpright', dpad = 'dpad',
+  leftstick = 'lpress', rightstick = 'rpress', lstick = 'ltilt', rstick = 'rtilt' }
+local PAD_WIDE = { leftshoulder = 'lb', rightshoulder = 'rb', lefttrigger = 'lt', righttrigger = 'rt',
+  triggerleft = 'lt', triggerright = 'rt' }
+function GLYPH.padSprite(b)
+  local t = game.g.gamepad_type or 1
+  if b == 'a' or b == 'b' or b == 'x' or b == 'y' then return 'sp_mudcow_gp_' .. b .. t end
+  if PAD_WIDE[b] then return 'sp_mudcow_gp_' .. PAD_WIDE[b] .. '_' .. ((t == 3) and 'ps' or 'xb') end
+  if b == 'back' then return (t == 2) and 'sp_mudcow_gp_minus' or 'sp_mudcow_gp_view' end
+  if b == 'start' then return (t == 2) and 'sp_mudcow_gp_plus' or 'sp_mudcow_gp_menu' end
+  if PAD_GLYPH[b] then return 'sp_mudcow_gp_' .. PAD_GLYPH[b] end
+  return nil
+end
+
+-- a key's name on its keycap (her abbreviations; left / right Shift, Ctrl
+-- and Alt are the same)
+local KEY_TEXT = { escape = 'ESC', lshift = 'SHFT', rshift = 'SHFT', lctrl = 'CTRL', rctrl = 'CTRL', lalt = 'ALT', ralt = 'ALT',
+  lgui = 'WIN', rgui = 'WIN', ['return'] = 'ENTR', kpenter = 'ENTR', insert = 'INS', delete = 'DEL', backspace = 'BKSP',
+  tab = 'TAB', capslock = 'CAPS', numlock = 'NUM', scrolllock = 'SCRL', printscreen = 'PRSC', pause = 'PAUS',
+  space = 'SPACE', pageup = 'PGUP', pagedown = 'PGDN', home = 'HOME', ['end'] = 'END', menu = 'MENU',
+  up = 'UP', down = 'DOWN', left = 'LEFT', right = 'RIGHT' }
+function GLYPH.keyText(k)
+  if KEY_TEXT[k] then return KEY_TEXT[k] end
+  local kp = k:match('^kp(.+)$')
+  if kp then return ('KP' .. kp):upper() end
+  return k:upper():sub(1, 5)
+end
+-- one character: small; up to four: medium; longer: large
+function GLYPH.keySize(text)
+  if #text <= 1 then return 's' end
+  return #text <= 4 and 'm' or 'l'
+end
+local KEYCAP = { s = 'sp_mudcow_key_s', m = 'sp_mudcow_key_m', l = 'sp_mudcow_key_l' }
+local MOUSE = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
+  mouse4 = 'sp_mudcow_mouse_4', mouse5 = 'sp_mudcow_mouse_5' }
+local ARROW = { up = true, down = true, left = true, right = true }
+
+-- what to draw for an input: { spr } (a glyph), { key = size, text } (a
+-- keycap) or { any = number } (mouse 6 and up: her mouse icon and the number).
+-- small: a one-character place (the rows of four): keycaps stay small, with
+-- the key's first letter (the arrows keep the game's little arrow)
+local function resolve(kind, token, small, state)
+  local r
+  if token == nil or token == '' then
+    r = { key = small and 's' or 'l', text = '' }
+  elseif kind == 'pad' then
+    local spr = GLYPH.padSprite(token)
+    r = spr and { spr = spr } or { key = small and 's' or 'm', text = token:upper():sub(1, small and 1 or 4) }
+  elseif MOUSE[token] then
+    r = { spr = MOUSE[token] }
+  elseif token:match('^mouse%d+$') then
+    r = { any = token:match('^mouse(%d+)$') }
+  else
+    local text = GLYPH.keyText(token)
+    r = { key = GLYPH.keySize(text), text = text }
+    if small and r.key ~= 's' then r = { key = 's', text = ARROW[token] and '' or text:sub(1, 1), arrow = ARROW[token] and token } end
+  end
+  -- waiting for a press: the empty keycap; an error: the keycap (or the empty
+  -- one for a glyph). Both in the game's slot colours (GLYPH.tint)
+  if state == 'wait' or (state == 'error' and not r.key) then r = { key = small and 's' or 'l', text = '' } end
+  r.state = state
+  return r
+end
+
+local function textWidth(t)
+  local font = tn.internals.font_char_active
+  if font and font.getWidth then return font:getWidth(t) end
+  return #t * 6
+end
+
+-- the box (art plus the hover outline's pixel all round) an input takes
+local function boxOf(r)
+  if r.spr then
+    local a = GLYPH.ART[r.spr]
+    return a[3] + 2, a[4] + 2
+  end
+  if r.any then return 15 + 1 + textWidth(r.any), 15 end
+  return GLYPH.ART[KEYCAP[r.key]][3] + 2, 15
+end
+function GLYPH.box(kind, token, small, state)
+  return boxOf(resolve(kind, token, small, state))
+end
+
+-- the game's slot colours for waiting (awake green, dream purple, as the
+-- game's own sheets) and an error (red), swapped onto her keycap's colours
+local KEY_BODY, KEY_SHADE = { 0x40 / 255, 0x5B / 255, 0x66 / 255 }, { 0x30 / 255, 0x45 / 255, 0x4D / 255 }
+local function rgb(hex) return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 } end
+local TINT = {
+  wait = { rgb('65A179'), rgb('4F7D69') },
+  wait_dream = { rgb('6C4991'), rgb('533B78') },
+  error = { rgb('B65A70'), rgb('8C3B52') },
+}
+local tint_shader = nil
+local function withTint(state, fn)
+  local colours = state and TINT[(state == 'wait' and game.g.world == 'dream') and 'wait_dream' or state]
+  if not colours or not love.graphics.newShader then return fn() end
+  if tint_shader == nil then
+    local ok, sh = pcall(love.graphics.newShader, [[
+      extern vec3 body; extern vec3 shade; extern vec3 to_body; extern vec3 to_shade;
+      vec4 effect(vec4 colour, Image tex, vec2 tc, vec2 sc) {
+        vec4 p = Texel(tex, tc);
+        if (distance(p.rgb, body) < 0.02) p.rgb = to_body;
+        else if (distance(p.rgb, shade) < 0.02) p.rgb = to_shade;
+        return p * colour;
+      }]])
+    tint_shader = ok and sh or false
+    if tint_shader then tint_shader:send('body', KEY_BODY); tint_shader:send('shade', KEY_SHADE) end
+  end
+  if not tint_shader then return fn() end
+  tint_shader:send('to_body', colours[1])
+  tint_shader:send('to_shade', colours[2])
+  local before = love.graphics.getShader and love.graphics.getShader()
+  love.graphics.setShader(tint_shader)
+  return U.with(function() love.graphics.setShader(before) end, fn)
+end
+
+-- a sprite with its art box's top-left at (x, y), and its outline when hovered
+function GLYPH.sprite(spr, x, y, hover)
+  local a = GLYPH.ART[spr] or { 0, 0 }
+  tn.draw.sprite(spr, 1, x - a[1], y - a[2])
+  if hover and tn.internals.sprites[spr .. '_hover'] then tn.draw.sprite(spr .. '_hover', 1, x - a[1], y - a[2]) end
+end
+
+local function drawResolved(r, x, y, hover)
+  if r.spr then return GLYPH.sprite(r.spr, x + 1, y + 1, hover) end
+  if r.any then
+    GLYPH.sprite('sp_mudcow_mouse_any', x + 1, y + 1, hover)
+    tn.draw.text(r.any, x + 16, y + 1)
+    return
+  end
+  local spr = KEYCAP[r.key]
+  withTint(r.state, function() GLYPH.sprite(spr, x + 1, y + 1, hover) end)
+  if r.arrow then
+    tn.draw.sprite('sp_keybind_' .. r.arrow, 1, x + 4, y + 4)
+  elseif r.text ~= '' then
+    tn.draw.text(r.text, x + 1, y, nil, nil, GLYPH.ART[spr][3], 'center')
+  end
+end
+
+-- draw an input with its box's top-left at (x, y). kind: 'key' (keyboard /
+-- mouse) or 'pad'. state: nil, 'wait' or 'error'
+function GLYPH.draw(kind, token, x, y, hover, state, small)
+  drawResolved(resolve(kind, token, small, state), x, y, hover)
+end
+
+-- a bind slot: the input right-aligned to rx, with the slot's look (empty:
+-- the large keycap, or the small one in a one-character place). opts: small,
+-- state, hover, or mx / my to work hover out; dry = only measure.
+-- Returns the box: x, y, w, h
+function GLYPH.slot(kind, token, rx, y, opts)
+  opts = opts or {}
+  local r = resolve(kind, token, opts.small, opts.state)
+  local w, h = boxOf(r)
+  local x = rx - w
+  if not opts.dry then
+    local hover = opts.hover
+    if hover == nil and opts.mx then hover = opts.mx >= x and opts.mx < x + w and opts.my >= y and opts.my < y + h end
+    drawResolved(r, x, y, hover)
+  end
+  return x, y, w, h
+end
+
+end -- GLYPH
+
 
 ----------------------------------------------------------------------------
 -- PAD: the gamepad
@@ -222,22 +446,12 @@ end
 -- the d-pad / A / B while a menu, the inventory or a book is open (navigation),
 -- both sticks' movement, LT / RT (Expand Tooltips: the game reads the triggers
 -- directly).
--- her gamepad glyphs (mudcow_glyphs.png, sprites made in M.load): the sprite
--- and its width (shoulders / triggers are 32 wide) for a button on the
--- controller type (1 Xbox, 2 Switch, 3 PlayStation, 4 Steam Deck)
+-- her glyph for a gamepad button (GLYPH) and its cell width (shoulders and
+-- triggers are 32 wide)
 function PAD.glyph(b)
-  local t = game.g.gamepad_type or 1
-  if b == 'a' or b == 'b' or b == 'x' or b == 'y' then return 'sp_mudcow_gp_' .. b .. t, 16 end
-  local style = (t == 3) and 'ps' or 'xb'
-  local wide = ({ leftshoulder = 'lb', rightshoulder = 'rb', lefttrigger = 'lt', righttrigger = 'rt',
-    triggerleft = 'lt', triggerright = 'rt' })[b]
-  if wide then return 'sp_mudcow_gp_' .. wide .. '_' .. style, 32 end
-  if b == 'back' then return (t == 2) and 'sp_mudcow_gp_minus' or 'sp_mudcow_gp_view', 16 end
-  if b == 'start' then return (t == 2) and 'sp_mudcow_gp_plus' or 'sp_mudcow_gp_menu', 16 end
-  local other = ({ dpup = 'dpup', dpdown = 'dpdown', dpleft = 'dpleft', dpright = 'dpright', dpad = 'dpad',
-    leftstick = 'lpress', rightstick = 'rpress', lstick = 'ltilt', rstick = 'rtilt' })[b]
-  if other then return 'sp_mudcow_gp_' .. other, 16 end
-  return nil, 0
+  local spr = GLYPH.padSprite(b)
+  if not spr then return nil, 0 end
+  return spr, (GLYPH.ART[spr][3] > 16) and 32 or 16
 end
 
 local function hlSlot() local u = game.g.highlighted_ui return u ~= nil and u.type == 'slot' end
@@ -725,16 +939,6 @@ local function save()
   mod.save(binds, DATA_FILE)
 end
 
-function KEYS.label(k)
-  if k == nil or k == '' then return '-' end
-  if k == 'mouse2' then return 'R CLICK' end
-  if k:find('mouse') == 1 then return 'MOUSE' .. k:sub(6) end
-  local loc = game.g.locale and game.g.locale['ui_label_key_' .. k:lower()]
-  if loc then return loc end
-  if k == 'backspace' then return 'BCKSPCE' end
-  return k:upper()
-end
-
 local function primaryOf(action)
   local cfgv = game.g.input and game.g.input.config[action]
   return cfgv and cfgv[1] or ''
@@ -1087,37 +1291,21 @@ local function controlsMenu()
   return game.g.controller and game.g.controller.props and game.g.controller.props.controls
 end
 
-local ARROWS = { up = true, down = true, left = true, right = true }
--- mouse buttons show as icons (16 x 16 frames from mudcow_icons.png rows 3-4, art in
--- the middle so it fits the small one-letter slot). Buttons 6 and up: a general mouse icon with the number beside it,
--- in a long slot.
-U.MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
-  mouse4 = 'sp_mudcow_mouse_4', mouse5 = 'sp_mudcow_mouse_5' }
-local MOUSE_ANY = 'sp_mudcow_mouse_any'
-
--- like the game's own buttons: 'd' slots are small (right-aligned) for a single
--- character or arrow key, and long for anything else; empty ones match column one
-local function slotSize(slot)
-  if slot.size ~= 'd' then return slot.size end
-  local k = bindOf(slot.act)
-  -- an empty second slot takes the shape of the first column's button
-  if (k == nil or k == '') and not slot.first then
-    if slot.act == 'TONGUE' then k = tongueMain()
-    elseif slot.act == 'QSTACK' then k = qstackMain()
-    else k = primaryOf(slot.act) end
-  end
-  if k == nil or k == '' or #k == 1 or ARROWS[k] or U.MOUSE_ICON[k] then return 's' end
-  return 'l'
+-- a slot's place: its right edge (rows of four: each slot is 13 wide; the
+-- others are right-aligned in a 52-wide column), and its box for the bind
+-- shown (GLYPH.slot)
+local function slotState(act)
+  if binding == act then return 'wait' end
+  if flash[act] and flash[act] > 0 then return 'error' end
+  return nil
 end
-
-local function slotRect(slot)
+local function slotRect(slot, draw, mx, my)
   local ry = CTRL.rowY[slot.act]
   if not ry then return nil end   -- not on this subtab
-  local size = slotSize(slot)
-  local x = slot.x
-  if slot.size == 'd' and size == 's' then x = 173 end
-  local w = size == 's' and 13 or 52
-  return menu_mx + x + (slot.first and 0 or COL2), menu_my + ry, w, 15
+  local small = slot.size == 's'
+  local rx = menu_mx + slot.x + (small and 13 or 52) + (slot.first and 0 or COL2)
+  return GLYPH.slot('key', bindOf(slot.act), rx, menu_my + ry,
+    { small = small, state = slotState(slot.act), dry = not draw, mx = mx, my = my })
 end
 
 local function slotAt(mx, my)
@@ -1129,71 +1317,8 @@ local function slotAt(mx, my)
   return nil
 end
 
--- her art (mudcow_glyphs.png row 6) sits at x 3..13, y 1..13 of each 16 x 16
--- frame: in a 13 x 15 slot the frame goes at (-2, 0). Hovered: her outline
--- (the _hover sprite) drawn over it.
-function U.drawGlyph(spr, x, y, hover)
-  tn.draw.sprite(spr, 1, x, y)
-  if hover and tn.internals.sprites[spr .. '_hover'] then tn.draw.sprite(spr .. '_hover', 1, x, y) end
-end
-function U.drawMouseIcon(k, x, y, w, h, hover)
-  k = k or ''
-  local spr = U.MOUSE_ICON[k]
-  if spr and tn.internals.sprites[spr] then
-    U.drawGlyph(spr, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2), hover)
-    return true
-  end
-  local n = k:match('^mouse(%d+)$')
-  local any = tn.internals.sprites[MOUSE_ANY]
-  if not n or not any then return false end
-  -- icon art is 9 wide (x 3..11 of its frame), then the number
-  local font = tn.internals.font_char_active
-  local tw = (font and font.getWidth) and font:getWidth(n) or #n * 6
-  local start = x + math.floor((w - (9 + 2 + tw)) / 2)
-  U.drawGlyph(MOUSE_ANY, start - 3, y + math.ceil((h - 16) / 2), hover)
-  tn.draw.text(n, start + 11, y + 1)
-  return true
-end
-
-local function shortLabel(k)
-  if k == nil or k == '' then return '' end
-  if #k == 1 then return k:upper() end
-  return KEYS.label(k):sub(1, 1)
-end
-
 local function drawSecondColumn()
-  local mx, my = game.g.mouse.x, game.g.mouse.y
-  for _, slot in ipairs(MENU_SLOTS) do
-    local act = slot.act
-    local x, y, w = slotRect(slot)
-    if x then
-    local size = slotSize(slot)
-    local spr = size == 's' and 'sp_button_controls_s' or 'sp_button_controls_l'
-    local frame = 1
-    if inside(mx, my, x, y, w, 15) then frame = 2 end
-    if binding == act then frame = 3 end
-    if flash[act] and flash[act] > 0 then frame = 4 end
-    local k = bindOf(act)
-    -- a mouse button's glyph replaces the slot (her rule); waiting / error states
-    -- still show the slot
-    local glyph = binding ~= act and frame ~= 4 and k ~= nil and (U.MOUSE_ICON[k] or k:match('^mouse%d+$'))
-    if glyph then
-      U.drawMouseIcon(k, x, y, w, 15, frame == 2)
-    else
-      tn.draw.sprite(spr, frame, x, y)
-    end
-    if binding ~= act and not glyph then
-      if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
-        tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
-      elseif k and U.drawMouseIcon(k, x, y, w, 15, frame == 2) then
-        -- drawn
-      elseif k then
-        local txt = size == 's' and shortLabel(k) or KEYS.label(k)
-        tn.draw.text(txt, x, y + 1, nil, nil, w + 1, 'center')
-      end
-    end
-    end
-  end
+  for _, slot in ipairs(MENU_SLOTS) do slotRect(slot, true, game.g.mouse.x, game.g.mouse.y) end
 end
 
 local function drawWideBackground(menu, mx, my)
@@ -1230,19 +1355,29 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + CTRL.TOP - 1, 0, 1, STD_H - CTRL.TOP - 3)
 end
 
--- size a game rebind button to its key: small for one character or an arrow
-local function fitRemap(r)
-  if not (r and r.props and r.props.dynamic and r.reposition) then return end
-  local k = primaryOf(r.props.remap)
-  local small = #k == 1 or ARROWS[k] == true
-  local spr = small and 'sp_button_controls_s' or 'sp_button_controls_l'
-  local sp = tn.internals.sprites[spr]
-  if not sp then return end
-  r.sprite_id = spr
-  r.bbox.r = sp.width - 1
-  r.bbox.b = sp.height - 1
-  r.props.width = small and 14 or 53
-  r:reposition(small and 173 or 134, r.oy)
+-- the game's own key buttons (first column) drawn as her keycaps / glyphs: the
+-- rows of four keep their place, the others are right-aligned in the column
+local function remapState(r)
+  if r.props.remapping then return 'wait' end
+  if r.props.error then return 'error' end
+  return nil
+end
+local function remapRight(r)
+  r.mudcow_ox = r.mudcow_ox or r.ox
+  if r.props.dynamic then return 134 + 52 end
+  return r.mudcow_ox + 13
+end
+local function placeRemap(r)
+  if not r.reposition then return end
+  local small = not r.props.dynamic
+  local x, _, w = GLYPH.slot('key', primaryOf(r.props.remap), remapRight(r), r.oy, { small = small, state = remapState(r), dry = true })
+  if r.ox ~= x then r:reposition(x, r.oy) end
+  r.bbox.l, r.bbox.t, r.bbox.r, r.bbox.b, r.bbox.w, r.bbox.h = 0, 0, w - 1, 14, w, 15
+end
+local function drawRemap(r)
+  local sx = math.floor(r.x - tn.internals.view.draw_x) + (r.voffset_x or 0)
+  local sy = math.floor(r.y - tn.internals.view.draw_y) + (r.voffset_y or 0)
+  GLYPH.draw('key', primaryOf(r.props.remap), sx, sy, tn.highlighted.ui == r.id, remapState(r), not r.props.dynamic)
 end
 
 local function patchControlsMenu()
@@ -1266,9 +1401,10 @@ local function patchControlsMenu()
   if game.class.ui_remap and not cm.mb_ribbit then
     cm.mb_ribbit = game.class.ui_remap:new(134, 161, cm, 'sp_button_controls_l', 'remap_space', true, 'space')
   end
-  -- the game only sizes its resizable buttons after a rebind or reset (Respawn
-  -- starts long even though its key is R), so size them all to their key now
-  for _, r in ipairs(game.g.remaps or {}) do fitRemap(r) end
+  -- the game's key buttons draw as her keycaps (placed each step: CTRL.apply)
+  for _, r in ipairs(game.g.remaps or {}) do
+    if r.scripts then r.scripts.draw = drawRemap end
+  end
   -- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
   -- game drew its own gamepad picture, so its draw is never used)
   cm.scripts.draw = function(menu, mx, my, bg)
@@ -1301,6 +1437,7 @@ function CTRL.apply(cm)
     local y = CTRL.rowY[r.props.remap]
     r.visible = y ~= nil
     if y and r.oy ~= y and r.reposition then r:reposition(r.ox, y) end
+    placeRemap(r)
   end
 end
 
@@ -2726,7 +2863,9 @@ do
   local SET_B_X = CTRL_R - 20            -- cross / second scroll button
   local SET_A_X = SET_B_X - 22           -- tick / first scroll button
   local ARROW_W, VALUE_W = 12, 24        -- number rows: < value >
-  local KEY_W = 53                       -- sp_button_controls_l
+  local KEY_W = 53                       -- sp_button_controls_l (choice buttons)
+  local SLOT_W = 45                      -- a bind slot: her large keycap's box
+  local SLOT_S = 22                      -- one of a row of four bind slots (Books)
   local TAB_X, TAB_Y, TAB_STEP = 5 - TABW, 4, 22
 
   local function L(key, fallback)
@@ -3006,16 +3145,6 @@ do
     return b
   end
 
-  -- her glyph for a gamepad button (PAD.glyph), centred; her outline on hover
-  local function drawPadIcon(b, x, y, w, h, hover)
-    local spr, gw = PAD.glyph(b)
-    if not spr or not tn.internals.sprites[spr] then
-      if b and b ~= '' then tn.draw.text(b:upper(), x, y + 1, nil, nil, w, 'center') end
-      return
-    end
-    U.drawGlyph(spr, x + math.floor((w - gw) / 2), y + math.floor((h - 16) / 2), hover)
-  end
-
   local openSettings, leaveSettings   -- below
 
   -- tab buttons down the left of a window (ours or the Controls window)
@@ -3079,15 +3208,15 @@ do
       local cw = 0
       local opts = (mtype == 'choice') and (r.item.options or {}) or nil
       if r.kind == 'pad' then
-        cw = #r.jobs > 1 and (#r.jobs * 24 - 2) or KEY_W
+        cw = #r.jobs > 1 and (#r.jobs * (SLOT_S + 2) - 2) or SLOT_W
       elseif r.kind == 'padfixed' then
         cw = 0
-        for _, ic in ipairs(r.icons) do cw = cw + select(2, PAD.glyph(ic)) + 2 end
-        cw = math.max(KEY_W, cw + 4)
+        for _, ic in ipairs(r.icons) do cw = cw + GLYPH.box('pad', ic) + 2 end
+        cw = math.max(SLOT_W, cw - 2)
       elseif r.kind == 'number' or mtype == 'number' then
         cw = ARROW_W * 2 + VALUE_W
       elseif mtype == 'key' then
-        cw = KEY_W
+        cw = SLOT_W
       elseif opts then
         cw = KEY_W
         for _, o in ipairs(opts) do cw = math.max(cw, textW(o.label or '') + 10) end
@@ -3141,30 +3270,18 @@ do
           end
         elseif mtype == 'key' then
           local k = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function() set_key_wait = r end)
+          widen(k, cw)
           k.scripts.draw = function(self, x, yy)
-            local hov = tn.highlighted.ui == self.id
-            local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
-            local v = rowValue(r)
-            if set_key_wait ~= r and U.MOUSE_ICON[v or ''] then
-              -- left / right / middle / 4 / 5: the glyph replaces the slot (right-aligned)
-              U.drawMouseIcon(v, x + cw - 13, yy, 13, 15, hov)
-              return
-            end
-            if set_key_wait ~= r and (v or ''):match('^mouse%d+$') and U.drawMouseIcon(v, x, yy, cw, 15, hov) then
-              return   -- mouse 6+: glyph + number, no slot
-            end
-            wideButton(frame, x, yy, cw)
-            if set_key_wait ~= r then
-              tn.draw.text(KEYS.label(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
-            end
+            GLYPH.slot('key', rowValue(r), x + cw, yy,
+              { state = (set_key_wait == r) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
           end
         elseif r.kind == 'pad' then
           -- one slot per job; A / click waits for a gamepad button, right click
           -- puts the job back on its default button
           local n = #r.jobs
-          local sw = n > 1 and 22 or KEY_W
+          local sw = n > 1 and SLOT_S or SLOT_W
           for i, id in ipairs(r.jobs) do
-            local x = CTRL_R - cw + (i - 1) * 24
+            local x = CTRL_R - cw + (i - 1) * (SLOT_S + 2)
             local b = game.class.ui_button:new(x, by, 'sp_button_controls_l', m, 'mudcow_set_btn')
             b.mudcow_pad_job = id
             widen(b, sw)
@@ -3178,15 +3295,8 @@ do
               end
             end
             b.scripts.draw = function(self, bx, byy)
-              local hov = tn.highlighted.ui == self.id
-              local spr = PAD.wait ~= id and PAD.glyph(PAD.bindOf(id))
-              if spr and tn.internals.sprites[spr] then
-                -- the glyph replaces the slot (her rule)
-                drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, hov)
-              else
-                wideButton((PAD.wait == id) and 3 or (hov and 2 or 1), bx, byy, sw)
-                if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, hov) end
-              end
+              GLYPH.slot('pad', PAD.bindOf(id), bx + sw, byy, { small = n > 1,
+                state = (PAD.wait == id) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
             end
             table.insert(set_ui, b)
           end
@@ -3262,13 +3372,13 @@ do
       elseif r.kind ~= 'language' then
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
         if r.kind == 'padfixed' then
-          local cx, cy = mx + CTRL_R - e.cw, ry + 2 + math.floor((e.h - SET_ROW) / 2)
-          local gx = cx + 2
-          for _, ic in ipairs(r.icons) do
-            local _, gw = PAD.glyph(ic)
-            local slot = math.floor((e.cw - 4) / #r.icons)
-            drawPadIcon(ic, gx, cy, slot, 15)
-            gx = gx + slot
+          -- right-aligned like the bind slots, 2 apart
+          local gx, cy = mx + CTRL_R, ry + 2 + math.floor((e.h - SET_ROW) / 2)
+          for i = #r.icons, 1, -1 do
+            local w = GLYPH.box('pad', r.icons[i])
+            gx = gx - w
+            GLYPH.draw('pad', r.icons[i], gx, cy)
+            gx = gx - 2
           end
         end
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
@@ -3579,10 +3689,9 @@ do
 end -- SET
 
 ----------------------------------------------------------------------------
--- Core's sprites: her icon sheet (mudcow_icons.png, 16 x 16, a row per group:
--- 1 Settings tabs, 2 Keybinds / Gamepad subtabs, 5 shop modes [SHOP.load])
--- and her glyph sheet (mudcow_glyphs.png: gamepad buttons, mouse buttons;
--- each _hover sprite is her outline, drawn over the glyph)
+-- Core's sprites: her UI pieces (mudcow_ui.png), her icon sheet
+-- (mudcow_icons.png, 16 x 16, a row per group: 1 Settings tabs, 2 Keybinds /
+-- Gamepad subtabs, 5 shop modes [SHOP.load]) and her glyph sheet (GLYPH)
 ----------------------------------------------------------------------------
 function U.loadSprites(id)
   -- her UI pieces (mudcow_ui.png): the wrench, then the tab slots, 3 frames
@@ -3601,42 +3710,7 @@ function U.loadSprites(id)
   for i, name in ipairs({ 'general', 'gameplay', 'inventory' }) do
     icon('sp_mudcow_ctrltab_' .. name, i - 1, 1)
   end
-  tn.class.texture:new('mudcow_glyphs', id .. '/mudcow_glyphs.png')
-  local function glyph(name, col, row, w)
-    tn.class.sprite:new(name, 'mudcow_glyphs', col * 16, row * 16, w or 16, 16, 1)
-  end
-  for i, name in ipairs({ 'left', 'right', 'middle' }) do
-    glyph('sp_mudcow_mouse_' .. name, i - 1, 5)
-    glyph('sp_mudcow_mouse_' .. name .. '_hover', 3, 5)
-  end
-  for i, name in ipairs({ '4', '5', 'any' }) do
-    glyph('sp_mudcow_mouse_' .. name, 2 + i * 2, 5)
-    glyph('sp_mudcow_mouse_' .. name .. '_hover', 3 + i * 2, 5)
-  end
-  for t = 1, 4 do   -- face buttons: a column per controller type, rows a / b / x / y
-    for r, b in ipairs({ 'a', 'b', 'x', 'y' }) do
-      glyph('sp_mudcow_gp_' .. b .. t, 7 + t, r - 1)
-      glyph('sp_mudcow_gp_' .. b .. t .. '_hover', 7, 0)
-    end
-  end
-  for row, style in pairs({ [1] = 'xb', [2] = 'ps' }) do
-    for col, n in pairs({ [0] = 'rb', [2] = 'rt', [4] = 'lb', [6] = 'lt' }) do
-      glyph('sp_mudcow_gp_' .. n .. '_' .. style, col, row, 32)
-      glyph('sp_mudcow_gp_' .. n .. '_' .. style .. '_hover', 6, 3, 32)
-    end
-  end
-  for col, n in pairs({ [0] = 'dpad', [1] = 'dpleft', [2] = 'dpdown', [3] = 'dpright', [4] = 'dpup' }) do
-    glyph('sp_mudcow_gp_' .. n, col, 3)
-    glyph('sp_mudcow_gp_' .. n .. '_hover', 5, 3)
-  end
-  for col, n in pairs({ [0] = 'plus', [1] = 'minus', [3] = 'menu', [4] = 'view' }) do
-    glyph('sp_mudcow_gp_' .. n, col, 4)
-    glyph('sp_mudcow_gp_' .. n .. '_hover', 5, 4)
-  end
-  for col, n in pairs({ [0] = 'lstick', [1] = 'rstick', [2] = 'ltilt', [3] = 'rtilt', [4] = 'lpress', [5] = 'rpress' }) do
-    glyph('sp_mudcow_gp_' .. n, col, 0)
-    glyph('sp_mudcow_gp_' .. n .. '_hover', 6, 0)
-  end
+  GLYPH.load(id)   -- her glyph sheet (GLYPH.CELLS)
 end
 
 ----------------------------------------------------------------------------
@@ -3690,6 +3764,8 @@ M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end
 M.setPadBind = function(id, button) PAD.setBind(id, button) end
+M.glyphKey = function(k) local t = GLYPH.keyText(k) return t, GLYPH.keySize(t) end
+M.glyphSlot = function(kind, token, opts) return GLYPH.slot(kind, token, 100, 0, opts) end
 M.setControlsTab = function(id)
   CTRL.tab = id
   CTRL.relayout()
