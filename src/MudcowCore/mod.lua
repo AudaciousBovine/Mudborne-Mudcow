@@ -1530,6 +1530,26 @@ end
 local GAME_GLYPH = {}
 local function bound(job) return function() return PAD.bindOf(job) end end
 local function literal(b) return function() return b end end
+-- the gamepad help list (top left, with a menu open: the player's gui_tl
+-- draw) means the menu's jobs: A / B are the fixed menu buttons, Y Menu Help
+-- (Drop One while holding something), X Quick Move, the stick clicks Trash
+-- and Sort / Gather. Elsewhere the stick icon means turning the stick.
+local in_help = false
+local HELP = {
+  a = literal('a'), b = literal('b'), x = bound('quickmove'),
+  y = function() return PAD.bindOf((game.g.hand and game.g.hand.props.item ~= '') and 'dropone' or 'menuhelp') end,
+  lstick = bound('trash'), rstick = bound('sort'),
+}
+local function patchHelpList()
+  local tl = game.g.player and game.g.player.gui_tl
+  if not tl or not tl.scripts or tl.mudcow_help then return end
+  tl.mudcow_help = true
+  local draw = tl.scripts.draw
+  tl.scripts.draw = function(...)
+    in_help = true
+    return U.with(function() in_help = false end, draw, ...)
+  end
+end
 
 local function patchGameGlyphs()
   local sprites = tn.internals.sprites
@@ -1538,6 +1558,7 @@ local function patchGameGlyphs()
     if not s then return end
     GAME_GLYPH[id] = { kind = kind, token = token, centre = { s.width or 0, s.height or 0 }, mini = mini }
   end
+  local function help(id, fn) if GAME_GLYPH[id] then GAME_GLYPH[id].help = fn end end
   -- keycaps (in texts and drawn directly): left-aligned, the text makes room
   -- for our width (set each step: KEYS.step)
   for k in pairs(KEY_TAG) do GAME_GLYPH['sp_key_' .. k] = { kind = 'key', token = function() return keyToken(k) end } end
@@ -1569,12 +1590,15 @@ local function patchGameGlyphs()
   direct('sp_gp_dp', 'pad', literal('dpad'))
   direct('sp_gp_lstick', 'pad', literal('lstick'))
   direct('sp_gp_rstick', 'pad', literal('rstick'))
+  for t = 1, 4 do for _, b in ipairs({ 'a', 'b', 'x', 'y' }) do help('sp_gp_' .. b .. t, HELP[b]) end end
+  help('sp_gp_lstick', HELP.lstick)
+  help('sp_gp_rstick', HELP.rstick)
 
   local draw = tn.draw.sprite
   tn.draw.sprite = function(id, frame, x, y, ...)
     local g = GAME_GLYPH[id]
     if not g or not x then return draw(id, frame, x, y, ...) end
-    local token = g.token()
+    local token = ((in_help and g.help) or g.token)()
     -- a d-pad direction under the books: her mini d-pad
     local dir = g.mini and token and token:match('^dp(%a+)$')
     if dir and tn.internals.sprites['sp_mudcow_gp_dp' .. dir .. '_mini'] then
@@ -1630,6 +1654,7 @@ end
 function KEYS.step(dt)
   wrapEat()
   stepGameGlyphs()
+  patchHelpList()     -- the player is made again when a save loads
   layoutControlsMenu()
   for k, v in pairs(flash) do
     flash[k] = v - dt
