@@ -130,11 +130,11 @@ assert(mode_seen == 1 and G.input.mode == 2, 'Keybinds drew gamepad values in ga
 G.gamepad = true
 local tabs_drawn = 0
 local os3 = tn.draw.sprite
-tn.draw.sprite = function(id) if id == 'sp_mudcow_maintab' then tabs_drawn = tabs_drawn + 1 end end
+tn.draw.sprite = function(id) if id == 'sp_mudcow_tab' or id == 'sp_mudcow_tab_on' then tabs_drawn = tabs_drawn + 1 end end
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 tn.draw.sprite = os3
 G.gamepad = false
-assert(tabs_drawn == 6, 'tab column not drawn on a gamepad: ' .. tabs_drawn)
+assert(tabs_drawn == 9, 'tab column + subtabs not drawn on a gamepad: ' .. tabs_drawn)   -- her one tab slot: 6 tabs, 3 subtabs
 G.input.mode = 1
 -- an empty slot is the large keycap, right-aligned in its column (ends at 246)
 D.setControlsTab('inventory')

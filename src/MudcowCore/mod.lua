@@ -58,9 +58,12 @@ function U.iconSprite(id)
   return nil
 end
 
--- her tab slot art (3 frames: normal, hovered, selected) with a 16 x 16 icon
+-- her tab slot (mudcow_ui.png) with a 16 x 16 icon. frame: 1 normal,
+-- 2 hovered (her outline over it), 3 selected (the green slot)
+U.HOVER = {}         -- [sprite] = its hover outline (drawn over it for "frame 2")
 function U.drawTabSlot(slot, frame, icon, x, y)
-  tn.draw.sprite(slot, frame, x, y)
+  tn.draw.sprite((frame == 3) and 'sp_mudcow_tab_on' or 'sp_mudcow_tab', 1, x - 1, y - 1)
+  if frame == 2 then tn.draw.sprite('sp_mudcow_tab_hover', 1, x - 1, y - 1) end
   local spr = U.iconSprite(icon)
   if spr then tn.draw.sprite(spr, 1, x + 2, y + 2) end
 end
@@ -1629,6 +1632,12 @@ local function patchGameGlyphs()
 
   local draw = tn.draw.sprite
   tn.draw.sprite = function(id, frame, x, y, ...)
+    -- a sprite whose hover is her outline: its "frame 2" is it plus the outline
+    local over = U.HOVER[id]
+    if over and frame == 2 then
+      draw(id, 1, x, y, ...)
+      return draw(over, 1, x, y, ...)
+    end
     local g = GAME_GLYPH[id]
     if not g or not x then return draw(id, frame, x, y, ...) end
     local token = ((in_help and g.help) or g.token)()
@@ -1688,14 +1697,14 @@ end
 -- base (3 x 3 corners, a 1 x 1 middle; a clear ring round it where the hover
 -- frame's white outline goes) in three colours: border, body, corner shade.
 -- A style is just those colours (taken from the game's own buttons); an
--- invalid button is red. The base is the game's own sp_button for now (her
--- art can replace it: BUTTON.BASE).
+-- invalid button is red. The base is her sp_mudcow_button (no ring: her
+-- hover outline sp_mudcow_button_hover goes round it), in her keycap colours.
+-- A style's colours come from the game button it replaces (her rule).
 local BUTTON = {}
 KEYS.BUTTON = BUTTON
 local C = GLYPH.rgb
-BUTTON.BASE = { sprite = 'sp_button', corner = 3,
-  -- the base's own colours, per sheet (the game swaps sheets in the dream)
-  colours = { awake = { C('203036'), C('375761'), C('30454D') }, dream = { C('101F2B'), C('30454D'), C('263940') } } }
+BUTTON.BASE = { sprite = 'sp_mudcow_button', hover = 'sp_mudcow_button_hover', corner = 3,
+  colours = { C('203036'), C('405B66'), C('30454D') } }   -- border, body, shade
 BUTTON.STYLE = {
   slate = { awake = { C('203036'), C('375761'), C('30454D') }, dream = { C('101F2B'), C('30454D'), C('263940') } },
   teal = { awake = { C('203036'), C('5297A3'), C('426880') }, dream = { C('101F2B'), C('5297A3'), C('426880') } },
@@ -1705,15 +1714,13 @@ BUTTON.STYLE = {
 BUTTON.PROMPT_H = 19     -- a button with a prompt: 13-tall keycap, a row of body above and below
 
 local slice_quads = {}
-local function sliceQuads(frame)
-  local base = BUTTON.BASE
-  local spr = tn.internals.sprites[base.sprite]
-  local q = spr and spr.frames and spr.frames[frame]
+local function sliceQuads(id)
+  local spr = tn.internals.sprites[id]
+  local q = spr and spr.frames and spr.frames[1]
   if not q or not q.getViewport then return nil end
-  local key = base.sprite .. '#' .. frame
-  if slice_quads[key] then return slice_quads[key], spr.texture end
+  if slice_quads[id] then return slice_quads[id], spr.texture end
   local qx, qy, qw, qh = q:getViewport()
-  local c = base.corner
+  local c = BUTTON.BASE.corner
   local mw, mh = qw - 2 * c, qh - 2 * c
   local t = {}
   for row, ry in ipairs({ { 0, c }, { c, mh }, { c + mh, c } }) do
@@ -1722,13 +1729,13 @@ local function sliceQuads(frame)
     end
   end
   t.mw, t.mh = mw, mh
-  slice_quads[key] = t
+  slice_quads[id] = t
   return t, spr.texture
 end
 
--- the base 9-sliced to w x h (the clear ring included) at x, y
-local function drawSlice(frame, x, y, w, h)
-  local t, tex = sliceQuads(frame)
+-- a sprite 9-sliced to w x h at x, y
+local function drawSlice(id, x, y, w, h)
+  local t, tex = sliceQuads(id)
   if not t then return end
   local c = BUTTON.BASE.corner
   local iw, ih = w - 2 * c, h - 2 * c
@@ -1743,11 +1750,14 @@ local function drawSlice(frame, x, y, w, h)
   end
 end
 
--- a button: style ('slate', 'teal', 'green'), hovered, valid (false: red)
+-- a button filling w x h at x, y (its outer pixel all round is where the
+-- hover outline goes): style ('slate', 'teal', 'green'), hovered, valid
+-- (false: red)
 function BUTTON.draw(style, x, y, w, h, hover, valid)
   local world = (game.g.world == 'dream') and 'dream' or 'awake'
   local to = BUTTON.STYLE[(valid == false) and 'invalid' or style] or BUTTON.STYLE.slate
-  GLYPH.recolour(BUTTON.BASE.colours[world], to[world], function() drawSlice(hover and 2 or 1, x, y, w, h) end)
+  GLYPH.recolour(BUTTON.BASE.colours, to[world], function() drawSlice(BUTTON.BASE.sprite, x + 1, y + 1, w - 2, h - 2) end)
+  if hover then drawSlice(BUTTON.BASE.hover, x, y, w, h) end
 end
 
 -- a game / mod button drawn as one of ours: style, and a prompt ('proceed',
@@ -4096,12 +4106,24 @@ end -- SET
 -- Gamepad subtabs, 5 shop modes [SHOP.load]) and her glyph sheet (GLYPH)
 ----------------------------------------------------------------------------
 function U.loadSprites(id)
-  -- her UI pieces (mudcow_ui.png): the wrench, then the tab slots, 3 frames
-  -- each (normal, hovered, selected): Settings tabs at y 13, subtabs at y 33
+  -- her UI pieces (mudcow_ui.png, 86 x 42, 2026-12-13); hover is her white
+  -- outline drawn over a piece (U.HOVER: the game's "frame 2" of it):
+  -- the button base (15 x 17 at 20, 1; outline 17 x 19 at 0, 0), the wrench
+  -- (cell 21 x 13 at 57, 0; outline at 36, 0), the tab slot in three colours
+  -- (cells 22 x 22 at 22 / 43 / 64, 20, the slot at 1, 1; outline at 0, 20)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
-  tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
-  tn.class.sprite:new('sp_mudcow_maintab', 'mudcow_ui', 0, 13, 20, 20, 3)
-  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 33, 20, 20, 3)
+  tn.class.sprite:new('sp_mudcow_button', 'mudcow_ui', 20, 1, 15, 17, 1)
+  tn.class.sprite:new('sp_mudcow_button_hover', 'mudcow_ui', 0, 0, 17, 19, 1)
+  tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 57, 0, 21, 13, 1)
+  tn.class.sprite:new('sp_mudcow_gear_hover', 'mudcow_ui', 36, 0, 21, 13, 1)
+  U.HOVER['sp_mudcow_gear'] = 'sp_mudcow_gear_hover'
+  for i, n in ipairs({ 'sp_mudcow_tab', 'sp_mudcow_tab_dark', 'sp_mudcow_tab_on' }) do
+    tn.class.sprite:new(n, 'mudcow_ui', 22 + (i - 1) * 21, 20, 22, 22, 1)
+  end
+  tn.class.sprite:new('sp_mudcow_tab_hover', 'mudcow_ui', 0, 20, 22, 22, 1)
+  -- the tab buttons' own sprites (their 20 x 20 hover / click box)
+  tn.class.sprite:new('sp_mudcow_maintab', 'mudcow_ui', 23, 21, 20, 20, 1)
+  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 23, 21, 20, 20, 1)
   tn.class.texture:new('mudcow_icons', id .. '/mudcow_icons.png')
   local function icon(name, col, row)
     tn.class.sprite:new(name, 'mudcow_icons', col * 16, row * 16, 16, 16, 1)

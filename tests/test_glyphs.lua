@@ -123,3 +123,11 @@ do
 end
 assert(Q.padBindOf('proceed') == 'x', 'gamepad Proceed not X')
 print('proceed ok')
+
+-- her UI sheet: a piece whose hover is an outline draws "frame 2" as the
+-- piece plus the outline (the game draws the mod cards' wrench that way)
+d = draws(function() tn.draw.sprite('sp_mudcow_gear', 2, 5, 5) end)
+assert(has(d, 'sp_mudcow_gear') and has(d, 'sp_mudcow_gear_hover'), 'wrench hover not the outline')
+d = draws(function() tn.draw.sprite('sp_mudcow_gear', 1, 5, 5) end)
+assert(has(d, 'sp_mudcow_gear') and not has(d, 'sp_mudcow_gear_hover'), 'wrench outline without hover')
+print('ui sheet ok')
