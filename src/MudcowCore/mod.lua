@@ -157,6 +157,117 @@ function PAD.stonePress(gtype, button)
   return true
 end
 
+-- Gamepad binds (her design, 2026-12-12): every job a gamepad button does in
+-- the game is bound on its own, and one button may hold several jobs. A press
+-- is handed to the game as the game's own button for each job bound to it
+-- whose situation applies (the game's own conditions, ev_gamepad.lua). Fixed:
+-- the d-pad / A / B while a menu, the inventory or a book is open (navigation),
+-- both sticks' movement, LT / RT (Expand Tooltips: the game reads the triggers
+-- directly).
+local function hlSlot() local u = game.g.highlighted_ui return u ~= nil and u.type == 'slot' end
+local function inGame() return game.g.game_state == 'GAME' end
+PAD.JOBS = {
+  { id = 'pause', vb = 'back', label = 'Pause', tip = 'Opens the pause menu.',
+    ctx = function() return inGame() and not game.g.paused end },
+  { id = 'close', vb = 'b', label = 'Close', tip = 'Closes the open window, book or inventory.',
+    ctx = function() return not PAD.menuCtx() end },
+  { id = 'book1', vb = 'dpup', label = 'Books', tip = 'Opens the four books (out in the world).', ctx = function() return inGame() and not PAD.menuCtx() end },
+  { id = 'book2', vb = 'dpleft', ctx = function() return inGame() and not PAD.menuCtx() end },
+  { id = 'book3', vb = 'dpdown', ctx = function() return inGame() and not PAD.menuCtx() end },
+  { id = 'book4', vb = 'dpright', ctx = function() return inGame() and not PAD.menuCtx() end },
+  { id = 'claim', vb = 'x', label = 'Claim Quest', tip = 'In the quest book: next page, or claim a finished quest.',
+    ctx = function() local b = game.g.book return b ~= nil and b.props.oid == 'book1' and b.button_next and b.button_next.props.valid end },
+  { id = 'menuhelp', vb = 'y', label = 'Menu Help', tip = 'Shows the help of the window you are in.',
+    ctx = function() return inGame() and game.g.highlighted_menu ~= nil and not hlSlot() end },
+  { id = 'clearpick', vb = 'x', label = 'Clear Choice', tip = 'Clears a picked option (Predictor, Projector).',
+    ctx = function() local u = game.g.highlighted_ui return u ~= nil and u.type == 'pick' end },
+  { id = 'interact', vb = 'a', label = 'Interact', tip = 'Uses what you hold, or interacts with what is highlighted.',
+    ctx = function() return not PAD.menuCtx() end },
+  { id = 'eat', vb = 'x', label = 'Eat', tip = 'Catches and eats a bug in front of you.',
+    ctx = function() return inGame() and game.g.highlighted_ui == nil end },
+  { id = 'ribbit', vb = 'rightstick', label = 'Ribbit', tip = 'Ribbit! Nearby frogs answer.',
+    ctx = function() return inGame() and not hlSlot() end },
+  { id = 'quickstore', vb = 'y', label = 'Quick Store', tip = 'Stores your inventory into crates nearby.',
+    ctx = function() return inGame() and game.g.highlighted_menu == nil end },
+  { id = 'trade', vb = 'x', label = 'Shop Trade', tip = 'Trades in the shop you have open.',
+    ctx = function() local m = game.g.highlighted_menu return m ~= nil and m.inst ~= nil and m.inst.oid:find('npc') ~= nil and m.props.trade ~= nil end },
+  { id = 'inventory', vb = 'start', label = 'Inventory', tip = 'Opens and closes your inventory.', ctx = inGame },
+  { id = 'hotbarl', vb = 'leftshoulder', label = 'Hotbar Left', tip = 'Selects the hotbar slot to the left.', ctx = inGame },
+  { id = 'hotbarr', vb = 'rightshoulder', label = 'Hotbar Right', tip = 'Selects the hotbar slot to the right.', ctx = inGame },
+  { id = 'snap', def = 'leftshoulder', label = 'Snap/Transfer', tip = 'Hold to snap placing to the grid, or to move whole stacks between windows.' },
+  { id = 'quickmove', vb = 'x', label = 'Quick Move', tip = 'On a slot: moves it to the other window, or drops half of what you hold.',
+    ctx = function() return inGame() and hlSlot() end },
+  { id = 'dropone', vb = 'y', label = 'Drop One', tip = 'On a slot: drops one of what you hold.',
+    ctx = function() return inGame() and game.g.highlighted_menu ~= nil and hlSlot() end },
+  { id = 'sort', vb = 'rightstick', label = 'Sort / Gather', tip = 'On an empty slot: sorts the window. On an item: gathers all of it (and opens backpacks).',
+    ctx = function() return inGame() and hlSlot() end },
+  { id = 'trash', vb = 'leftstick', label = 'Trash Item', tip = 'On a slot in your inventory: trashes it.',
+    ctx = function() return inGame() and hlSlot() and game.g.player and game.g.player.props.open end },
+  { id = 'photo', def = '', label = 'Photo Mode', tip = 'Hides the HUD, the cursor and your frog for screenshots. Press it again to bring them back.' },
+}
+PAD.JOB = {}
+for _, j in ipairs(PAD.JOBS) do PAD.JOB[j.id] = j end
+PAD.BINDABLE = { a = true, b = true, x = true, y = true, back = true, start = true, leftshoulder = true, rightshoulder = true,
+  leftstick = true, rightstick = true, dpup = true, dpdown = true, dpleft = true, dpright = true }
+PAD.FILE = 'gamepad_binds.json'
+PAD.binds = {}       -- [job id] = button, only where changed from the default
+PAD.sent = {}        -- [pressed button] = the game's buttons it was handed as
+function PAD.bindOf(id)
+  local b = PAD.binds[id]
+  if b ~= nil then return b end
+  local j = PAD.JOB[id]
+  return j and (j.def or j.vb) or ''
+end
+function PAD.setBind(id, button)
+  local j = PAD.JOB[id]
+  if not j then return end
+  if button == nil or button == (j.def or j.vb) then PAD.binds[id] = nil else PAD.binds[id] = button end
+  mod.save(PAD.binds, PAD.FILE)
+end
+-- the game's own "a menu is open" for the d-pad (navigation instead of books)
+function PAD.menuCtx()
+  local g = game.g
+  if g.game_state ~= 'GAME' or g.paused or g.book ~= nil then return true end
+  if g.player and g.player.props.open then return true end
+  local open = false
+  tn.util.withObjs(function(o)
+    if o.class == 'MENUOBJ' and o.menu and o.menu.is_open then open = true end
+    if o.oid == 'picker' and o.is_open then open = true end
+    if o.dialogue and o.dialogue.is_open then open = true end
+  end)
+  return open
+end
+PAD.NAV = { a = true, b = true, dpup = true, dpdown = true, dpleft = true, dpright = true }
+-- hand a press / release to the game as the buttons of its jobs
+function PAD.translate(orig, gtype, joystick, button, ...)
+  -- the stick's d-pad and the triggers are the game's own (polled every step)
+  if button:sub(-1) == '2' or button == 'triggerleft' or button == 'triggerright' or not PAD.BINDABLE[button] then
+    return orig(gtype, joystick, button, ...)
+  end
+  if gtype == 'released' then
+    local sent = PAD.sent[button]
+    if not sent then return orig(gtype, joystick, button, ...) end
+    PAD.sent[button] = nil
+    for _, v in ipairs(sent) do orig('released', joystick, v, ...) end
+    return nil
+  end
+  -- menus keep the d-pad / A / B as they are
+  if PAD.NAV[button] and PAD.menuCtx() then return orig(gtype, joystick, button, ...) end
+  local send, seen = {}, {}
+  for _, j in ipairs(PAD.JOBS) do
+    if PAD.bindOf(j.id) == button then
+      if j.id == 'photo' and inGame() and PAD.togglePhoto then PAD.togglePhoto()
+      elseif j.vb and not seen[j.vb] and j.ctx and j.ctx() then
+        seen[j.vb] = true
+        table.insert(send, j.vb)
+      end
+    end
+  end
+  PAD.sent[button] = send
+  for _, v in ipairs(send) do orig('pressed', joystick, v, ...) end
+  return nil
+end
+
 function PAD.patch()
   if PAD.patched or not (game.gamepad and game.gamepad.findJoysticks and game.event.gamepad) then return end
   PAD.patched = true
@@ -210,6 +321,19 @@ function PAD.patch()
   game.event.gamepad = function(gtype, joystick, button, ...)
     -- a real button (the stick only makes presses once gamepad mode is on)
     if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
+    -- binding a job in the Gamepad tab: the next button press is the new bind
+    if PAD.wait and gtype == 'pressed' and PAD.BINDABLE[button] then
+      PAD.setBind(PAD.wait, button)
+      PAD.wait = nil
+      PAD.swallow = PAD.swallow or {}
+      PAD.swallow[button] = true
+      game.g.audio:call('play', 'click')
+      return nil
+    end
+    if gtype == 'released' and PAD.swallow and PAD.swallow[button] then
+      PAD.swallow[button] = nil
+      return nil
+    end
     -- Core's own menus handle the d-pad and B themselves
     if PAD.nav and PAD.nav(gtype, button) then return nil end
     -- on a lily pad the d-pad picks the stones
@@ -222,7 +346,7 @@ function PAD.patch()
     local on_pad = game.g.player and game.g.player.props.onpad ~= nil and opts and next(opts) ~= nil
     local none = {}
     if on_pad then game.g.stepstone_options = none end
-    local ok, res = pcall(orig, gtype, joystick, button, ...)
+    local ok, res = pcall(PAD.translate, orig, gtype, joystick, button, ...)
     -- put the stones back unless the game set new ones meanwhile
     if on_pad and game.g.stepstone_options == none then game.g.stepstone_options = opts end
     PAD.busy = false
@@ -2291,7 +2415,8 @@ local function makeSettingsTabs()
   }
   local SET_TEXT = {
     mudcow_set_general = 'General', mudcow_set_gameplay = 'Gameplay', mudcow_set_interface = 'Interface',
-    mudcow_set_controls = 'Controls', mudcow_set_a11y = 'Accessibility',
+    mudcow_set_controls = 'Keybinds', mudcow_set_gamepad = 'Gamepad', mudcow_set_a11y = 'Accessibility',
+    mudcow_pad_reset = 'Reset Mappings',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
     mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack',
     mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
@@ -2324,6 +2449,8 @@ local function makeSettingsTabs()
       a11yRow('focus_mode', true),
     } },
     { id = 'controls', title = 'mudcow_set_controls', icon = 'sp_mudcow_settab_controls', controls = true },
+    -- every gamepad job, rebindable on its own (PAD.JOBS); subtabs like Keybinds
+    { id = 'gamepad', title = 'mudcow_set_gamepad', icon = 'sp_mudcow_settab_gamepad', pad = true },
     { id = 'accessibility', title = 'mudcow_set_a11y', icon = 'sp_mudcow_settab_accessibility', rows = {
       a11yRow('hc_books'),
       a11yRow('hc_tooltips'),
@@ -2384,7 +2511,40 @@ local function makeSettingsTabs()
     return rows
   end
 
+  -- the Gamepad tab's subtabs (rows of PAD.JOBS ids; books is one row of 4)
+  local PAD_SUBTABS = {
+    { id = 'general', icon = 'sp_mudcow_ctrltab_general', rows = { { 'pause' }, { 'close' }, { 'book1', 'book2', 'book3', 'book4' },
+      { 'claim' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { fixed = 'tooltips' } } },
+    { id = 'gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { { fixed = 'movement' }, { 'interact' }, { 'eat' }, { 'ribbit' },
+      { 'quickstore' }, { 'trade' } } },
+    { id = 'inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { { 'inventory' }, { 'hotbarl' }, { 'hotbarr' }, { 'snap' },
+      { 'quickmove' }, { 'dropone' }, { 'sort' }, { 'trash' } } },
+  }
+  local PAD_FIXED = {
+    tooltips = { label = 'Expand Tooltips', icons = { 'lefttrigger', 'righttrigger' }, tip = 'Hold a trigger to see the long tooltips. Always the triggers.' },
+    movement = { label = 'Movement', icons = { 'lstick' }, tip = 'Walk with the left stick. In menus the d-pad, A and B move around, select and go back.' },
+  }
+  local pad_subtab = 'general'
+  local function padRows()
+    local rows = {}
+    for _, t in ipairs(PAD_SUBTABS) do
+      if t.id == pad_subtab then
+        for _, ids in ipairs(t.rows) do
+          if ids.fixed then
+            local f = PAD_FIXED[ids.fixed]
+            table.insert(rows, { kind = 'padfixed', label = f.label, tip = f.tip, icons = f.icons })
+          else
+            local j = PAD.JOB[ids[1]]
+            table.insert(rows, { kind = 'pad', jobs = ids, label = j.label, tip = j.tip })
+          end
+        end
+      end
+    end
+    return rows
+  end
+
   local function tabRows(tab)
+    if tab.pad then return padRows() end
     local rows = {}
     for _, r in ipairs(tab.rows or {}) do
       if not (r.pad_hidden and padOnly()) then table.insert(rows, r) end
@@ -2492,6 +2652,24 @@ local function makeSettingsTabs()
     return b
   end
 
+  -- the game's own icon for a gamepad button, for the controller type
+  local function padIcon(b)
+    local t = tostring(game.g.gamepad_type or 1)
+    local spr = ({ dpup = 'sp_gp_dptop', dpdown = 'sp_gp_dpdown', dpleft = 'sp_gp_dpleft', dpright = 'sp_gp_dpright',
+      leftstick = 'sp_gp_lstick', rightstick = 'sp_gp_rstick', lstick = 'sp_gp_lstick', rstick = 'sp_gp_rstick' })[b]
+    if not spr and b and b ~= '' then spr = 'sp_gp_' .. b .. t end
+    return (spr and tn.internals.sprites[spr]) and spr or nil
+  end
+  local function drawPadIcon(b, x, y, w, h)
+    local spr = padIcon(b)
+    if not spr then
+      if b and b ~= '' then tn.draw.text(b:upper(), x, y + 1, nil, nil, w, 'center') end
+      return
+    end
+    local sp = tn.internals.sprites[spr]
+    tn.draw.sprite(spr, 1, x + math.floor((w - (sp.width or 11)) / 2), y + math.floor((h - (sp.height or 11)) / 2))
+  end
+
   local openSettings, leaveSettings   -- below
 
   -- tab buttons down the left of a window (ours or the Controls window)
@@ -2539,6 +2717,27 @@ local function makeSettingsTabs()
       addTabs(m, set_ui)
       rows = tabRows(tabById(set_tab) or SET_TABS[1])
     end
+    local pad_tab = not set_mod and (tabById(set_tab) or {}).pad
+    if pad_tab then
+      for i, t in ipairs(PAD_SUBTABS) do
+        local b = game.class.ui_button:new(8 + (i - 1) * 22, 5, 'sp_mudcow_subslot', m, 'mudcow_set_btn')
+        b.scripts.draw = function(self, x, y)
+          local frame = (pad_subtab == t.id) and 3 or (tn.highlighted.ui == self.id and 2 or 1)
+          tn.draw.sprite('sp_mudcow_subslot', frame, x, y)
+          if tn.internals.sprites[t.icon] then tn.draw.sprite(t.icon, 1, x + 2, y + 2) end
+        end
+        b.scripts.click = function()
+          game.g.audio:call('play', 'click')
+          PAD.wait = nil
+          pad_subtab = t.id
+          set_sig = nil   -- rebuild
+        end
+        b.scripts.tooltip = function()
+          return { title = L('mudcow_ctrl_' .. t.id, t.id), desc = '', key = 'padtab' .. t.id }
+        end
+        table.insert(set_ui, b)
+      end
+    end
     -- a long label wraps (as the game's printf does) before its row's control,
     -- and the row grows
     local font = tn.internals.font_char_active
@@ -2548,13 +2747,17 @@ local function makeSettingsTabs()
       if font and font.getWidth then return font:getWidth(t) end
       return #t * 6
     end
-    local y = 5
+    local y = pad_tab and 30 or 5
     for _, r in ipairs(rows) do
       local mtype = r.kind == 'mod' and r.item.type or nil
       -- the control's width decides where the label has to stop
       local cw = 0
       local opts = (mtype == 'choice') and (r.item.options or {}) or nil
-      if r.kind == 'number' or mtype == 'number' then
+      if r.kind == 'pad' then
+        cw = #r.jobs > 1 and (#r.jobs * 24 - 2) or KEY_W
+      elseif r.kind == 'padfixed' then
+        cw = KEY_W
+      elseif r.kind == 'number' or mtype == 'number' then
         cw = ARROW_W * 2 + VALUE_W
       elseif mtype == 'key' then
         cw = KEY_W
@@ -2630,6 +2833,33 @@ local function makeSettingsTabs()
               tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
           end
+        elseif r.kind == 'pad' then
+          -- one slot per job; A / click waits for a gamepad button, right click
+          -- puts the job back on its default button
+          local n = #r.jobs
+          local sw = n > 1 and 22 or KEY_W
+          for i, id in ipairs(r.jobs) do
+            local x = CTRL_R - cw + (i - 1) * 24
+            local b = game.class.ui_button:new(x, by, 'sp_button_controls_l', m, 'mudcow_set_btn')
+            widen(b, sw)
+            b.scripts.click = function(self, mbtn)
+              game.g.audio:call('play', 'click')
+              if mbtn == 2 or mbtn == 'right' then
+                PAD.wait = nil
+                PAD.setBind(id, nil)
+              else
+                PAD.wait = id
+              end
+            end
+            b.scripts.draw = function(self, bx, byy)
+              local frame = (PAD.wait == id) and 3 or (tn.highlighted.ui == self.id and 2 or 1)
+              wideButton(frame, bx, byy, sw)
+              if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15) end
+            end
+            table.insert(set_ui, b)
+          end
+        elseif r.kind == 'padfixed' then
+          -- shown, not rebindable: no button, just the slot art and icon(s)
         else   -- toggles: window, a11y, mod toggle
           local on = button(m, set_ui, SET_A_X, by, 'sp_button_check_tick', function() setRow(r, true) end)
           local off = button(m, set_ui, SET_B_X, by, 'sp_button_check_cross', function() setRow(r, false) end)
@@ -2640,8 +2870,25 @@ local function makeSettingsTabs()
       end
     end
     set_h = math.max(STD_H, y + 2)   -- one size for every tab
+    -- the Gamepad tab: Reset Mappings above Back (like Keybinds)
+    local back_y = set_h + 7
+    if pad_tab then
+      local reset = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 7, m,
+        { label = 'mudcow_pad_reset', type = 'mudcow_set_reset' })
+      reset.scripts.click = function()
+        game.g.audio:call('play', 'click')
+        PAD.wait = nil
+        PAD.binds = {}
+        mod.save(PAD.binds, PAD.FILE)
+      end
+      m.pad_reset = reset
+      table.insert(set_ui, reset)
+      back_y = set_h + 28
+    else
+      m.pad_reset = nil
+    end
     -- Back under the panel, on Settings' own button x
-    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 7, m,
+    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), back_y, m,
       { label = 'ui_menu_back', type = 'mudcow_set_back' })
     back.scripts.click = function()
       game.g.audio:call('play', 'click')
@@ -2674,6 +2921,9 @@ local function makeSettingsTabs()
     tn.draw.text(banner, tx - 5, my - 17, nil, nil, 150, 'center')
     tn.draw.slice('sp_tooltip', 2, mx + 1 - tabw(), my, SET_W + tabw(), set_h)
     if not set_mod then tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, set_h - 8) end
+    if not set_mod and (tabById(set_tab) or {}).pad then
+      tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + 26, 0, SET_W - 10, 1)
+    end
     if set_mod and entryNeedsRestart(set_mod.entry) then drawRestartNote(mx + 8, my + set_h - 16) end
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
     for i, e in ipairs(set_rows) do
@@ -2684,6 +2934,14 @@ local function makeSettingsTabs()
         tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + 12, 0, SET_W - 10, 1)
       elseif r.kind ~= 'language' then
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
+        if r.kind == 'padfixed' then
+          local cx, cy = mx + CTRL_R - e.cw, ry + 2 + math.floor((e.h - SET_ROW) / 2)
+          tn.draw.alpha(0.6)
+          wideButton(1, cx, cy, e.cw)
+          tn.draw.alpha(1)
+          local iw = math.floor(e.cw / #r.icons)
+          for i, ic in ipairs(r.icons) do drawPadIcon(ic, cx + (i - 1) * iw, cy, iw, 15) end
+        end
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
           local cy = ry + 2 + math.floor((e.h - SET_ROW) / 2)
           tn.draw.text(tostring(rowValue(r)), mx + CTRL_R - ARROW_W - VALUE_W, cy, white, nil, VALUE_W, 'center')
@@ -2760,6 +3018,7 @@ local function makeSettingsTabs()
   leaveSettings = function()
     local c = game.g.controller.props
     set_key_wait = nil
+    PAD.wait = nil
     if set_mod then
       -- back to the Modding menu
       set_mod = nil
@@ -2787,6 +3046,11 @@ local function makeSettingsTabs()
   settingsEscape = function(k)
     if not set_menu then return false end
     local c = game.g.controller.props
+    -- Escape cancels waiting for a gamepad button (Gamepad tab)
+    if PAD.wait and k == 'escape' then
+      PAD.wait = nil
+      return true
+    end
     if set_key_wait then
       local r = set_key_wait
       set_key_wait = nil
@@ -2997,7 +3261,7 @@ M.load = function(id)
   local function icon(name, col, row)
     tn.class.sprite:new(name, 'mudcow_icons', col * 16, row * 16, 16, 16, 1)
   end
-  for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility' }) do
+  for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility', 'gamepad' }) do
     icon('sp_mudcow_settab_' .. name, i - 1, 0)
   end
   for i, name in ipairs({ 'general', 'gameplay', 'inventory' }) do
@@ -3036,8 +3300,16 @@ M.load = function(id)
   patchTooltip()
   CTRL.patchQuickStore()
   PAD.patch()
+  local pb = mod.load(PAD.FILE)
+  if type(pb) == 'table' then
+    for id, b in pairs(pb) do if PAD.JOB[id] and type(b) == 'string' then PAD.binds[id] = b end end
+  end
+  PAD.togglePhoto = function() setPhotoMode(not game.g.dev_photo_mode) end
   return true
 end
+
+-- set a gamepad job's button (used by the tests; nil = its default)
+M.setPadBind = function(id, button) PAD.setBind(id, button) end
 
 -- pick a Controls subtab (used by the tests)
 M.setControlsTab = function(id)
@@ -3067,6 +3339,9 @@ M.step = function(dt)
   stepPause()
   stepSettings()
   if PAD.keepHighlight then PAD.keepHighlight() end
+  -- Snap/Transfer is the game's SHIFT action (held): its gamepad button
+  local cfg = game.g.input and game.g.input.config and game.g.input.config.SHIFT
+  if cfg and cfg[2] ~= PAD.bindOf('snap') then cfg[2] = PAD.bindOf('snap') end
   patchHotbar()           -- the player (and its slots) is made again when a save loads
   for k, v in pairs(flash) do
     flash[k] = v - dt

@@ -319,7 +319,7 @@ local SM = nil
 for _, t in ipairs(live('mudcow_set_tab')) do if t.menu ~= C.controls then SM = t.menu end end
 assert(SM, 'settings menu not opened')
 assert(not C.settings.is_open and SM.is_open, 'vanilla Settings not replaced')
-assert(#live('mudcow_set_tab', SM) == 5, 'tabs: ' .. #live('mudcow_set_tab', SM))
+assert(#live('mudcow_set_tab', SM) == 6, 'tabs: ' .. #live('mudcow_set_tab', SM))
 assert(live('mudcow_set_tab', SM)[1].scripts.tooltip().title == 'General', 'tab tooltip')
 local tk = {}
 for _, t in ipairs(live('mudcow_set_tab', SM)) do local k = t.scripts.tooltip().key; assert(k and not tk[k], 'tab tooltips share a cache key'); tk[k] = true end
@@ -358,7 +358,7 @@ assert(G.mudcow.settings.TestMod.cfg.fast == true and H.store['mudcow_settings_T
 -- other mods add tabs
 G.mudcow.settings_tabs.TestTab = { title = 'Test Tab', icon = 'log' }
 Q.step(0.01)
-assert(#live('mudcow_set_tab', SM) == 6 and #live('mudcow_set_tab', C.controls) == 6, 'mod tab not added')
+assert(#live('mudcow_set_tab', SM) == 7 and #live('mudcow_set_tab', C.controls) == 7, 'mod tab not added')
 -- Controls tab: our window closes, the Controls window opens with the tabs
 live('mudcow_set_tab', SM)[4].scripts.click()
 assert(C.controls.is_open and not SM.is_open, 'Controls tab')

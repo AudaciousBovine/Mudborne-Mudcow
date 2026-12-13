@@ -110,7 +110,9 @@ game.collision = {
 }
 local game_stone_pick = 0
 local pad_presses = 0
+_PAD_SENT = {}
 game.event.gamepad = function(gtype, joystick, button)
+  table.insert(_PAD_SENT, gtype:sub(1, 1) .. ':' .. button)
   pad_presses = pad_presses + 1
   if button == 'x' and G.stepstone_options and G.stepstone_options[2] then game_stone_pick = game_stone_pick + 1 end
   if button == 'a' then game.event.mouse('pressed', 0, 0, 1) end   -- the game fakes a click for A
@@ -280,3 +282,47 @@ G.player.props.onpad = true
 G.highlighted_obj = nil
 G.player.props.onpad = nil; G.gamepad = false
 print('lily pad stones ok')
+
+-- gamepad binds: each job on its own button; a press is handed to the game as
+-- the game's buttons of the jobs bound to it (in their situation)
+G.game_state = 'GAME'; G.paused = false; G.book = nil
+G.highlighted_menu, G.highlighted_ui = nil, nil
+G.player.props.open = false; G.player.props.onpad = nil
+G.stepstone_options = {}
+tn.util.withObjs = function(fn) end
+G.input.config.SHIFT = { 'lshift', 'leftshoulder' }
+local function sent(fn) _PAD_SENT = {}; fn(); return table.concat(_PAD_SENT, ',') end
+-- default: X is Eat (nothing highlighted)
+assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == 'p:x', 'X not handed on as X')
+assert(sent(function() game.event.gamepad('released', pad, 'x') end) == 'r:x', 'X release')
+-- Eat moved to Y: X no longer eats; Y eats and still quick-stores
+Q.setPadBind('eat', 'y')
+assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == '', 'X still handed on after Eat moved')
+game.event.gamepad('released', pad, 'x')
+assert(sent(function() game.event.gamepad('pressed', pad, 'y') end) == 'p:x,p:y', 'Y not handed on as Eat + Quick Store: ' .. table.concat(_PAD_SENT, ','))
+assert(sent(function() game.event.gamepad('released', pad, 'y') end) == 'r:x,r:y', 'Y release not both')
+-- on a slot X is Quick Move (still on X)
+G.highlighted_ui = { type = 'slot', props = {} }
+assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == 'p:x', 'Quick Move lost')
+game.event.gamepad('released', pad, 'x')
+G.highlighted_ui = nil
+-- menus keep the d-pad / A / B: paused, A goes through as A even if Interact moved
+Q.setPadBind('interact', 'rightshoulder')
+G.paused = true
+assert(sent(function() game.event.gamepad('pressed', pad, 'a') end) == 'p:a', 'A not fixed in menus')
+game.event.gamepad('released', pad, 'a')
+G.paused = false
+assert(sent(function() game.event.gamepad('pressed', pad, 'a') end) == '', 'A still interacts after moving Interact')
+game.event.gamepad('released', pad, 'a')
+assert(sent(function() game.event.gamepad('pressed', pad, 'rightshoulder') end) == 'p:a,p:rightshoulder', 'RB not Interact + Hotbar Right: ' .. table.concat(_PAD_SENT, ','))
+game.event.gamepad('released', pad, 'rightshoulder')
+-- Snap/Transfer is the game's SHIFT on the gamepad
+Q.step(0.01)
+assert(G.input.config.SHIFT[2] == 'leftshoulder', 'snap default')
+Q.setPadBind('snap', 'leftstick')
+Q.step(0.01)
+assert(G.input.config.SHIFT[2] == 'leftstick', 'snap rebind not applied')
+assert(H.store['gamepad_binds.json'].eat == 'y' and H.store['gamepad_binds.json'].snap == 'leftstick', 'binds not saved')
+Q.setPadBind('eat', nil); Q.setPadBind('interact', nil); Q.setPadBind('snap', nil)
+assert(H.store['gamepad_binds.json'].eat == nil, 'default not cleared')
+print('gamepad binds ok')
