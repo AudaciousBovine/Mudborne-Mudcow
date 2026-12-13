@@ -265,7 +265,7 @@ local os2 = tn.draw.sprite
 tn.draw.sprite = function(id) drawn[id] = true end
 stone_up.scripts.draw(stone_up)
 tn.draw.sprite = os2
-assert(_STONE_PROMPTS == 0 and drawn['sp_gp_dptop'], 'stone prompt not the d-pad arrow')
+assert(_STONE_PROMPTS == 0 and drawn['sp_mudcow_gp_dpup'], 'stone prompt not the d-pad arrow')
 -- on a pad the gamepad targets the usual things (a bug for the net), not stones
 local bug = { oid = 'critter3', props = {} }
 G.stepstones = { stone_up, stone_right }
@@ -326,3 +326,15 @@ assert(H.store['gamepad_binds.json'].eat == 'y' and H.store['gamepad_binds.json'
 Q.setPadBind('eat', nil); Q.setPadBind('interact', nil); Q.setPadBind('snap', nil)
 assert(H.store['gamepad_binds.json'].eat == nil, 'default not cleared')
 print('gamepad binds ok')
+
+-- her glyphs: a column of face buttons per controller type, PlayStation
+-- shoulders as L1/R1, Switch + / -, the rest Xbox-style; stick click = pressed stick
+local function gl(t, b) G.gamepad_type = t; return (Q.padGlyph(b)) end
+assert(gl(1, 'a') == 'sp_mudcow_gp_a1' and gl(2, 'a') == 'sp_mudcow_gp_a2' and gl(4, 'y') == 'sp_mudcow_gp_y4', 'face glyphs')
+assert(gl(3, 'leftshoulder') == 'sp_mudcow_gp_lb_ps' and gl(2, 'leftshoulder') == 'sp_mudcow_gp_lb_xb', 'shoulder glyphs')
+assert(gl(2, 'start') == 'sp_mudcow_gp_plus' and gl(4, 'back') == 'sp_mudcow_gp_view' and gl(3, 'start') == 'sp_mudcow_gp_menu', 'start / back glyphs')
+assert(gl(1, 'rightstick') == 'sp_mudcow_gp_rpress' and gl(1, 'lstick') == 'sp_mudcow_gp_ltilt' and gl(1, 'dpleft') == 'sp_mudcow_gp_dpleft', 'stick / d-pad glyphs')
+assert(select(2, Q.padGlyph('triggerleft')) == 32, 'triggers are 32 wide')
+assert(tn.internals.sprites['sp_mudcow_gp_a1'] and tn.internals.sprites['sp_mudcow_gp_a1_hover'], 'glyph sprites not made')
+G.gamepad_type = nil
+print('glyphs ok')

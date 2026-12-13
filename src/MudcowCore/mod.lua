@@ -90,8 +90,8 @@ end
 -- (up to 4) stones the game offers gets the d-pad direction it lies in, seen
 -- from the pad you're on, and its prompt is that d-pad arrow (the game used
 -- A / X / Y / B). A still hops to the central pad.
-PAD.STONE_DIRS = { up = { 0, -1, 'sp_gp_dptop' }, down = { 0, 1, 'sp_gp_dpdown' },
-  left = { -1, 0, 'sp_gp_dpleft' }, right = { 1, 0, 'sp_gp_dpright' } }
+PAD.STONE_DIRS = { up = { 0, -1, 'sp_mudcow_gp_dpup' }, down = { 0, 1, 'sp_mudcow_gp_dpdown' },
+  left = { -1, 0, 'sp_mudcow_gp_dpleft' }, right = { 1, 0, 'sp_mudcow_gp_dpright' } }
 PAD.stone_dir = {}   -- [stone] = 'up' | 'down' | 'left' | 'right'
 local function centre(o) return o.x + o.bbox.l + o.bbox.w / 2, o.y + o.bbox.t + o.bbox.h / 2 end
 function PAD.assignStones()
@@ -137,7 +137,7 @@ function PAD.assignStones()
           and not game.g.cutscene and not game.g.credits then
           local sx = math.floor(self.x - game.g.camera.draw_x)
           local sy = math.floor(self.y - game.g.camera.draw_y)
-          tn.draw.sprite(PAD.STONE_DIRS[dir][3], 1, sx + self.bbox.l + (self.bbox.w / 2) - 5, sy + self.bbox.t - 10)
+          tn.draw.sprite(PAD.STONE_DIRS[dir][3], 1, sx + self.bbox.l + math.floor(self.bbox.w / 2) - 8, sy + self.bbox.t - 13)
         end
         return res
       end
@@ -164,6 +164,24 @@ end
 -- the d-pad / A / B while a menu, the inventory or a book is open (navigation),
 -- both sticks' movement, LT / RT (Expand Tooltips: the game reads the triggers
 -- directly).
+-- her gamepad glyphs (mudcow_glyphs.png, sprites made in M.load): the sprite
+-- and its width (shoulders / triggers are 32 wide) for a button on the
+-- controller type (1 Xbox, 2 Switch, 3 PlayStation, 4 Steam Deck)
+function PAD.glyph(b)
+  local t = game.g.gamepad_type or 1
+  if b == 'a' or b == 'b' or b == 'x' or b == 'y' then return 'sp_mudcow_gp_' .. b .. t, 16 end
+  local style = (t == 3) and 'ps' or 'xb'
+  local wide = ({ leftshoulder = 'lb', rightshoulder = 'rb', lefttrigger = 'lt', righttrigger = 'rt',
+    triggerleft = 'lt', triggerright = 'rt' })[b]
+  if wide then return 'sp_mudcow_gp_' .. wide .. '_' .. style, 32 end
+  if b == 'back' then return (t == 2) and 'sp_mudcow_gp_minus' or 'sp_mudcow_gp_view', 16 end
+  if b == 'start' then return (t == 2) and 'sp_mudcow_gp_plus' or 'sp_mudcow_gp_menu', 16 end
+  local other = ({ dpup = 'dpup', dpdown = 'dpdown', dpleft = 'dpleft', dpright = 'dpright', dpad = 'dpad',
+    leftstick = 'lpress', rightstick = 'rpress', lstick = 'ltilt', rstick = 'rtilt' })[b]
+  if other then return 'sp_mudcow_gp_' .. other, 16 end
+  return nil, 0
+end
+
 local function hlSlot() local u = game.g.highlighted_ui return u ~= nil and u.type == 'slot' end
 local function inGame() return game.g.game_state == 'GAME' end
 PAD.JOBS = {
@@ -833,17 +851,18 @@ local function slotAt(mx, my)
   return nil
 end
 
--- her art sits at x 3..13, y 1..13 of each 16 x 16 frame: in a 13 x 15 slot
--- the frame goes at (-2, 0). Hovered: the _hover sprite (row 4)
-local function mouseSprite(spr, hover)
-  if hover and tn.internals.sprites[spr .. '_hover'] then return spr .. '_hover' end
-  return spr
+-- her art (mudcow_glyphs.png row 6) sits at x 3..13, y 1..13 of each 16 x 16
+-- frame: in a 13 x 15 slot the frame goes at (-2, 0). Hovered: her outline
+-- (the _hover sprite) drawn over it.
+local function drawGlyph(spr, x, y, hover)
+  tn.draw.sprite(spr, 1, x, y)
+  if hover and tn.internals.sprites[spr .. '_hover'] then tn.draw.sprite(spr .. '_hover', 1, x, y) end
 end
 local function drawMouseIcon(k, x, y, w, h, hover)
   k = k or ''
   local spr = MOUSE_ICON[k]
   if spr and tn.internals.sprites[spr] then
-    tn.draw.sprite(mouseSprite(spr, hover), 1, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2))
+    drawGlyph(spr, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2), hover)
     return true
   end
   local n = k:match('^mouse(%d+)$')
@@ -853,7 +872,7 @@ local function drawMouseIcon(k, x, y, w, h, hover)
   local font = tn.internals.font_char_active
   local tw = (font and font.getWidth) and font:getWidth(n) or #n * 6
   local start = x + math.floor((w - (9 + 2 + tw)) / 2)
-  tn.draw.sprite(mouseSprite(MOUSE_ANY, hover), 1, start - 3, y + math.ceil((h - 16) / 2))
+  drawGlyph(MOUSE_ANY, start - 3, y + math.ceil((h - 16) / 2), hover)
   tn.draw.text(n, start + 11, y + 1)
   return true
 end
@@ -2616,7 +2635,7 @@ local function makeSettingsTabs()
   local function wideButton(frame, x, y, w)
     local spr = tn.internals.sprites['sp_button_controls_l']
     local q = spr and spr.frames and spr.frames[frame]
-    if not q or not q.getViewport or w <= KEY_W then
+    if not q or not q.getViewport or w == KEY_W then
       tn.draw.sprite('sp_button_controls_l', frame, x, y)
       return
     end
@@ -2652,22 +2671,14 @@ local function makeSettingsTabs()
     return b
   end
 
-  -- the game's own icon for a gamepad button, for the controller type
-  local function padIcon(b)
-    local t = tostring(game.g.gamepad_type or 1)
-    local spr = ({ dpup = 'sp_gp_dptop', dpdown = 'sp_gp_dpdown', dpleft = 'sp_gp_dpleft', dpright = 'sp_gp_dpright',
-      leftstick = 'sp_gp_lstick', rightstick = 'sp_gp_rstick', lstick = 'sp_gp_lstick', rstick = 'sp_gp_rstick' })[b]
-    if not spr and b and b ~= '' then spr = 'sp_gp_' .. b .. t end
-    return (spr and tn.internals.sprites[spr]) and spr or nil
-  end
-  local function drawPadIcon(b, x, y, w, h)
-    local spr = padIcon(b)
-    if not spr then
+  -- her glyph for a gamepad button (PAD.glyph), centred; her outline on hover
+  local function drawPadIcon(b, x, y, w, h, hover)
+    local spr, gw = PAD.glyph(b)
+    if not spr or not tn.internals.sprites[spr] then
       if b and b ~= '' then tn.draw.text(b:upper(), x, y + 1, nil, nil, w, 'center') end
       return
     end
-    local sp = tn.internals.sprites[spr]
-    tn.draw.sprite(spr, 1, x + math.floor((w - (sp.width or 11)) / 2), y + math.floor((h - (sp.height or 11)) / 2))
+    drawGlyph(spr, x + math.floor((w - gw) / 2), y + math.floor((h - 16) / 2), hover)
   end
 
   local openSettings, leaveSettings   -- below
@@ -2756,7 +2767,9 @@ local function makeSettingsTabs()
       if r.kind == 'pad' then
         cw = #r.jobs > 1 and (#r.jobs * 24 - 2) or KEY_W
       elseif r.kind == 'padfixed' then
-        cw = KEY_W
+        cw = 0
+        for _, ic in ipairs(r.icons) do cw = cw + select(2, PAD.glyph(ic)) + 2 end
+        cw = math.max(KEY_W, cw + 4)
       elseif r.kind == 'number' or mtype == 'number' then
         cw = ARROW_W * 2 + VALUE_W
       elseif mtype == 'key' then
@@ -2854,7 +2867,7 @@ local function makeSettingsTabs()
             b.scripts.draw = function(self, bx, byy)
               local frame = (PAD.wait == id) and 3 or (tn.highlighted.ui == self.id and 2 or 1)
               wideButton(frame, bx, byy, sw)
-              if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15) end
+              if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, tn.highlighted.ui == self.id) end
             end
             table.insert(set_ui, b)
           end
@@ -2939,8 +2952,13 @@ local function makeSettingsTabs()
           tn.draw.alpha(0.6)
           wideButton(1, cx, cy, e.cw)
           tn.draw.alpha(1)
-          local iw = math.floor(e.cw / #r.icons)
-          for i, ic in ipairs(r.icons) do drawPadIcon(ic, cx + (i - 1) * iw, cy, iw, 15) end
+          local gx = cx + 2
+          for _, ic in ipairs(r.icons) do
+            local _, gw = PAD.glyph(ic)
+            local slot = math.floor((e.cw - 4) / #r.icons)
+            drawPadIcon(ic, gx, cy, slot, 15)
+            gx = gx + slot
+          end
         end
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
           local cy = ry + 2 + math.floor((e.h - SET_ROW) / 2)
@@ -3267,9 +3285,43 @@ M.load = function(id)
   for i, name in ipairs({ 'general', 'gameplay', 'inventory' }) do
     icon('sp_mudcow_ctrltab_' .. name, i - 1, 1)
   end
-  for i, name in ipairs({ 'left', 'right', 'middle', '4', '5', 'any' }) do
-    icon('sp_mudcow_mouse_' .. name, i - 1, 2)
-    icon('sp_mudcow_mouse_' .. name .. '_hover', i - 1, 3)
+  -- her glyphs (mudcow_glyphs.png, 16 x 16 cells; shoulders 32 wide); each
+  -- _hover sprite is her outline, drawn over the glyph
+  tn.class.texture:new('mudcow_glyphs', id .. '/mudcow_glyphs.png')
+  local function glyph(name, col, row, w)
+    tn.class.sprite:new(name, 'mudcow_glyphs', col * 16, row * 16, w or 16, 16, 1)
+  end
+  for i, name in ipairs({ 'left', 'right', 'middle' }) do
+    glyph('sp_mudcow_mouse_' .. name, i - 1, 5)
+    glyph('sp_mudcow_mouse_' .. name .. '_hover', 3, 5)
+  end
+  for i, name in ipairs({ '4', '5', 'any' }) do
+    glyph('sp_mudcow_mouse_' .. name, 2 + i * 2, 5)
+    glyph('sp_mudcow_mouse_' .. name .. '_hover', 3 + i * 2, 5)
+  end
+  for t = 1, 4 do   -- face buttons: a column per controller type, rows a / b / x / y
+    for r, b in ipairs({ 'a', 'b', 'x', 'y' }) do
+      glyph('sp_mudcow_gp_' .. b .. t, 7 + t, r - 1)
+      glyph('sp_mudcow_gp_' .. b .. t .. '_hover', 7, 0)
+    end
+  end
+  for row, style in pairs({ [1] = 'xb', [2] = 'ps' }) do
+    for col, n in pairs({ [0] = 'rb', [2] = 'rt', [4] = 'lb', [6] = 'lt' }) do
+      glyph('sp_mudcow_gp_' .. n .. '_' .. style, col, row, 32)
+      glyph('sp_mudcow_gp_' .. n .. '_' .. style .. '_hover', 6, 3, 32)
+    end
+  end
+  for col, n in pairs({ [0] = 'dpad', [1] = 'dpleft', [2] = 'dpdown', [3] = 'dpright', [4] = 'dpup' }) do
+    glyph('sp_mudcow_gp_' .. n, col, 3)
+    glyph('sp_mudcow_gp_' .. n .. '_hover', 5, 3)
+  end
+  for col, n in pairs({ [0] = 'plus', [1] = 'minus', [3] = 'menu', [4] = 'view' }) do
+    glyph('sp_mudcow_gp_' .. n, col, 4)
+    glyph('sp_mudcow_gp_' .. n .. '_hover', 5, 4)
+  end
+  for col, n in pairs({ [0] = 'lstick', [1] = 'rstick', [2] = 'ltilt', [3] = 'rtilt', [4] = 'lpress', [5] = 'rpress' }) do
+    glyph('sp_mudcow_gp_' .. n, col, 0)
+    glyph('sp_mudcow_gp_' .. n .. '_hover', 6, 0)
   end
   for mode, x in pairs(MODE_SPRITE_X) do
     icon(MODE_ICON[mode], x / 16, 4)
@@ -3307,6 +3359,9 @@ M.load = function(id)
   PAD.togglePhoto = function() setPhotoMode(not game.g.dev_photo_mode) end
   return true
 end
+
+-- a gamepad button's glyph sprite (used by the tests)
+M.padGlyph = function(b) return PAD.glyph(b) end
 
 -- set a gamepad job's button (used by the tests; nil = its default)
 M.setPadBind = function(id, button) PAD.setBind(id, button) end
