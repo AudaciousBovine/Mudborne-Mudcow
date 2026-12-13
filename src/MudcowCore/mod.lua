@@ -61,6 +61,7 @@ local menuMouse           -- defined with the Controls menu code below
 local settingsMouse, settingsKey   -- defined with the mod settings code below
 local pauseEscape                  -- defined with the pause menu code below
 local worldBlocked                 -- defined with the pause menu code below
+local settingsEscape               -- defined with the tabbed Settings code below
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
 
@@ -264,6 +265,7 @@ local function patchEvents()
       end
       return nil
     end
+    if settingsEscape(k) then return nil end
     -- some game code compares the pressed key against the main bind directly
     -- (the books do), so a second bind is passed on as that action's main key.
     -- Never while rebinding keys, typing, or on the title screen.
@@ -613,6 +615,12 @@ local function registry()
 end
 
 local panel = nil            -- registry entry currently open
+-- the panel's rows: items with a tab show in the Settings tabs instead
+local function panelItems(entry)
+  local out = {}
+  for _, it in ipairs((entry or panel).items or {}) do if not it.tab then table.insert(out, it) end end
+  return out
+end
 local panel_title = nil
 local panel_key = nil        -- item key waiting for a key press
 local PNL_W = 210 + 26       -- same as the widened Modding menu
@@ -640,7 +648,7 @@ local function rowLayout()
   local lh = 0
   if font and font.getHeight then lh = font:getHeight() * (font.getLineHeight and font:getLineHeight() or 1) end
   local rows, y = {}, 0
-  for i, it in ipairs(panel.items) do
+  for i, it in ipairs(panelItems()) do
     local lines = 1
     if font and font.getWrap and lh > 0 then
       local _, wrapped = font:getWrap(it.label or '', labelWidth(it))
@@ -776,7 +784,7 @@ local function drawSettingsPanel()
   love.graphics.setColor(1, 1, 1, 1)
   tn.draw.slice('sp_tooltip', 2, pnl_x, pnl_y, PNL_W, pnl_h)
   local rows = rowLayout()
-  for i, it in ipairs(panel.items) do
+  for i, it in ipairs(panelItems()) do
     local ry = pnl_y + 10 + rows[i].y
     tn.draw.text(it.label, pnl_x + LABEL_X, ry + 2, grey, nil, labelWidth(it), 'left')
     if i > 1 then tn.draw.sprite('sp_settings_divider', 1, pnl_x + 5, ry - 2, 0, PNL_W - 10, 1) end
@@ -822,7 +830,7 @@ settingsMouse = function(mtype, btnn)
   end
   if btnn ~= 1 then return true end
   local rows = rowLayout()
-  for i, it in ipairs(panel.items) do
+  for i, it in ipairs(panelItems()) do
     local r = itemRects(rows[i], it)
     local v = panel.cfg[it.key]
     if it.type == 'toggle' and hit(mx, my, r.main) then
@@ -1701,7 +1709,7 @@ local function patchModdingMenu(id)
       end
       local info = row.props.mod
       local entry = info and reg[info.id]
-      if entry and info.active and info.valid then
+      if entry and info.active and info.valid and #panelItems(entry) > 0 then
         local gear = game.class.ui_button:new(row.ox + 155, row.oy + 7, 'sp_mudcow_gear', m, 'mudcow_settings')
         gear.dont_draw = true
         gear.voffset_x = row.voffset_x
@@ -2043,6 +2051,466 @@ local function stepPause()
 end
 
 ----------------------------------------------------------------------------
+-- tabbed Settings: replaces the game's Settings and Accessibility windows with
+-- one window with icon tabs down the left (General, Gameplay, Interface,
+-- Controls, Accessibility). Controls is the game's Controls window, which gets
+-- the same tab column. Every row has a (?) with a description. Back / Escape
+-- leave Settings (title screen or pause menu).
+--
+-- Other mods add rows to a tab by giving a settings registry item a tab:
+--   items = { { key=, label=, type='toggle'|'number'|'key', tab='gameplay', tip='...' } }
+-- (those rows show here, not under the wrench), and add whole tabs with:
+--   game.g.mudcow.settings_tabs['MyTab'] = { title = 'My Tab', icon = 'sp_x' or item id, order = 1 }
+----------------------------------------------------------------------------
+-- (its own function: Core's top level is close to Lua's 200-locals limit)
+local stepSettings
+local function makeSettingsTabs()
+
+  local SET_W = 242            -- panel slice width (like Accessibility)
+  local SET_ROW = 21
+  local SET_HEAD = 16
+  local SET_HELP_X, SET_A_X, SET_B_X = 172, 196, 218
+  local TAB_X, TAB_Y, TAB_STEP = -21, 3, 19
+
+  local function L(key, fallback)
+    return (game.g.locale and game.g.locale[key]) or fallback or key
+  end
+
+  local function padOnly() return game.g.gamepad == true or game.g.steamdeck == true end
+
+  -- a11y rows: key -> index of its a11y<N>_name / _tooltip locale strings
+  local A11Y_INDEX = { remove_rng = 1, auto_mechanism = 2, expand_tooltips = 3, pool_hints = 4, hc_books = 5,
+    hc_tooltips = 6, hc_slots = 7, hc_hints = 8, remove_lighting = 9, focus_mode = 10 }
+  local function a11yRow(key, pad_hidden)
+    local n = A11Y_INDEX[key]
+    return { kind = 'a11y', key = key, label = 'a11y' .. n .. '_name', tip = 'a11y' .. n .. '_tooltip', pad_hidden = pad_hidden }
+  end
+
+  local SET_TIPS = {
+    mudcow_tip_music = 'Volume of the music.',
+    mudcow_tip_sfx = 'Volume of sound effects.',
+    mudcow_tip_ambience = 'Volume of the background sounds of the world.',
+    mudcow_tip_fullscreen = 'Fill the whole screen with the game.',
+    mudcow_tip_borderless = 'Use a borderless window instead of exclusive fullscreen.',
+    mudcow_tip_vsync = 'Match the frame rate to your screen to stop tearing.',
+    mudcow_tip_hotscroll = 'Which way the mouse wheel moves through the hotbar.',
+    mudcow_tip_bookscroll = 'Which way the mouse wheel turns the pages of the books.',
+  }
+  local SET_TEXT = {
+    mudcow_set_general = 'General', mudcow_set_gameplay = 'Gameplay', mudcow_set_interface = 'Interface',
+    mudcow_set_controls = 'Controls', mudcow_set_a11y = 'Accessibility',
+    mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
+  }
+
+  local SET_TABS = {
+    { id = 'general', title = 'mudcow_set_general', icon = 'sp_mudcow_settab_general', rows = {
+      { kind = 'header', label = 'mudcow_set_audio' },
+      { kind = 'number', key = 'music', label = 'ui_settings_music', tip = 'mudcow_tip_music' },
+      { kind = 'number', key = 'sfx', label = 'ui_settings_sfx', tip = 'mudcow_tip_sfx' },
+      { kind = 'number', key = 'ambience', label = 'ui_settings_ambience', tip = 'mudcow_tip_ambience' },
+      { kind = 'header', label = 'mudcow_set_display' },
+      { kind = 'window', key = 'fullscreen', label = 'ui_settings_fullscreen', tip = 'mudcow_tip_fullscreen' },
+      { kind = 'window', key = 'borderless', label = 'ui_settings_borderless', tip = 'mudcow_tip_borderless' },
+      { kind = 'window', key = 'vsync', label = 'ui_settings_vsync', tip = 'mudcow_tip_vsync' },
+      { kind = 'header', label = 'ui_settings_language_title', right = 'ui_settings_language_name' },
+      { kind = 'language' },
+    } },
+    { id = 'gameplay', title = 'mudcow_set_gameplay', icon = 'sp_mudcow_settab_gameplay', rows = {
+      { kind = 'pair', key = 'hotscroll', a = 'l', b = 'r', spr_a = 'sp_button_scroll_upleft', spr_b = 'sp_button_scroll_upright',
+        label = 'ui_menu_invscroll2', tip = 'mudcow_tip_hotscroll', pad_hidden = true },
+      { kind = 'pair', key = 'bookscroll', a = 'u', b = 'd', spr_a = 'sp_button_scroll_upup', spr_b = 'sp_button_scroll_updown',
+        label = 'ui_menu_invscroll1', tip = 'mudcow_tip_bookscroll', pad_hidden = true },
+      a11yRow('remove_rng'),
+      a11yRow('auto_mechanism'),
+    } },
+    { id = 'interface', title = 'mudcow_set_interface', icon = 'sp_mudcow_settab_interface', rows = {
+      a11yRow('pool_hints'),
+      a11yRow('expand_tooltips'),
+      a11yRow('focus_mode', true),
+    } },
+    { id = 'controls', title = 'mudcow_set_controls', icon = 'sp_mudcow_settab_controls', controls = true },
+    { id = 'accessibility', title = 'mudcow_set_a11y', icon = 'sp_mudcow_settab_accessibility', rows = {
+      a11yRow('hc_books'),
+      a11yRow('hc_tooltips'),
+      a11yRow('hc_slots'),
+      a11yRow('hc_hints'),
+      a11yRow('remove_lighting'),
+    } },
+  }
+
+  local set_menu = nil         -- our Settings window
+  local set_tab = 'general'
+  local set_ui = {}            -- rows' and tabs' UI in set_menu (rebuilt per tab)
+  local set_rows = {}          -- laid-out rows of the current tab: { row, y }
+  local set_h = 0              -- panel height of the current tab
+  local set_sig = nil          -- what the current build was made from
+  local set_key_wait = nil     -- { entry, item } waiting for a key press
+  local controls_tabs = {}     -- tab UI added to the Controls window
+  local controls_sig = nil
+
+  local function tabRegistry()
+    game.g.mudcow = game.g.mudcow or {}
+    game.g.mudcow.settings_tabs = game.g.mudcow.settings_tabs or {}
+    return game.g.mudcow.settings_tabs
+  end
+
+  -- built-in tabs, then other mods' tabs by order, then id
+  local function allTabs()
+    local out = {}
+    for _, t in ipairs(SET_TABS) do table.insert(out, t) end
+    local extra = {}
+    for id, t in pairs(tabRegistry()) do
+      if type(t) == 'table' then table.insert(extra, { id = id, title = t.title or id, icon = t.icon, order = t.order or 0, custom = true }) end
+    end
+    table.sort(extra, function(a, b) if a.order ~= b.order then return a.order < b.order end return a.id < b.id end)
+    for _, t in ipairs(extra) do table.insert(out, t) end
+    return out
+  end
+
+  local function tabById(id)
+    for _, t in ipairs(allTabs()) do if t.id == id then return t end end
+  end
+
+  -- other mods' rows for a tab, from the settings registry (items with tab =)
+  local function modRows(tab_id)
+    local rows, ids = {}, {}
+    for id in pairs(registry()) do table.insert(ids, id) end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+      local entry = registry()[id]
+      for _, it in ipairs(entry.items or {}) do
+        if it.tab == tab_id then table.insert(rows, { kind = 'mod', entry = entry, item = it, label = it.label, tip = it.tip }) end
+      end
+    end
+    return rows
+  end
+
+  local function tabRows(tab)
+    local rows = {}
+    for _, r in ipairs(tab.rows or {}) do
+      if not (r.pad_hidden and padOnly()) then table.insert(rows, r) end
+    end
+    for _, r in ipairs(modRows(tab.id)) do table.insert(rows, r) end
+    return rows
+  end
+
+  local function regSignature()
+    local parts = {}
+    for _, t in ipairs(allTabs()) do table.insert(parts, t.id) end
+    for _, t in ipairs(allTabs()) do table.insert(parts, tostring(#modRows(t.id))) end
+    table.insert(parts, tostring(padOnly()))
+    return table.concat(parts, ',')
+  end
+
+  local function saveGameSettings() if game.world.saveSettings then game.world.saveSettings() end end
+
+  -- the value a row shows, and changing it (same effects as the game's buttons)
+  local function rowValue(r)
+    local s = game.g.settings
+    if r.kind == 'number' or r.kind == 'window' or r.kind == 'pair' then return s[r.key] end
+    if r.kind == 'a11y' then return s.a11y and s.a11y[r.key] end
+    if r.kind == 'mod' then return r.entry.cfg[r.item.key] end
+  end
+
+  local function setRow(r, v)
+    local s = game.g.settings
+    if r.kind == 'number' then
+      s[r.key] = math.max(0, math.min(10, v))
+      if game.g.audio and game.g.audio.props then game.g.audio.props[r.key .. '_level'] = s[r.key] end
+      saveGameSettings()
+    elseif r.kind == 'window' then
+      s[r.key] = v
+      local w, h = love.graphics.getDimensions()
+      if r.key == 'fullscreen' and not v then w, h = 1280, 720 end
+      if game.ui.queueWindowChange then game.ui.queueWindowChange(w, h) end
+      saveGameSettings()
+    elseif r.kind == 'pair' then
+      s[r.key] = v
+      saveGameSettings()
+    elseif r.kind == 'a11y' then
+      s.a11y[r.key] = v
+      saveGameSettings()
+    elseif r.kind == 'mod' then
+      setValue(r.entry, r.item.key, v)
+    end
+  end
+
+  local function helpTip(r)
+    local title = L(r.label, r.label)
+    local desc = r.tip and L(r.tip, r.tip) or ''
+    return { title = title, desc = desc }
+  end
+
+  -- the hover help button: the game's own (?) with a tooltip
+  local function addHelp(menu, list, r, y)
+    if not r.tip then return end
+    local h = game.class.ui_button:new(SET_HELP_X, y, 'sp_button_helpa11y', menu, 'mudcow_set_help')
+    h.scripts.click = function() end
+    h.scripts.tooltip = function() return helpTip(r) end
+    table.insert(list, h)
+  end
+
+  local function button(menu, list, x, y, spr, fn)
+    local b = game.class.ui_button:new(x, y, spr, menu, 'mudcow_set_btn')
+    b.scripts.click = function()
+      game.g.audio:call('play', 'click')
+      fn()
+    end
+    table.insert(list, b)
+    return b
+  end
+
+  local openSettings, leaveSettings   -- below
+
+  -- tab buttons down the left of a window (ours or the Controls window)
+  local function addTabs(menu, list)
+    for i, t in ipairs(allTabs()) do
+      local ui = game.class.ui_button:new(TAB_X, TAB_Y + (i - 1) * TAB_STEP, 'sp_shop_slot', menu, 'mudcow_set_tab')
+      ui.scripts.draw = function(self, x, y)
+        local cur = (set_menu and set_menu.is_open) and set_tab or 'controls'
+        iconDraw(t.icon, cur == t.id, tn.highlighted.ui == self.id, x, y)
+      end
+      ui.scripts.click = function()
+        game.g.audio:call('play', 'click')
+        openSettings(t.id)
+      end
+      ui.scripts.tooltip = function()
+        return { title = t.custom and t.title or L(t.title, SET_TEXT[t.title]), desc = '' }
+      end
+      table.insert(list, ui)
+    end
+  end
+
+  local function destroyAll(list)
+    for _, u in ipairs(list) do if u.destroy then u:destroy() end end
+    for i = #list, 1, -1 do list[i] = nil end
+  end
+
+  -- lay out and make the current tab's rows
+  local function buildSettings()
+    local m = set_menu
+    destroyAll(set_ui)
+    set_rows = {}
+    addTabs(m, set_ui)
+    local tab = tabById(set_tab) or SET_TABS[1]
+    local y = 5
+    for _, r in ipairs(tabRows(tab)) do
+      table.insert(set_rows, { row = r, y = y })
+      if r.kind == 'header' then
+        y = y + SET_HEAD
+      elseif r.kind == 'language' then
+        for l, lang in ipairs(game.g.language_list or {}) do
+          table.insert(set_ui, game.class.ui_language:new(4 + (l - 1) * 18, y, m, lang))
+        end
+        y = y + SET_ROW
+      else
+        local by = y + 2
+        addHelp(m, set_ui, r, by)
+        if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
+          local step = (r.kind == 'mod' and r.item.step) or 1
+          local lo = (r.kind == 'mod' and r.item.min) or -math.huge
+          local hi = (r.kind == 'mod' and r.item.max) or math.huge
+          button(m, set_ui, SET_A_X - 8, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
+          button(m, set_ui, SET_B_X, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
+        elseif r.kind == 'pair' then
+          local a = button(m, set_ui, SET_A_X, by, r.spr_a, function() setRow(r, r.a) end)
+          local b = button(m, set_ui, SET_B_X, by, r.spr_b, function() setRow(r, r.b) end)
+          a.mudcow_on = function() return rowValue(r) == r.a end
+          b.mudcow_on = function() return rowValue(r) == r.b end
+        elseif r.kind == 'mod' and r.item.type == 'key' then
+          local k = button(m, set_ui, SET_B_X + 20 - 53, by, 'sp_button_controls_l', function() set_key_wait = r end)
+          k.scripts.draw = function(self, x, yy)
+            local hov = tn.highlighted.ui == self.id
+            local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
+            tn.draw.sprite('sp_button_controls_l', frame, x, yy)
+            if set_key_wait ~= r then
+              tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, 53, 'center')
+            end
+          end
+        else   -- toggles: window, a11y, mod toggle
+          local on = button(m, set_ui, SET_A_X, by, 'sp_button_check_tick', function() setRow(r, true) end)
+          local off = button(m, set_ui, SET_B_X, by, 'sp_button_check_cross', function() setRow(r, false) end)
+          on.mudcow_on = function() return rowValue(r) == true end
+          off.mudcow_on = function() return rowValue(r) ~= true end
+        end
+        y = y + SET_ROW
+      end
+    end
+    set_h = y + 2
+    -- Back under the panel, on Settings' own button x
+    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 10, m,
+      { label = 'ui_menu_back', type = 'mudcow_set_back' })
+    back.scripts.click = function()
+      game.g.audio:call('play', 'click')
+      leaveSettings()
+    end
+    m.back = back
+    table.insert(set_ui, back)
+    set_sig = regSignature()
+  end
+
+  -- tick / cross and scroll buttons show the current value (frame 3 = chosen)
+  local function syncFrames()
+    for _, u in ipairs(set_ui) do
+      if u.mudcow_on then u.sprite_frame = u.mudcow_on() and 3 or 1 end
+    end
+  end
+
+  local function drawSettings(menu, mx, my, bg)
+    if bg ~= true then return end
+    tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
+    local tx = mx + bannerOff(menu.rel_x, SET_W)
+    tn.draw.sprite('sp_button_name', 1, tx, my - 18)
+    tn.draw.text(L('ui_menu_settings', 'Settings'), tx - 5, my - 17, nil, nil, 150, 'center')
+    tn.draw.slice('sp_tooltip', 2, mx + 1, my, SET_W, set_h)
+    local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
+    for i, e in ipairs(set_rows) do
+      local r, ry = e.row, my + e.y
+      if r.kind == 'header' then
+        tn.draw.text(L(r.label, SET_TEXT[r.label]), mx + 8, ry, white)
+        if r.right then tn.draw.text(L(r.right, ''), mx, ry, grey, nil, SET_W - 6, 'right') end
+        tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + 12, 0, SET_W - 10, 1)
+      elseif r.kind ~= 'language' then
+        tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey)
+        if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
+          tn.draw.text(tostring(rowValue(r)), mx + SET_A_X + 4, ry + 2, white, nil, 20, 'center')
+        end
+        local nxt = set_rows[i + 1]
+        if nxt and nxt.row.kind ~= 'header' then
+          tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + SET_ROW - 2, 0, SET_W - 10, 1)
+        end
+      end
+    end
+  end
+
+  local function makeSettingsMenu()
+    if set_menu or not game.g.controller or not (game.class.controller and game.class.controller.createButton)
+      or not (tn.class.menu and tn.class.menu.new) or not game.class.ui_button then return end
+    local m = tn.class.menu:new(0, 0, 0, 0, 'sp_none', false, false, 'mudcow_settings_menu')
+    m.is_persistent = true
+    m.depth_mod = 10
+    m.scripts.draw = drawSettings
+    set_menu = m
+  end
+
+  local function placeSettings()
+    local by = baseMenuY()
+    if not set_menu or not by then return end
+    local rx = centredX(SET_W)
+    if set_menu.rel_x ~= rx or set_menu.rel_y ~= by then set_menu:relative(rx, by) end
+    if set_menu.back then
+      local bx = buttonOff(set_menu.rel_x, SET_W)
+      if set_menu.back.ox ~= bx then set_menu.back:reposition(bx, set_menu.back.oy) end
+    end
+  end
+
+  local function cancelRemaps()
+    for _, r in ipairs(game.g.remaps or {}) do r.props.remapping = false end
+    game.g.remap = nil
+    binding = nil
+  end
+
+  openSettings = function(tab_id)
+    makeSettingsMenu()
+    if not set_menu then return end
+    local c = game.g.controller.props
+    set_key_wait = nil
+    if tab_id == 'controls' then
+      set_menu:close()
+      c.controls:open()
+      return
+    end
+    if c.controls.is_open then
+      c.controls:close()
+      cancelRemaps()
+    end
+    set_tab = tab_id or set_tab
+    placeSettings()
+    buildSettings()
+    placeSettings()
+    set_menu:open()
+  end
+
+  leaveSettings = function()
+    local c = game.g.controller.props
+    set_key_wait = nil
+    if set_menu then set_menu:close() end
+    if c.controls.is_open then
+      c.controls:close()
+      cancelRemaps()
+    end
+    if game.g.game_state == 'GAME' then
+      openPause()
+    else
+      c.home:open()
+      if game.g.gamepad then
+        game.g.highlighted_menu = c.home
+        game.g.highlighted_ui = c.home.start
+      end
+    end
+  end
+
+  -- Escape on any tab leaves Settings (not while a key is being bound)
+  settingsEscape = function(k)
+    if not set_menu then return false end
+    local c = game.g.controller.props
+    if set_key_wait then
+      local r = set_key_wait
+      set_key_wait = nil
+      if k == 'delete' or k == 'backspace' then setValue(r.entry, r.item.key, '')
+      elseif k ~= 'escape' then setValue(r.entry, r.item.key, k) end
+      return true
+    end
+    if not (set_menu.is_open or c.controls.is_open) then return false end
+    if game.g.remap ~= nil or binding then return false end
+    if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
+    game.g.audio:call('play', 'click')
+    leaveSettings()
+    return true
+  end
+
+  stepSettings = function()
+    for k, v in pairs(SET_TEXT) do if game.g.locale and not game.g.locale[k] then game.g.locale[k] = v end end
+    for k, v in pairs(SET_TIPS) do if game.g.locale and not game.g.locale[k] then game.g.locale[k] = v end end
+    makeSettingsMenu()
+    if not set_menu then return end
+    local c = game.g.controller.props
+    -- whatever opens the game's Settings or Accessibility opens ours instead
+    if c.settings and c.settings.is_open then
+      c.settings:close()
+      openSettings(set_tab ~= 'controls' and set_tab or 'general')
+    end
+    if c.a11y and c.a11y.is_open then
+      c.a11y:close()
+      openSettings('accessibility')
+    end
+    -- the Controls window: the same tab column, and its Back leaves Settings
+    local cm = c.controls
+    if cm then
+      local sig = regSignature()
+      if controls_sig ~= sig then
+        destroyAll(controls_tabs)
+        addTabs(cm, controls_tabs)
+        controls_sig = sig
+      end
+      if cm.back and not cm.back.mudcow_set_back then
+        cm.back.mudcow_set_back = true
+        cm.back.scripts.click = function()
+          game.g.audio:call('play', 'click')
+          leaveSettings()
+        end
+      end
+    end
+    placeSettings()
+    if set_menu.is_open then
+      if set_sig ~= regSignature() then buildSettings() end
+      syncFrames()
+    end
+  end
+end
+makeSettingsTabs()
+
+----------------------------------------------------------------------------
 -- mod events
 ----------------------------------------------------------------------------
 
@@ -2082,6 +2550,10 @@ M.load = function(id)
     end,
   }
   defineBench(id)
+  tn.class.texture:new('mudcow_settings_tabs', id .. '/mudcow_settings_tabs.png')
+  for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility' }) do
+    tn.class.sprite:new('sp_mudcow_settab_' .. name, 'mudcow_settings_tabs', (i - 1) * 16, 0, 16, 16, 1)
+  end
   tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
   for mode, x in pairs(MODE_SPRITE_X) do
     tn.class.sprite:new(MODE_ICON[mode], 'mudcow_modes', x, 0, 16, 16, 1)
@@ -2133,6 +2605,7 @@ M.step = function(dt)
   layoutModdingMenu()
   layoutVanillaMenus()
   stepPause()
+  stepSettings()
   patchHotbar()           -- the player (and its slots) is made again when a save loads
   hideModdingUnderPanel()
   for k, v in pairs(flash) do

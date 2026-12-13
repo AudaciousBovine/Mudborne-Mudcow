@@ -356,5 +356,102 @@ assert((_MOUSE.pressed or 0) == 0, 'press went through the settings window')
 assert(_MOUSE.released == 1, 'release swallowed by the settings window (mouse stays held)')
 game.event.key('escape')
 G.game_state = 'HOME'
+-- tabbed Settings: replaces the game's Settings and Accessibility windows
+local menus_made = {}
+tn.class.menu = { new = function(self, x, y, w, h, spr, a, b, id) local m = omenu(); m.ui_id = id; menus_made[id] = m; return m end }
+local all_btns = {}
+local old_new = game.class.ui_button.new
+game.class.ui_button = { new = function(self, x, y, spr, m, typ)
+  local b = uib(x, y, spr, m, typ)
+  b.sprite_id, b.sprite_frame, b.menu = spr, 1, m
+  b.destroy = function(self) self.destroyed = true end
+  table.insert(all_btns, b)
+  return b
+end }
+game.class.ui_language = { new = function(self, x, y, m, lang) return { lang = lang, menu = m, destroy = function() end } end }
+G.language_list = { 'en', 'fr' }
+G.settings.music, G.settings.sfx, G.settings.ambience = 5, 5, 5
+G.settings.fullscreen, G.settings.borderless, G.settings.vsync = false, false, true
+G.settings.hotscroll, G.settings.bookscroll = 'l', 'u'
+G.settings.a11y = { remove_rng = false, hc_books = false }
+local saves = 0
+game.world.saveSettings = function() saves = saves + 1 end
+game.ui.queueWindowChange = function() end
+love.graphics.getDimensions = function() return 1280, 720 end
+G.audio = { call = function() end, props = {} }
+local C = G.controller.props
+C.home = omenu(); C.a11y = omenu(); C.controls = C.controls or cm
+if not C.controls.open then C.controls.open = function(self) self.is_open = true end; C.controls.close = function(self) self.is_open = false end end
+C.controls.is_open = false
+C.controls.back = { props = {}, scripts = { click = function() end } }
+G.game_state = 'HOME'; G.paused = false
+Q.step(0.01)
+local function live(typ, m) local out = {} for _, b in ipairs(all_btns) do if b.type == typ and not b.destroyed and (m == nil or b.menu == m) then table.insert(out, b) end end return out end
+-- the game's Settings opening shows ours instead, on the General tab
+C.settings.is_open = true
+Q.step(0.01)
+local SM = nil
+for _, t in ipairs(live('mudcow_set_tab')) do if t.menu ~= C.controls then SM = t.menu end end
+assert(SM, 'settings menu not opened')
+assert(not C.settings.is_open and SM.is_open, 'vanilla Settings not replaced')
+assert(#live('mudcow_set_tab', SM) == 5, 'tabs: ' .. #live('mudcow_set_tab', SM))
+assert(live('mudcow_set_tab', SM)[1].scripts.tooltip().title == 'General', 'tab tooltip')
+-- General: music arrows, help tooltips, display toggles, language flags
+local helps = live('mudcow_set_help', SM)
+assert(#helps == 6 and helps[1].scripts.tooltip().desc ~= '', 'General help buttons: ' .. #helps)
+local btns = live('mudcow_set_btn', SM)
+btns[2].scripts.click()   -- music +
+assert(G.settings.music == 6 and G.audio.props.music_level == 6 and saves > 0, 'music + did not change the volume')
+btns[7].scripts.click()   -- fullscreen tick (music -,+ sfx -,+ amb -,+ then fullscreen on)
+assert(G.settings.fullscreen == true, 'fullscreen not set')
+Q.step(0.01)
+assert(btns[7].sprite_frame == 3 and btns[8].sprite_frame == 1, 'toggle frames not synced')
+-- Accessibility from the game opens our Accessibility tab
+SM:close(); C.a11y.is_open = true
+Q.step(0.01)
+assert(SM.is_open and not C.a11y.is_open, 'Accessibility not redirected')
+local ab = live('mudcow_set_btn', SM)
+assert(#ab == 10, 'a11y tab rows: ' .. #ab)
+ab[1].scripts.click()
+assert(G.settings.a11y.hc_books == true, 'High Contrast Books not set')
+assert(live('mudcow_set_help', SM)[1].scripts.tooltip().title == 'a11y5_name', 'a11y help uses the game text')
+-- Gameplay tab: scroll pairs and a11y rows
+live('mudcow_set_tab', SM)[2].scripts.click()
+local gb = live('mudcow_set_btn', SM)
+gb[2].scripts.click()
+assert(G.settings.hotscroll == 'r', 'hotbar scroll not set')
+-- other mods add rows to a tab (and they leave the wrench panel)
+G.mudcow.settings.TestMod = { title = 'T', cfg = { fast = false }, file = 'mudcow_settings_TestMod.json',
+  items = { { key = 'fast', label = 'Fast thing', type = 'toggle', tab = 'gameplay', tip = 'Makes things fast.' } } }
+Q.step(0.01)
+local mb = live('mudcow_set_btn', SM)
+assert(#mb == 10, 'mod row not added: ' .. #mb)
+mb[9].scripts.click()
+assert(G.mudcow.settings.TestMod.cfg.fast == true and H.store['mudcow_settings_TestMod.json'].fast == true, 'mod row not saved')
+-- other mods add tabs
+G.mudcow.settings_tabs.TestTab = { title = 'Test Tab', icon = 'log' }
+Q.step(0.01)
+assert(#live('mudcow_set_tab', SM) == 6 and #live('mudcow_set_tab', C.controls) == 6, 'mod tab not added')
+-- Controls tab: our window closes, the Controls window opens with the tabs
+live('mudcow_set_tab', SM)[4].scripts.click()
+assert(C.controls.is_open and not SM.is_open, 'Controls tab')
+-- Escape leaves Settings: title screen -> home
+G.input.config.ESCAPE = { 'escape', '' }
+local orig_isdown2 = love.keyboard.isDown
+love.keyboard.isDown = function(k) return k == 'escape' end
+game.event.key('escape')
+love.keyboard.isDown = orig_isdown2
+assert(not C.controls.is_open and C.home.is_open, 'Escape did not leave Settings to the title menu')
+-- Back in game -> pause menu
+G.game_state = 'GAME'; G.paused = true
+C.settings.is_open = true
+Q.step(0.01)
+local back_btn = nil
+for _, x in ipairs(made_btns) do if x.type == 'mudcow_set_back' then back_btn = x end end
+back_btn.scripts.click()
+assert(not SM.is_open, 'Back did not leave Settings in game')
+G.game_state = 'HOME'; G.paused = false
+G.mudcow.settings.TestMod = nil; G.mudcow.settings_tabs.TestTab = nil
+print('settings tabs ok')
 print('pause menu ok')
 print('settings ok')
