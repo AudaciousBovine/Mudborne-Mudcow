@@ -58,7 +58,6 @@ local RESERVED = { escape = true, ['/'] = true }
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
 local binding = nil       -- action currently waiting for a key
 local menuMouse           -- defined with the Controls menu code below
-local settingsMouse, settingsKey   -- defined with the mod settings code below
 local pauseEscape                  -- defined with the pause menu code below
 local worldBlocked                 -- defined with the pause menu code below
 local settingsEscape               -- defined with the tabbed Settings code below
@@ -251,7 +250,6 @@ local function patchEvents()
   -- keys
   local orig_key = game.event.key
   game.event.key = function(k, s, r)
-    if settingsKey(k) then return nil end
     if binding then
       if k == 'escape' then
         binding = nil
@@ -308,7 +306,6 @@ local function patchEvents()
   -- mouse
   local orig_mouse = game.event.mouse
   game.event.mouse = function(mtype, x, y, btn, ...)
-    if settingsMouse(mtype, btn) then return nil end
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the
     -- engine still clicks the menus' buttons after this
@@ -622,18 +619,12 @@ local function registry()
   return game.g.mudcow.settings
 end
 
-local panel = nil            -- registry entry currently open
--- the panel's rows: items with a tab show in the Settings tabs instead
+-- a mod's wrench window rows: items with a tab show in the Settings tabs instead
 local function panelItems(entry)
   local out = {}
-  for _, it in ipairs((entry or panel).items or {}) do if not it.tab then table.insert(out, it) end end
+  for _, it in ipairs(entry.items or {}) do if not it.tab then table.insert(out, it) end end
   return out
 end
-local panel_title = nil
-local panel_key = nil        -- item key waiting for a key press
-local PNL_W = 210 + 26       -- same as the widened Modding menu
-local ROW = 18
-local pnl_x, pnl_y, pnl_h = 0, 0, 0
 local last_reg_count = -1
 
 local function regCount()
@@ -641,68 +632,6 @@ local function regCount()
   for _ in pairs(registry()) do n = n + 1 end
   return n
 end
-
--- room for a label: from its left edge to just before the row's control
-local LABEL_X, LABEL_GAP = 8, 6
-local function labelWidth(it)
-  local control = (it.type == 'number') and 82 or 52
-  return PNL_W - 10 - control - LABEL_GAP - LABEL_X
-end
-
--- row heights: a long label wraps (the same way the game's printf does) and
--- its row grows one text line per extra line; the control sits centred on it
-local function rowLayout()
-  local font = tn.internals.font_char_active
-  local lh = 0
-  if font and font.getHeight then lh = font:getHeight() * (font.getLineHeight and font:getLineHeight() or 1) end
-  local rows, y = {}, 0
-  for i, it in ipairs(panelItems()) do
-    local lines = 1
-    if font and font.getWrap and lh > 0 then
-      local _, wrapped = font:getWrap(it.label or '', labelWidth(it))
-      lines = math.max(1, #wrapped)
-    end
-    local h = ROW + math.floor((lines - 1) * lh + 0.5)
-    rows[i] = { y = y, h = h, cy = y + math.floor((h - ROW) / 2) }
-    y = y + h
-  end
-  return rows, y
-end
-
--- the settings panel sits exactly over the Modding menu (same place and size);
--- it only opens from a wrench in that menu, so the menu is always there
-local function panelLayout()
-  local menu = game.g.controller.props.modding
-  local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
-  pnl_x = math.floor(menu.x - tn.internals.view.draw_x) + 1
-  pnl_y = math.floor(menu.y - tn.internals.view.draw_y)
-  pnl_h = theight + 80
-end
-
-local function itemRects(row, it)
-  local ry = pnl_y + 10 + row.cy
-  local right = pnl_x + PNL_W - 10
-  if it.type == 'number' then
-    return { minus = { right - 82, ry, 13, 15 }, value = { right - 66, ry, 50, 15 }, plus = { right - 13, ry, 13, 15 } }
-  end
-  return { main = { right - 52, ry, 52, 15 } }
-end
-
-local function backRect()
-  -- sit exactly on top of the Modding menu's own Back button
-  local back = game.g.controller.props.modding.back
-  local w = (back.props.slice and back.props.slice.width) or 145
-  local h = (back.props.slice and back.props.slice.height) or 13
-  return math.floor(back.x - tn.internals.view.draw_x), math.floor(back.y - tn.internals.view.draw_y), w, h
-end
-
--- hover / click area: a sliced button is drawn 5 px wider and taller than its
--- slice size (the borders), and the game's own bbox covers all of it
-local function backHit(mx, my)
-  local x, y, w, h = backRect()
-  return inside(mx, my, x, y, w + 5, h + 5)
-end
-
 
 local function saveEntry(entry)
   local out = {}
@@ -768,118 +697,6 @@ local function setValue(entry, key, value)
   entry.cfg[key] = value
   saveEntry(entry)
   if entry.changed then entry.changed(key) end
-end
-
-local function hit(mx, my, r) return r and inside(mx, my, r[1], r[2], r[3], r[4]) end
-
-local function btn(spr, frame, r, text, col)
-  tn.draw.sprite(spr, frame, r[1], r[2])
-  if text then tn.draw.text(text, r[1], r[2] + 1, col, nil, r[3] + 1, 'center') end
-end
-
-local function drawSettingsPanel()
-  panelLayout()
-  local mx, my = game.g.mouse.x, game.g.mouse.y
-  local L = game.g.locale
-  local grey = game.g.colors.font_lbgrey
-  tn.draw.sprite('sp_book_overlay', 2, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  local tx = pnl_x - 1 + bannerOff(game.g.controller.props.modding.rel_x, PNL_W)
-  tn.draw.sprite('sp_button_name', 1, tx, pnl_y - 18)
-  tn.draw.text(panel_title or panel.title, tx - 5, pnl_y - 17, nil, nil, 150, 'center')
-  -- solid backing so nothing underneath shows through, then the normal panel
-  love.graphics.setColor(55 / 255, 87 / 255, 97 / 255, 1)
-  love.graphics.rectangle('fill', pnl_x + 1, pnl_y + 1, PNL_W - 2, pnl_h - 2)
-  love.graphics.setColor(1, 1, 1, 1)
-  tn.draw.slice('sp_tooltip', 2, pnl_x, pnl_y, PNL_W, pnl_h)
-  local rows = rowLayout()
-  for i, it in ipairs(panelItems()) do
-    local ry = pnl_y + 10 + rows[i].y
-    tn.draw.text(it.label, pnl_x + LABEL_X, ry + 2, grey, nil, labelWidth(it), 'left')
-    if i > 1 then tn.draw.sprite('sp_settings_divider', 1, pnl_x + 5, ry - 2, 0, PNL_W - 10, 1) end
-    local r = itemRects(rows[i], it)
-    local v = panel.cfg[it.key]
-    if it.type == 'toggle' then
-      btn('sp_button_controls_l', hit(mx, my, r.main) and 2 or 1, r.main, v and 'ON' or 'OFF')
-    elseif it.type == 'key' then
-      local frame = hit(mx, my, r.main) and 2 or 1
-      if panel_key == it.key then frame = 3 end
-      local label = (v == nil or v == '') and 'NONE' or keyLabel(v)
-      btn('sp_button_controls_l', frame, r.main, panel_key == it.key and '' or label)
-    elseif it.type == 'number' then
-      btn('sp_button_controls_s', hit(mx, my, r.minus) and 2 or 1, r.minus, '-')
-      btn('sp_button_controls_s', hit(mx, my, r.plus) and 2 or 1, r.plus, '+')
-      tn.draw.text(tostring(v), r.value[1], r.value[2] + 1, nil, nil, r.value[3], 'center')
-    end
-  end
-  if entryNeedsRestart(panel) then drawRestartNote(pnl_x + 8, pnl_y + pnl_h - 16) end
-  local bx, by, bw, bh = backRect()
-  local hov = backHit(mx, my)
-  tn.draw.slice('sp_button', hov and 2 or 1, bx, by, bw, bh)
-  tn.draw.sprite('sp_button_decal', hov and 2 or 1, bx + 4, by + 4)
-  tn.draw.sprite('sp_button_decal', hov and 4 or 3, bx + bw - 4, by + 4)
-  -- same label maths as the game's buttons (ui width/height are the slice + 5)
-  local baseline = math.floor((bh + 5) / 2) - 6
-  local col = hov and game.g.colors.font_white or (game.g.colors.font_lgrey or game.g.colors.font_white)
-  tn.draw.text(L['ui_menu_back'] or 'Back', bx + 1, by + baseline, col, nil, bw + 5, 'center')
-end
-
-settingsMouse = function(mtype, btnn)
-  if not panel then return false end
-  -- releases always reach the game: in game it clears its "mouse held" flag
-  -- on release, and swallowing it left the left button stuck down
-  if mtype ~= 'pressed' then return false end
-  blockEngineClick()
-  panelLayout()
-  local mx, my = game.g.mouse.x, game.g.mouse.y
-  if panel_key then
-    if btnn >= 3 then setValue(panel, panel_key, 'mouse' .. tostring(btnn)) end
-    panel_key = nil
-    return true
-  end
-  if btnn ~= 1 then return true end
-  local rows = rowLayout()
-  for i, it in ipairs(panelItems()) do
-    local r = itemRects(rows[i], it)
-    local v = panel.cfg[it.key]
-    if it.type == 'toggle' and hit(mx, my, r.main) then
-      setValue(panel, it.key, not v)
-      game.g.audio:call('play', 'click')
-    elseif it.type == 'key' and hit(mx, my, r.main) then
-      panel_key = it.key
-    elseif it.type == 'number' then
-      local step = it.step or 1
-      if hit(mx, my, r.minus) then
-        setValue(panel, it.key, math.max(it.min or -math.huge, v - step))
-        game.g.audio:call('play', 'click')
-      elseif hit(mx, my, r.plus) then
-        setValue(panel, it.key, math.min(it.max or math.huge, v + step))
-        game.g.audio:call('play', 'click')
-      end
-    end
-  end
-  if backHit(mx, my) then
-    game.g.audio:call('play', 'click')
-    panel = nil
-  end
-  return true
-end
-
-settingsKey = function(k)
-  if not panel then return false end
-  if panel_key then
-    if k == 'escape' then
-      panel_key = nil
-    elseif k == 'delete' or k == 'backspace' then
-      setValue(panel, panel_key, '')
-      panel_key = nil
-    else
-      setValue(panel, panel_key, k)
-      panel_key = nil
-    end
-  elseif k == 'escape' then
-    panel = nil
-  end
-  return true
 end
 
 -- widen the Modding menu and its mod cards so a settings button fits beside
@@ -1726,9 +1543,8 @@ local function patchModdingMenu(id)
         gear.voffset_y = row.voffset_y
         gear.scripts.click = function()
           game.g.audio:call('play', 'click')
-          panel = entry
-          panel_title = info.title or entry.title
-          panel_key = nil
+          m:close()
+          M.openModSettings(entry, info.title or entry.title)
         end
         table.insert(row.props.buttons, gear)
       end
@@ -1757,27 +1573,6 @@ local function layoutModdingMenu()
   if menu.back and menu.back.ox ~= bx then menu.back:reposition(bx, menu.back.oy) end
   if moved or regCount() ~= last_reg_count then
     menu:call('refresh')
-  end
-end
-
--- while a settings panel is open, hide the Modding menu's own UI underneath
--- (Back, links, cards): the engine hovers anything visible, and clicks are
--- already blocked. Only what we hid comes back when the panel closes.
-local hidden_under_panel = {}
-local function hideModdingUnderPanel()
-  local menu = game.g.controller and game.g.controller.props.modding
-  if panel and menu and menu.ui then
-    for _, ui in ipairs(menu.ui) do
-      if ui.visible then
-        ui.visible = false
-        table.insert(hidden_under_panel, ui)
-      end
-    end
-  elseif not panel and #hidden_under_panel > 0 then
-    for _, ui in ipairs(hidden_under_panel) do
-      if not ui.destroyed then ui.visible = true end
-    end
-    hidden_under_panel = {}
   end
 end
 
@@ -2157,6 +1952,11 @@ local function makeSettingsTabs()
   local set_key_wait = nil     -- { entry, item } waiting for a key press
   local controls_tabs = {}     -- tab UI added to the Controls window
   local controls_sig = nil
+  local set_mod = nil          -- { entry, title } while showing one mod's settings (its wrench)
+  local LABEL_W = SET_HELP_X - 12   -- a label wraps before the (?) column
+
+  -- a mod's own settings have no tab column
+  local function tabw() return set_mod and 0 or TABW end
 
   local function tabRegistry()
     game.g.mudcow = game.g.mudcow or {}
@@ -2209,6 +2009,7 @@ local function makeSettingsTabs()
     for _, t in ipairs(allTabs()) do table.insert(parts, t.id) end
     for _, t in ipairs(allTabs()) do table.insert(parts, tostring(#modRows(t.id))) end
     table.insert(parts, tostring(padOnly()))
+    if set_mod then table.insert(parts, 'mod' .. #panelItems(set_mod.entry)) end
     return table.concat(parts, ',')
   end
 
@@ -2307,11 +2108,29 @@ local function makeSettingsTabs()
     local m = set_menu
     destroyAll(set_ui)
     set_rows = {}
-    addTabs(m, set_ui)
-    local tab = tabById(set_tab) or SET_TABS[1]
+    local rows
+    if set_mod then
+      rows = {}
+      for _, it in ipairs(panelItems(set_mod.entry)) do
+        table.insert(rows, { kind = 'mod', entry = set_mod.entry, item = it, label = it.label, tip = it.tip })
+      end
+    else
+      addTabs(m, set_ui)
+      rows = tabRows(tabById(set_tab) or SET_TABS[1])
+    end
+    -- a long label wraps (as the game's printf does) and its row grows
+    local font = tn.internals.font_char_active
+    local lh = 0
+    if font and font.getHeight then lh = font:getHeight() * (font.getLineHeight and font:getLineHeight() or 1) end
     local y = 5
-    for _, r in ipairs(tabRows(tab)) do
-      table.insert(set_rows, { row = r, y = y })
+    for _, r in ipairs(rows) do
+      local lines = 1
+      if r.label and font and font.getWrap and lh > 0 then
+        local _, wrapped = font:getWrap(L(r.label, r.label), LABEL_W)
+        lines = math.max(1, #wrapped)
+      end
+      local rh = SET_ROW + math.floor((lines - 1) * lh + 0.5)
+      table.insert(set_rows, { row = r, y = y, h = rh })
       if r.kind == 'header' then
         y = y + SET_HEAD
       elseif r.kind == 'language' then
@@ -2320,19 +2139,35 @@ local function makeSettingsTabs()
         end
         y = y + SET_ROW
       else
-        local by = y + 2
+        local by = y + 2 + math.floor((rh - SET_ROW) / 2)
         addHelp(m, set_ui, r, by)
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
           local step = (r.kind == 'mod' and r.item.step) or 1
           local lo = (r.kind == 'mod' and r.item.min) or -math.huge
           local hi = (r.kind == 'mod' and r.item.max) or math.huge
-          button(m, set_ui, SET_A_X - 8, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
+          button(m, set_ui, SET_A_X - 14, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
           button(m, set_ui, SET_B_X, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
         elseif r.kind == 'pair' then
           local a = button(m, set_ui, SET_A_X, by, r.spr_a, function() setRow(r, r.a) end)
           local b = button(m, set_ui, SET_B_X, by, r.spr_b, function() setRow(r, r.b) end)
           a.mudcow_on = function() return rowValue(r) == r.a end
           b.mudcow_on = function() return rowValue(r) == r.b end
+        elseif r.kind == 'mod' and r.item.type == 'choice' then
+          -- one button showing the current option; a click moves to the next
+          local opts = r.item.options or {}
+          local function cur()
+            for i, o in ipairs(opts) do if o.value == rowValue(r) then return i end end
+            return 1
+          end
+          local c = button(m, set_ui, SET_B_X + 20 - 53, by, 'sp_button_controls_l', function()
+            local o = opts[cur() % #opts + 1]
+            if o then setRow(r, o.value) end
+          end)
+          c.scripts.draw = function(self, x, yy)
+            tn.draw.sprite('sp_button_controls_l', tn.highlighted.ui == self.id and 2 or 1, x, yy)
+            local o = opts[cur()]
+            tn.draw.text(o and o.label or '', x, yy + 1, nil, nil, 53, 'center')
+          end
         elseif r.kind == 'mod' and r.item.type == 'key' then
           local k = button(m, set_ui, SET_B_X + 20 - 53, by, 'sp_button_controls_l', function() set_key_wait = r end)
           k.scripts.draw = function(self, x, yy)
@@ -2349,7 +2184,7 @@ local function makeSettingsTabs()
           on.mudcow_on = function() return rowValue(r) == true end
           off.mudcow_on = function() return rowValue(r) ~= true end
         end
-        y = y + SET_ROW
+        y = y + rh
       end
     end
     set_h = math.max(STD_H, y + 2)   -- one size for every tab
@@ -2377,11 +2212,17 @@ local function makeSettingsTabs()
     tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
     local tx = mx + bannerOff(menu.rel_x, SET_W)
     tn.draw.sprite('sp_button_name', 1, tx, my - 18)
-    local t = tabById(set_tab) or SET_TABS[1]
-    local name = t.custom and t.title or L(t.title, SET_TEXT[t.title])
-    tn.draw.text(name .. ' ' .. L('ui_menu_settings', 'Settings'), tx - 5, my - 17, nil, nil, 150, 'center')
-    tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, SET_W + TABW, set_h)
-    tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, set_h - 8)
+    local banner
+    if set_mod then
+      banner = set_mod.title
+    else
+      local t = tabById(set_tab) or SET_TABS[1]
+      banner = (t.custom and t.title or L(t.title, SET_TEXT[t.title])) .. ' ' .. L('ui_menu_settings', 'Settings')
+    end
+    tn.draw.text(banner, tx - 5, my - 17, nil, nil, 150, 'center')
+    tn.draw.slice('sp_tooltip', 2, mx + 1 - tabw(), my, SET_W + tabw(), set_h)
+    if not set_mod then tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, set_h - 8) end
+    if set_mod and entryNeedsRestart(set_mod.entry) then drawRestartNote(mx + 8, my + set_h - 16) end
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
     for i, e in ipairs(set_rows) do
       local r, ry = e.row, my + e.y
@@ -2390,13 +2231,14 @@ local function makeSettingsTabs()
         if r.right then tn.draw.text(L(r.right, ''), mx, ry, grey, nil, SET_W - 6, 'right') end
         tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + 12, 0, SET_W - 10, 1)
       elseif r.kind ~= 'language' then
-        tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey)
+        tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, LABEL_W, 'left')
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
-          tn.draw.text(tostring(rowValue(r)), mx + SET_A_X + 4, ry + 2, white, nil, 20, 'center')
+          local cy = ry + 2 + math.floor((e.h - SET_ROW) / 2)
+          tn.draw.text(tostring(rowValue(r)), mx + SET_A_X - 2, cy, white, nil, 24, 'center')
         end
         local nxt = set_rows[i + 1]
         if nxt and nxt.row.kind ~= 'header' then
-          tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + SET_ROW - 2, 0, SET_W - 10, 1)
+          tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + e.h - 2, 0, SET_W - 10, 1)
         end
       end
     end
@@ -2415,7 +2257,7 @@ local function makeSettingsTabs()
   local function placeSettings()
     local by = baseMenuY()
     if not set_menu or not by then return end
-    local rx = centredX(SET_W + TABW) + TABW
+    local rx = centredX(SET_W + tabw()) + tabw()
     if set_menu.rel_x ~= rx or set_menu.rel_y ~= by then set_menu:relative(rx, by) end
     if set_menu.back then
       local bx = buttonOff(set_menu.rel_x, SET_W)
@@ -2434,6 +2276,7 @@ local function makeSettingsTabs()
     if not set_menu then return end
     local c = game.g.controller.props
     set_key_wait = nil
+    set_mod = nil
     if tab_id == 'controls' then
       set_menu:close()
       c.controls:open()
@@ -2450,9 +2293,28 @@ local function makeSettingsTabs()
     set_menu:open()
   end
 
+  -- one mod's settings (its wrench in the Modding menu), in the same window
+  M.openModSettings = function(entry, title)
+    makeSettingsMenu()
+    if not set_menu then return end
+    set_key_wait = nil
+    set_mod = { entry = entry, title = title or entry.title }
+    placeSettings()
+    buildSettings()
+    placeSettings()
+    set_menu:open()
+  end
+
   leaveSettings = function()
     local c = game.g.controller.props
     set_key_wait = nil
+    if set_mod then
+      -- back to the Modding menu
+      set_mod = nil
+      if set_menu then set_menu:close() end
+      c.modding:open()
+      return
+    end
     if set_menu then set_menu:close() end
     if c.controls.is_open then
       c.controls:close()
@@ -2578,11 +2440,17 @@ M.load = function(id)
   registry()[(tostring(id):gsub('^mods/', ''))] = {
     title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
     items = {
-      { key = 'sell_bench', label = 'Hopert sells the Crafting Bench', type = 'toggle' },
-      { key = 'hide_local_mark', label = 'Hide the (!) on mods not from the Workshop', type = 'toggle' },
-      { key = 'hud_key', label = 'Hide HUD (photo mode)', type = 'key' },
-      { key = 'inv_first', label = 'New items fill the inventory before the hotbar', type = 'toggle' },
-      { key = 'auto_refill', label = 'Refill a used-up hotbar slot from the inventory', type = 'toggle' },
+      { key = 'sell_bench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
+        tip = 'Hopert sells the Crafting Bench (Machines tab) once a mod has put recipes on it. Benches you have already placed always work.' },
+      { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
+        tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
+      { key = 'hud_key', label = 'Photo Mode', type = 'key',
+        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or Escape, to bring them back.' },
+      { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice',
+        options = { { value = false, label = 'Hotbar' }, { value = true, label = 'Inventory' } },
+        tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
+      { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle',
+        tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
     },
     changed = function(key)
       if key == 'sell_bench' then reloadShops() end
@@ -2646,7 +2514,6 @@ M.step = function(dt)
   stepPause()
   stepSettings()
   patchHotbar()           -- the player (and its slots) is made again when a save loads
-  hideModdingUnderPanel()
   for k, v in pairs(flash) do
     flash[k] = v - dt
     if flash[k] <= 0 then flash[k] = nil end
@@ -2658,12 +2525,6 @@ M.draw = function(kind)
     love.graphics.push('all')
     love.graphics.setShader()
     M.drawSettingsTooltip()
-    love.graphics.pop()
-  end
-  if kind == 'ui' and panel then
-    love.graphics.push('all')
-    love.graphics.setShader()
-    drawSettingsPanel()
     love.graphics.pop()
   end
 end

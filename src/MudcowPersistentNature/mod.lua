@@ -295,10 +295,14 @@ M.load = function(id)
     end
   end
   mudcowSettings(id, 'Mudcow Persistent Nature', cfg, {
-    { key = 'insects_stay', label = 'Insects stay off-screen', type = 'toggle' },
-    { key = 'mushrooms_stay', label = 'Mushrooms stay', type = 'toggle' },
-    { key = 'nearby_radius', label = 'Insect spawn radius', type = 'number', min = 160, max = 1600, step = 80 },
-    { key = 'max_insects', label = 'Max insects', type = 'number', min = 50, max = 2000, step = 50 },
+    { key = 'insects_stay', label = 'Insects stay off-screen', type = 'toggle',
+      tip = 'Insects no longer vanish when they leave the screen.' },
+    { key = 'mushrooms_stay', label = 'Mushrooms stay', type = 'toggle',
+      tip = 'Wild mushrooms stay through world swaps, sleep and reloading.' },
+    { key = 'nearby_radius', label = 'Insect spawn radius', type = 'number', min = 160, max = 1600, step = 80,
+      tip = 'Only insects this close to you count toward the spawn limits, so new ones keep appearing around you.' },
+    { key = 'max_insects', label = 'Max insects', type = 'number', min = 50, max = 2000, step = 50,
+      tip = 'Most insects kept in the world. Past this, the ones farthest from you are removed.' },
   })
   patchInsects()
   patchMushrooms()

@@ -47,73 +47,6 @@ tn.internals.view = { draw_x=0, draw_y=0 }; tn.highlighted = tn.highlighted or {
 row1.x, row1.y, row1.id = 0, 0, 5; row1.props.mod.title='T'; row1.props.mod.author='A'
 row1.scripts.draw(row1)
 menu.scripts.draw(menu, 10, 10, true); menu.scripts.draw(menu, 10, 10, false)
-menu.x, menu.y = 100, 40
-menu.back.x, menu.back.y, menu.back.props = 100 + menu.back.ox, 40 + 241, {}   -- the game keeps x/y = menu + offset
-gear[1].scripts.click()
--- the Modding menu underneath can't be hovered while the panel is open
-local link_off = { visible=false }   -- hidden by the game itself (no folder path)
-menu.back.visible = true
-menu.ui = { menu.back, link_off }
-Q.step(0.01)
-assert(menu.back.visible == false, 'Back still hoverable under the settings panel')
-Q.draw('ui')
--- click the first toggle (insects_stay): rows at pnl_y+8, main rect right-52
-local px = 100+1; local py = 40; local W = 236
-G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+3
-game.event.mouse('pressed',0,0,1)
-local saved = H.store['mudcow_settings_MudcowPersistentNature.json']
-assert(saved and saved.insects_stay == false, 'toggle not saved')
--- number +: max_insects (row 4)
-G.mouse.x, G.mouse.y = px+W-10-13+4, py+10+3*18+3
-game.event.mouse('pressed',0,0,1)
-assert(H.store['mudcow_settings_MudcowPersistentNature.json'].max_insects == 450, 'number not changed')
-game.event.key('escape')
-Q.step(0.01)
-assert(menu.back.visible == true, 'Back not restored after the panel closed')
-assert(link_off.visible == false, 'restored something the game had hidden')
-print('panel hides menu ok')
--- the panel's Back is hoverable / clickable over its whole drawn size (slice + 5):
--- its bottom edge (y +16 of 18) closes the panel
-gear[1].scripts.click()
-Q.step(0.01)
-assert(menu.back.visible == false, 'panel did not reopen')
-local bx = 100 + math.floor((236 - 145) / 2)
-G.mouse.x, G.mouse.y = bx + 147, 40 + 241 + 16
-game.event.mouse('pressed',0,0,1)
-Q.step(0.01)
-assert(menu.back.visible == true, 'bottom edge of the panel Back did not close it')
-print('panel back hitbox ok')
--- long labels wrap before the control; the row grows and the rows below move down
-local entry = game.g.mudcow.settings['MudcowPersistentNature']
-local old_label = entry.items[1].label
-entry.items[1].label = string.rep('x', 40)          -- 240 px with 6 px glyphs: 2 lines in 160
-tn.internals.font_char_active = {
-  getHeight = function() return 10 end,
-  getLineHeight = function() return 1 end,
-  getWrap = function(self, text, w)
-    local n = math.max(1, math.ceil(#text * 6 / w)); local t = {}
-    for i = 1, n do t[i] = 'l' end
-    return w, t
-  end,
-}
-gear[1].scripts.click()
-local before = H.store['mudcow_settings_MudcowPersistentNature.json']
-local ins, mush = before.insects_stay, before.mushrooms_stay
--- row 1 is 28 tall, its ON button centred (5 down); row 2 starts at 28
-G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+28+3
-game.event.mouse('pressed',0,0,1)
-assert(H.store['mudcow_settings_MudcowPersistentNature.json'].mushrooms_stay == not mush, 'row below a wrapped label did not move down')
-assert(H.store['mudcow_settings_MudcowPersistentNature.json'].insects_stay == ins, 'click hit the wrapped row instead')
-G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+5+3
-game.event.mouse('pressed',0,0,1)
-assert(H.store['mudcow_settings_MudcowPersistentNature.json'].insects_stay == not ins, 'centred button on the wrapped row not hit')
-Q.draw('ui')
-game.event.key('escape')
-entry.items[1].label = old_label
-tn.internals.font_char_active = nil
-print('settings label wrap ok')
-G.mouse.x, G.mouse.y = 0,0
-game.event.mouse('pressed',0,0,1)  -- panel closed: passes through
 -- reload applies saved values
 local W2 = loadMod('' .. MODS .. '/MudcowPersistentNature/mod.lua','mods/MudcowPersistentNature')
 -- vanilla fix: cards scrolled out of the list window (y 77..231) get no hover,
@@ -144,26 +77,6 @@ G.mods[3].active = false
 assert(menuNote(), 'no note after a mod was switched off')
 G.mods[3].active = true
 assert(not menuNote(), 'note stayed after the change was undone')
-local pn = game.g.mudcow.settings['MudcowPersistentNature']
-pn.items[2].restart = true                      -- mushrooms_stay needs a restart
-menu:call('refresh')                            -- the reload above registered a new entry
-local pgear
-for _,row in ipairs(menu.mods) do for _,bt in ipairs(row.props.buttons) do if bt.type=='mudcow_settings' and row.props.mod.id=='MudcowPersistentNature' then pgear=bt end end end
-pgear.scripts.click()
-assert(not panelNote(), 'panel note before any change')
-local mush0 = pn.cfg.mushrooms_stay
-G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+18+3
-game.event.mouse('pressed',0,0,1)
-assert(pn.cfg.mushrooms_stay == not mush0, 'mushrooms toggle not clicked')
-assert(panelNote() and menuNote(), 'no note after a restart setting changed')
-game.event.mouse('pressed',0,0,1)
-assert(not panelNote() and not menuNote(), 'note stayed after the setting was put back')
-G.mouse.x, G.mouse.y = px+W-10-52+5, py+10+3   -- a setting without restart: no note
-game.event.mouse('pressed',0,0,1)
-assert(not panelNote(), 'note for a setting that needs no restart')
-game.event.mouse('pressed',0,0,1)
-game.event.key('escape')
-pn.items[2].restart = nil
 tn.draw.text = orig_text
 print('restart note ok')
 -- Core setting: hide the yellow (!) on mods not from the Workshop
@@ -251,7 +164,7 @@ tn.class.menu = { new = function() return omenu() end }
 local made_btns = {}
 game.class.controller = {}
 function game.class.controller:createButton(x, y, m, props)
-  local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type }
+  local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type, reposition = function(self, nx, ny) self.ox, self.oy = nx, ny end }
   table.insert(made_btns, b)
   return b
 end
@@ -343,19 +256,6 @@ G.highlighted_obj = nil; G.game_state = 'HOME'
 Q.step(0.01)
 love.keyboard.isDown = orig_isdown
 G.paused = false; G.game_savequit = false
--- a mod settings window open in game: button releases still reach the game
--- (it clears its "mouse held" flag on release)
-G.game_state = 'GAME'
-menu:call('refresh')
-for _,row in ipairs(menu.mods) do for _,bt in ipairs(row.props.buttons) do if bt.type=='mudcow_settings' and row.props.mod.id=='MudcowPersistentNature' then bt.scripts.click() end end end
-_MOUSE = {}
-G.mouse.x, G.mouse.y = 0, 0
-game.event.mouse('pressed', 0, 0, 1)
-game.event.mouse('released', 0, 0, 1)
-assert((_MOUSE.pressed or 0) == 0, 'press went through the settings window')
-assert(_MOUSE.released == 1, 'release swallowed by the settings window (mouse stays held)')
-game.event.key('escape')
-G.game_state = 'HOME'
 -- tabbed Settings: replaces the game's Settings and Accessibility windows
 local menus_made = {}
 tn.class.menu = { new = function(self, x, y, w, h, spr, a, b, id) local m = omenu(); m.ui_id = id; menus_made[id] = m; return m end }
@@ -455,5 +355,78 @@ assert(not SM.is_open, 'Back did not leave Settings in game')
 G.game_state = 'HOME'; G.paused = false
 G.mudcow.settings.TestMod = nil; G.mudcow.settings_tabs.TestTab = nil
 print('settings tabs ok')
+-- a mod's wrench opens its settings in the same window: no tabs, (?) help,
+-- tick / cross, wrapped labels; Back / Escape return to the Modding menu
+menu.open = function(self) self.is_open = true end
+menu.close = function(self) self.is_open = false end
+menu.is_open = true
+G.game_state = 'HOME'
+G.mods = { { id='MudcowPersistentNature', active=true, valid=true }, { id='MudcowCore', active=true, valid=true } }
+menu:call('refresh')
+local function gearOf(id)
+  for _,row in ipairs(menu.mods) do for _,bt in ipairs(row.props.buttons) do if bt.type=='mudcow_settings' and row.props.mod.id==id then return bt end end end
+end
+tn.internals.font_char_active = {
+  getHeight = function() return 10 end,
+  getLineHeight = function() return 1 end,
+  getWrap = function(self, text, w)
+    local n = math.max(1, math.ceil(#text * 6 / w)); local t = {}
+    for i = 1, n do t[i] = 'l' end
+    return w, t
+  end,
+}
+local pn = G.mudcow.settings['MudcowPersistentNature']
+local old_label = pn.items[1].label
+pn.items[1].label = string.rep('x', 40)    -- 240 px: two lines in 168
+gearOf('MudcowPersistentNature').scripts.click()
+assert(not menu.is_open and SM.is_open, 'wrench did not open the settings window')
+assert(#live('mudcow_set_tab', SM) == 0, 'tabs shown for a mod')
+local ph = live('mudcow_set_help', SM)
+assert(#ph == 4, 'help buttons: ' .. #ph)
+assert(ph[2].oy - ph[1].oy == 21 + 10 - 5, 'row below a wrapped label not moved down: ' .. (ph[2].oy - ph[1].oy))
+assert(ph[1].scripts.tooltip().desc ~= '', 'no help text')
+local pb = live('mudcow_set_btn', SM)
+pb[2].scripts.click()   -- insects_stay: cross
+assert(H.store['mudcow_settings_MudcowPersistentNature.json'].insects_stay == false, 'toggle not saved')
+local mi = pn.cfg.max_insects
+pb[8].scripts.click()   -- max_insects: +
+assert(pn.cfg.max_insects == mi + 50, 'number not changed')
+-- restart note in the window for a restart = true setting
+local NOTE2 = 'Restart the game to apply mod changes.'
+pn.items[2].restart = true
+local seen_note = false
+local ot = tn.draw.text
+pb[4].scripts.click()   -- mushrooms_stay: cross
+tn.draw.text = function(t) if t == NOTE2 then seen_note = true end end
+SM.scripts.draw(SM, 0, 0, true)
+tn.draw.text = ot
+assert(seen_note, 'no restart note after a restart setting changed')
+pb[3].scripts.click()   -- put it back
+pn.items[2].restart = nil
+-- Escape: back to the Modding menu
+local oid = love.keyboard.isDown
+love.keyboard.isDown = function(k) return k == 'escape' end
+game.event.key('escape')
+love.keyboard.isDown = oid
+assert(not SM.is_open and menu.is_open, 'Escape did not return to the Modding menu')
+pn.items[1].label = old_label
+-- Core's own settings: Inventory Fill Priority switches Hotbar / Inventory
+gearOf('MudcowCore').scripts.click()
+local core_set = G.mudcow.settings.MudcowCore
+local choices = {}
+for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.sprite_id == 'sp_button_controls_l' then table.insert(choices, b) end end
+local choice = choices[2]   -- [1] is the Photo Mode key, [2] the fill priority
+assert(choice, 'no choice button')
+local before = core_set.cfg.inv_first
+choice.scripts.click()
+assert(core_set.cfg.inv_first == not before, 'choice did not switch')
+choice.scripts.click()
+assert(core_set.cfg.inv_first == before, 'choice did not switch back')
+local back2 = nil
+for _, x in ipairs(made_btns) do if x.type == 'mudcow_set_back' then back2 = x end end
+back2.scripts.click()
+assert(menu.is_open and not SM.is_open, 'Back did not return to the Modding menu')
+tn.internals.font_char_active = nil
+print('mod settings window ok')
 print('pause menu ok')
 print('settings ok')

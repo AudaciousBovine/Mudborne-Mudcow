@@ -615,9 +615,12 @@ M.load = function(id)
     end
   end
   mudcowSettings(id, 'Mudcow Renovation', cfg, {
-    { key = 'give_key', label = 'Spawn tools key', type = 'key' },
-    { key = 'world_floors', label = 'Hammer lifts map floors', type = 'toggle' },
-    { key = 'restore_on_sleep', label = 'Restore props + floors on next sleep', type = 'toggle' },
+    { key = 'give_key', label = 'Spawn tools key', type = 'key',
+      tip = 'Key that gives you all four Renovation tools.' },
+    { key = 'world_floors', label = 'Hammer lifts map floors', type = 'toggle',
+      tip = "The Renovator's Hammer can also lift the floors that came with the map, not only ones you placed." },
+    { key = 'restore_on_sleep', label = 'Restore props + floors on next sleep', type = 'toggle',
+      tip = 'Next time you sleep, every prop and map floor you took is put back. Turns itself off afterwards.' },
   })
   settings_file = 'mudcow_settings_' .. tostring(id):gsub('^mods/', '') .. '.json'
   setupProps(id)
