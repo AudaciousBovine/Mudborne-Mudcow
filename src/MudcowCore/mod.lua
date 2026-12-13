@@ -1725,7 +1725,7 @@ BUTTON.STYLE = {
   green = { awake = { C('203036'), C('65A179'), C('4B8072') }, dream = { C('101F2B'), C('6C4991'), C('5D4187') } },
   invalid = { awake = { C('203036'), C('B65A70'), C('8C3B52') }, dream = { C('101F2B'), C('B65A70'), C('8C3B52') } },
 }
-BUTTON.PROMPT_H = 19     -- a button with a prompt: 13-tall keycap, a row of body above and below
+BUTTON.PROMPT_H = 19     -- every button Core draws, prompt or not (they match: her call): a 13-tall keycap with a row of body above and below
 
 local slice_quads = {}
 local function sliceQuads(id)
@@ -1787,7 +1787,7 @@ function KEYS.adoptButton(ui, style, prompt)
   local w = slice and (slice.width + 5) or ui.width or 68
   local h = slice and (slice.height + 5) or ui.height or 18
   ui.scripts.draw = function(self, x, y)
-    local bh = self.mudcow_prompt and math.max(h, BUTTON.PROMPT_H) or h
+    local bh = math.max(h, BUTTON.PROMPT_H)
     if self.bbox then
       self.bbox.l, self.bbox.t, self.bbox.r, self.bbox.b, self.bbox.w, self.bbox.h = 0, 0, w - 1, bh - 1, w, bh
     end
