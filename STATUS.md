@@ -24,7 +24,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 ## After that (one small update at a time)
 
 - Renovation: "Use vanilla tools" toggle (off by default, renames vanilla tools, no shop recipes when on) and remove the F8 give-all. Confirm the rename names first.
-- Core updates, each its own small release: hopping, movable UI / upward hotbar, inventory-first pickups, hotbar auto-refill (exact item only), bug release (left-click), 6-ingredient shop layout + Buy/Sell/Craft button, book registry + growing/reorderable book bar, Mudcow Handbook.
+- Core updates, each its own small release: hopping, movable UI / upward hotbar, bug release (left-click), 6-ingredient shop layout + Buy/Sell/Craft button, book registry + growing/reorderable book bar, Mudcow Handbook.
 - New mods (planning only): MudcowTalents (working name), MudcowFamiliars, MudcowDeeperMud (the balancing overhaul). Details in `docs/IDEAS.md`.
 
 ## Open questions
@@ -42,3 +42,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-12 (Code, later): Core got its own settings (wrench is back on Core): Hopert sells the Crafting Bench (off by default; placed benches always work), hide the yellow (!) on local mods, Hide HUD key (F1) toggling the game's photo mode (frog hides too, Esc leaves it). Tests pass; she checked all three in game.
 - 2026-12-12 (Code, later): Menu centring in Core: Settings, Controls, Accessibility, Achievements and Modding share Settings' top edge and are centred on their panels (title + pause). Title screen and save slots untouched. Tests pass; needs an in-game check.
 - 2026-12-12 (Code, later): Pause menu in Core: Escape in game opens a title-menu copy without the logo (Resume, Settings, Achievements, Modding, Save & Quit); submenus return to it. Tests pass; needs an in-game check.
+- 2026-12-12 (Code, later): Inventory first (pickups and shift-clicks fill 11-30 before the hotbar; hotbar stacks with room still topped up) and hotbar auto refill (exact item, most worn tool first), both Core settings, on by default. Tests pass; needs an in-game check.

@@ -1,0 +1,153 @@
+-- inventory first (pickups and shift-clicks fill slots 11-30 before the hotbar)
+-- and hotbar auto refill (same item from the inventory, most worn tool first)
+local G = game.g
+local H = _H
+game.event.key = function() end
+game.event.mouse = function() end
+game.world.saveSettings = function() end
+G.input = setmetatable({ config = { UP = { 'w', '' } }, mode = 1 }, tn.class.input)
+G.audio = { call = function() end }
+G.controller = { props = {} }
+G.slot_max = 999
+G.dictionary.log = { oid = 'log' }
+G.dictionary.reeds = { oid = 'reeds' }
+G.dictionary.axe1 = { oid = 'axe1', singular = true }
+
+-- player slots with the game's slot methods (set / clear / incr / decr / use)
+local function slot(index)
+  local s = { props = { item = '', count = 0, stats = {}, type = index == 1 and 'none' or '', index = index }, scripts = {} }
+  function s:call(name, ...) return self.scripts[name](self, ...) end
+  s.scripts.set = function(self, item, count, stats) self.props.item, self.props.count, self.props.stats = item, count or 0, stats or {} end
+  s.scripts.clear = function(self) self.props.item, self.props.count, self.props.stats = '', 0, {} end
+  s.scripts.incr = function(self, n) self.props.count = self.props.count + n end
+  s.scripts.decr = function(self, n)
+    n = n or 1
+    if self.props.count > 0 then
+      self.props.count = self.props.count - n
+      if self.props.count <= 0 then self.props.item, self.props.count, self.props.stats = '', 0, {} end
+    end
+  end
+  s.scripts.use = function(self, n)
+    n = n or 1
+    if self.props.stats.hp then
+      self.props.stats.hp = self.props.stats.hp - n
+      if self.props.stats.hp <= 0 then self:call('clear') end
+    end
+  end
+  return s
+end
+local pmenu = { slots = {} }
+for i = 1, 30 do pmenu.slots[i] = slot(i) end
+G.player = { menu = pmenu, props = {} }
+local S = pmenu.slots
+
+-- the game's addSlot, cut down: top up matching stacks, then the first free slot
+game.ui.addSlot = function(src, menu, range, fake, use_output)
+  local a, b = 1, #menu.slots
+  if range then a, b = range[1], range[2] end
+  local item, count, stats = src.props.item, src.props.count, src.props.stats
+  local added = false
+  for m = a, b do
+    local ms = menu.slots[m]
+    if ms.props.item == item and G.dictionary[item].singular ~= true and ms.props.count < G.slot_max then
+      local allowed = G.slot_max - ms.props.count
+      if count > allowed then ms:call('set', item, G.slot_max); count = count - allowed; added = true
+      else ms:call('incr', count); count = 0; added = true; break end
+    end
+  end
+  for m = a, b do
+    local ms = menu.slots[m]
+    if ms.props.item == '' and not added and ms.props.type == '' then
+      ms:call('set', item, count, stats); added = true; count = 0; break
+    end
+  end
+  if fake == nil then
+    if count == 0 then if added then src:call('clear') end else src:call('set', item, count) end
+  else
+    return count, added
+  end
+end
+
+local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
+Q.step(0.01)
+local function clearAll() for i = 1, 30 do S[i]:call('clear') end end
+local function pickup(item, count, stats)
+  local src = { props = { item = item, count = count, stats = stats or {} } }
+  return game.ui.addSlot(src, pmenu, { 1, 30 }, true)
+end
+
+-- a new item goes to the inventory, not the hotbar
+clearAll()
+pickup('log', 5)
+assert(S[11].props.item == 'log' and S[11].props.count == 5 and S[2].props.item == '', 'pickup went to the hotbar')
+-- a hotbar stack with room is still topped up first
+clearAll()
+S[3]:call('set', 'reeds', 4)
+pickup('reeds', 6)
+assert(S[3].props.count == 10 and S[11].props.item == '', 'hotbar stack not topped up')
+-- an inventory stack is topped up too
+clearAll()
+S[15]:call('set', 'log', 2)
+pickup('log', 3)
+assert(S[15].props.count == 5 and S[11].props.item == '', 'inventory stack not topped up')
+-- a tool (count 0) goes to the inventory
+clearAll()
+local c, added = pickup('axe1', 0, { hp = 50, mhp = 100 })
+assert(added and S[11].props.item == 'axe1' and S[11].props.stats.hp == 50, 'tool not put in the inventory')
+-- full inventory: the hotbar takes it
+clearAll()
+for i = 11, 30 do S[i]:call('set', 'axe1', 0, { hp = 1 }) end
+pickup('log', 7)
+assert(S[2].props.item == 'log' and S[2].props.count == 7, 'full inventory: hotbar not used')
+-- a shift-click (not fake, no range): the source slot is cleared
+clearAll()
+local chest = slot(1); chest.props.type = ''
+chest:call('set', 'log', 9)
+game.ui.addSlot(chest, pmenu)
+assert(S[11].props.count == 9 and chest.props.item == '', 'shift-click: not moved / source not cleared')
+-- the hotbar toggle (range 1-10 or 11-30) is left to the game
+clearAll()
+local hs = slot(12); hs:call('set', 'log', 3)
+game.ui.addSlot(hs, pmenu, { 1, 10 })
+assert(S[2].props.item == 'log', 'hotbar toggle changed')
+-- other menus are untouched
+local other = { slots = { slot(2), slot(3) } }
+local o = { props = { item = 'log', count = 1, stats = {} } }
+game.ui.addSlot(o, other, nil, true)
+assert(other.slots[1].props.item == 'log', 'other menu changed')
+-- setting off: the game's order
+G.mudcow.settings.MudcowCore.cfg.inv_first = false
+clearAll(); pickup('log', 1)
+assert(S[2].props.item == 'log', 'setting off still fills the inventory first')
+G.mudcow.settings.MudcowCore.cfg.inv_first = true
+print('inventory first ok')
+
+-- auto refill: a stack runs out, the same item comes in from the inventory
+clearAll()
+S[4]:call('set', 'log', 1)
+S[20]:call('set', 'log', 30)
+S[4]:call('decr')
+assert(S[4].props.item == 'log' and S[4].props.count == 30 and S[20].props.item == '', 'stack not refilled')
+-- a tool breaks: the most worn spare comes in, a different tool never does
+clearAll()
+S[5]:call('set', 'axe1', 0, { hp = 1, mhp = 100 })
+S[12]:call('set', 'axe1', 0, { hp = 80, mhp = 100 })
+S[13]:call('set', 'axe1', 0, { hp = 20, mhp = 100 })
+S[14]:call('set', 'axe2', 0, { hp = 5, mhp = 100 })
+S[5]:call('use')
+assert(S[5].props.item == 'axe1' and S[5].props.stats.hp == 20 and S[13].props.item == '' and S[12].props.item == 'axe1', 'most worn tool not swapped in')
+-- not empty yet: nothing moves
+S[5]:call('use')
+assert(S[5].props.stats.hp == 19 and S[12].props.item == 'axe1', 'refilled a slot that was not empty')
+-- nothing to refill from
+clearAll()
+S[6]:call('set', 'reeds', 1)
+S[6]:call('decr')
+assert(S[6].props.item == '', 'refilled from nothing')
+-- setting off
+G.mudcow.settings.MudcowCore.cfg.auto_refill = false
+S[6]:call('set', 'log', 1); S[20]:call('set', 'log', 5)
+S[6]:call('decr')
+assert(S[6].props.item == '' and S[20].props.count == 5, 'refilled with the setting off')
+G.mudcow.settings.MudcowCore.cfg.auto_refill = true
+print('auto refill ok')

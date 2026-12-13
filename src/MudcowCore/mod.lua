@@ -69,6 +69,8 @@ local core_cfg = {
   sell_bench = false,        -- Hopert sells the Crafting Bench
   hide_local_mark = false,   -- no yellow (!) on mod cards not from the Workshop
   hud_key = 'f1',            -- toggles the game's photo mode ('' = off)
+  inv_first = true,          -- new items fill the inventory before the hotbar
+  auto_refill = true,        -- a used-up hotbar slot is refilled from the inventory
 }
 
 -- the game's own photo mode (the /photo dev command): hides the HUD, cursor,
@@ -1753,6 +1755,114 @@ local function hideModdingUnderPanel()
 end
 
 ----------------------------------------------------------------------------
+-- player inventory: slot 1 is the empty hand, 2-10 the hotbar, 11-30 the
+-- inventory rows (hidden until opened)
+----------------------------------------------------------------------------
+
+local HOTBAR = { 2, 10 }
+local INVENTORY = { 11, 30 }
+
+local function playerSlots()
+  local p = game.g.player
+  return p and p.menu and p.menu.slots
+end
+
+-- inventory first: items added to the player (pickups, shift-clicks from other
+-- menus) top up a hotbar stack that has room, as before; otherwise they go into
+-- the inventory, and only what doesn't fit there goes to the hotbar.
+local function stackable(item)
+  local def = game.g.dictionary[item]
+  return (def and def.singular ~= true) or item:find('hmushroom') ~= nil or item:find('hpowder') ~= nil
+end
+
+local function patchAddSlot()
+  local orig = game.ui and game.ui.addSlot
+  if not orig or game.ui.mudcow_inv_first then return end
+  game.ui.mudcow_inv_first = true
+  game.ui.addSlot = function(slot, menu, range, fake, use_output)
+    local slots = playerSlots()
+    local whole = range == nil or (range[1] <= 1 and range[2] >= 30)
+    if not core_cfg.inv_first or not slots or menu ~= game.g.player.menu or not whole
+      or not slot or not slot.props or (slot.props.item or '') == '' then
+      return orig(slot, menu, range, fake, use_output)
+    end
+    local item, stats = slot.props.item, slot.props.stats
+    -- a hotbar stack with room: keep the game's order (top up first)
+    if stackable(item) then
+      for i = HOTBAR[1], HOTBAR[2] do
+        local s = slots[i]
+        if s and s.props.item == item and s.props.count < (game.g.slot_max or 999) then
+          return orig(slot, menu, range, fake, use_output)
+        end
+      end
+    end
+    local count, added = orig(slot, menu, INVENTORY, true, use_output)
+    if not added or count > 0 then
+      local rest = { props = { item = item, count = count, stats = stats } }
+      local c2, a2 = orig(rest, menu, HOTBAR, true, use_output)
+      count, added = c2, added or a2
+    end
+    if fake ~= nil then return count, added end
+    -- like the game: clear the source when it all went in, else leave the rest
+    if count == 0 then
+      if added then slot:call('clear') end
+    else
+      slot:call('set', item, count)
+    end
+  end
+end
+
+-- auto refill: when a hotbar stack runs out or a tool breaks, the same item
+-- (exact id) moves in from the inventory; for tools the most worn one first
+local function refillFrom(item)
+  local slots = playerSlots()
+  local best = nil
+  for i = INVENTORY[1], INVENTORY[2] do
+    local s = slots[i]
+    if s and s.props.item == item then
+      local hp = s.props.stats and s.props.stats.hp
+      if not best then
+        best = s
+      elseif hp and ((best.props.stats and best.props.stats.hp) or math.huge) > hp then
+        best = s
+      end
+      if not hp then break end   -- a plain stack: the first one will do
+    end
+  end
+  return best
+end
+
+local function refill(slot, item)
+  if not core_cfg.auto_refill or item == '' or slot.props.item ~= '' then return end
+  local src = refillFrom(item)
+  if not src then return end
+  slot:call('set', item, src.props.count, copy(src.props.stats or {}))
+  src:call('clear')
+end
+
+local function patchHotbar()
+  local slots = playerSlots()
+  if not slots then return end
+  for i = HOTBAR[1], HOTBAR[2] do
+    local s = slots[i]
+    if s and s.scripts and not s.mudcow_refill then
+      s.mudcow_refill = true
+      for _, name in ipairs({ 'decr', 'use' }) do
+        local orig = s.scripts[name]
+        if orig then
+          s.scripts[name] = function(self, ...)
+            local before = self.props.item
+            local res = orig(self, ...)
+            refill(self, before or '')
+            return res
+          end
+        end
+      end
+    end
+  end
+end
+
+----------------------------------------------------------------------------
 -- pause menu: Escape in game opens a copy of the title menu (logo, Resume,
 -- Settings, Achievements, Modding, Save & Quit) instead of Settings. Settings,
 -- Achievements and Modding open as on the title screen, and their Back (or
@@ -1932,6 +2042,8 @@ M.load = function(id)
       { key = 'sell_bench', label = 'Hopert sells the Crafting Bench', type = 'toggle' },
       { key = 'hide_local_mark', label = 'Hide the (!) on mods not from the Workshop', type = 'toggle' },
       { key = 'hud_key', label = 'Hide HUD (photo mode)', type = 'key' },
+      { key = 'inv_first', label = 'New items fill the inventory before the hotbar', type = 'toggle' },
+      { key = 'auto_refill', label = 'Refill a used-up hotbar slot from the inventory', type = 'toggle' },
     },
     changed = function(key)
       if key == 'sell_bench' then reloadShops() end
@@ -1964,6 +2076,7 @@ M.load = function(id)
   end
   loadShops()
   patchShops()
+  patchAddSlot()
   return true
 end
 
@@ -1987,6 +2100,7 @@ M.step = function(dt)
   layoutModdingMenu()
   layoutVanillaMenus()
   stepPause()
+  patchHotbar()           -- the player (and its slots) is made again when a save loads
   hideModdingUnderPanel()
   for k, v in pairs(flash) do
     flash[k] = v - dt
