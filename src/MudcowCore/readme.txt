@@ -36,9 +36,32 @@ I use [b]Claude AI[/b] with a subscription as a tool to do my research and help 
 [hr][/hr]
 
 [h1]Changelog[/h1]
-[h3]Mudcow Core v1[/h3]
+[h2]Mudcow Core v1.1.0[/h2]
+[h3]New Features[/h3]
+- Added Rebindable Photo Mode Hotkey [ F1 ]
+- Hotbar Auto-fill, refills a used up item from the inventory (Like tools)
+- Inventory Fill Priority, choose if picked up items go into the inventory or hotbar first
+- Gamepad Support + Full Gamepad Rewrite
+- Automatic Input Switching (Switches on a press of a button or key)
+- Rebindable Gamepad Actions
+- Redraw of Gamepad Glyphs
+- Use actions while on lily-pads (Theres bugs on them!)
+- Use Right Stick to target or place in a direction
+[h3]New Tweaks[/h3]
+- Updated Mod Icon
+- Settings Menu features tab categories with game settings sorted between them
+- Controls Menu features subtabs to sort and support more actions
+- Set Target Menu and Quick Stack Shortcut made into separate rebindable actions
+- Mod settings may integrate into the Settings menu
+- Pause Menu mimics Main Menu with all submenus accessible
+- Added Config to hide Non Workshop Mod Alert ( ! )
+- Added Config to enable/disable Crafting Bench for sale
+- Added Mouse Icons to Controls that support all mouse buttons
+[h3]New Fixes[/h3]
+- System Menus now keep their banners at the same spot keeping the menus centered at eye level
+- When System Menus are open world interaction and world hover tooltips are disabled
+[h2]Mudcow Core v1.0.0[/h2]
 - First Release
-
 [hr][/hr]
 
 [h1]Check Out The Whole Mudcow Suite![/h1]
