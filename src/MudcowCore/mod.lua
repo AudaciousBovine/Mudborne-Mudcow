@@ -268,6 +268,18 @@ function GLYPH.box(kind, token, small, state)
   return boxOf(resolve(kind, token, small, state))
 end
 
+-- where an input's art really is in its box: top offset and height. Her
+-- 13-tall glyphs (keycaps, mouse, face buttons, shoulders, + / - / menu /
+-- view) sit one pixel lower in the sheet than their box says (so they clear
+-- the letters below the line in a paragraph); the 14-tall ones (sticks,
+-- d-pad) don't. Used to centre an input exactly (buttons).
+function GLYPH.artTop(kind, token)
+  local r = resolve(kind, token)
+  local a = r.spr and GLYPH.ART[r.spr] or GLYPH.ART[KEYCAP[r.key or 's']]
+  if r.any then a = GLYPH.ART['sp_mudcow_mouse_any'] end
+  return (a[4] == 13) and 2 or 1, a[4]
+end
+
 -- the game's slot colours for waiting (awake green, dream purple, as the
 -- game's own sheets) and an error (red), swapped onto her keycap's colours
 local KEY_BODY, KEY_SHADE = { 0x40 / 255, 0x5B / 255, 0x66 / 255 }, { 0x30 / 255, 0x45 / 255, 0x4D / 255 }
@@ -1800,10 +1812,9 @@ function KEYS.adoptButton(ui, style, prompt)
     local gap = (gw > 0 and text) and 4 or 0
     local left = x + math.floor((w - ((gw > 0 and gw - 2 or 0) + gap + tw)) / 2)
     if gkind then
-      -- 13-tall art centred in the inside (ring + border each side); her
-      -- keycaps and mouse glyphs sit one pixel lower in their box
-      local art_top = (gkind == 'key') and 2 or 1
-      GLYPH.draw(gkind, token, left - 1, y + 2 + math.floor((bh - 4 - 13) / 2) - art_top)
+      -- the art centred in the inside (ring + border each side)
+      local art_top, art_h = GLYPH.artTop(gkind, token)
+      GLYPH.draw(gkind, token, left - 1, y + 2 + math.floor((bh - 4 - art_h) / 2) - art_top)
     end
     if text then
       local colour = hover and game.g.colors.font_white or (self.props.color or game.g.colors.font_lgrey)
