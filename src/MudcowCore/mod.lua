@@ -1695,14 +1695,16 @@ local function drawTaller(id, frame, x, y)
   return true
 end
 
--- the button is one pixel taller (her call: the keycap sits in its middle),
--- its hover box too; the prompt and the label are centred together
+-- a sprite button (Trade, Next / Claim) is one pixel taller, its hover box
+-- too (her call: the keycap sits in its middle); a sliced one (Back) already
+-- fits it. The prompt and the label are centred together
 function KEYS.markPrompt(ui, kind)
   if not ui or not ui.scripts then return end
   ui.mudcow_prompt = kind
   if ui.mudcow_prompt_draw then return end
   ui.mudcow_prompt_draw = true
-  if ui.bbox and ui.bbox.b then
+  local sliced = ui.props and ui.props.slice ~= nil
+  if not sliced and ui.bbox and ui.bbox.b then
     ui.bbox.b = ui.bbox.b + 1
     if ui.bbox.h then ui.bbox.h = ui.bbox.h + 1 end
   end
@@ -1719,9 +1721,8 @@ function KEYS.markPrompt(ui, kind)
       if id == self.sprite_id and select('#', ...) == 0 and drawTaller(id, f, sx, sy) then return end
       return spr(id, f, sx, sy, ...)
     end
-    tn.draw.slice = function(id, f, sx, sy, w, h, ...) return slice(id, f, sx, sy, w, h and h + 1, ...) end
-    U.with(function() tn.draw.sprite, tn.draw.slice = spr, slice; self.props.label = label end, draw, self, x, y, ...)
-    local bh = (self.height or 18) + 1
+    U.with(function() tn.draw.sprite = spr; self.props.label = label end, draw, self, x, y, ...)
+    local bh = (self.height or 18) + (sliced and 0 or 1)
     local bw = self.width or 0
     -- prompt and label centred together on the button
     local text = label and game.g.locale and game.g.locale[label]
@@ -1731,10 +1732,13 @@ function KEYS.markPrompt(ui, kind)
     local gap = text and 4 or 0
     local left = x + math.floor((bw - ((w - 2) + gap + tw)) / 2)
     -- her art's own top in its box: keycaps and mouse glyphs sit one pixel
-    -- lower. The button's inside starts 3 rows down (empty row, border) and is
-    -- bh - 4 tall: the 13-tall art centred in it (measured on her screenshot)
+    -- lower. A sprite button's inside starts 3 rows down (empty row, border)
+    -- and is bh - 4 tall; a sliced one's starts 1 down and is bh - 2 tall: the
+    -- 13-tall art centred in it (measured on her screenshots)
     local art_top = (gkind == 'key') and 2 or 1
-    GLYPH.draw(gkind, token, left - 1, y + 3 + math.floor((bh - 4 - 13) / 2) - art_top)
+    local inside_y, inside_h = 3, bh - 4
+    if sliced then inside_y, inside_h = 1, bh - 2 end
+    GLYPH.draw(gkind, token, left - 1, y + inside_y + math.floor((inside_h - 13) / 2) - art_top)
     if text then
       local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
       tn.draw.text(text, left + (w - 2) + gap, y + math.floor(bh / 2) - 6, colour)
