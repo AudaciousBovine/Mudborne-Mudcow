@@ -688,8 +688,8 @@ function CTRL.apply(cm, wide)
     for i, t in ipairs(CTRL.TABS) do
       local b = game.class.ui_button:new(8 + (i - 1) * 22, CTRL.TAB_Y, 'sp_mudcow_subslot', cm, 'mudcow_ctrl_tab')
       b.scripts.draw = function(self, x, y)
-        tn.draw.sprite('sp_mudcow_subslot', tn.highlighted.ui == self.id and 2 or 1, x, y)
-        if CTRL.tab == t.id then tn.draw.sprite('sp_hotslot', 1, x, y) end
+        local frame = (CTRL.tab == t.id) and 3 or (tn.highlighted.ui == self.id and 2 or 1)
+        tn.draw.sprite('sp_mudcow_subslot', frame, x, y)
         if tn.internals.sprites[t.icon] then tn.draw.sprite(t.icon, 1, x + 2, y + 2) end
       end
       b.scripts.click = function()
@@ -1690,8 +1690,10 @@ end
 local function patchModdingMenu(id)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
   tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
-  -- Controls subtab slots (normal, hovered) under the wrench
-  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 13, 20, 20, 2)
+  -- tab slots, 3 frames each (normal, hovered, selected): Settings tabs at
+  -- y 13, Controls subtabs at y 33
+  tn.class.sprite:new('sp_mudcow_maintab', 'mudcow_ui', 0, 13, 20, 20, 3)
+  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 33, 20, 20, 3)
   local menu = game.g.controller and game.g.controller.props.modding
   if not menu or menu.mudcow_patched then return end
   menu.mudcow_patched = true
@@ -2309,12 +2311,11 @@ local function makeSettingsTabs()
   -- tab buttons down the left of a window (ours or the Controls window)
   local function addTabs(menu, list)
     for i, t in ipairs(allTabs()) do
-      local ui = game.class.ui_button:new(TAB_X, TAB_Y + (i - 1) * TAB_STEP, 'sp_menu_slot', menu, 'mudcow_set_tab')
+      local ui = game.class.ui_button:new(TAB_X, TAB_Y + (i - 1) * TAB_STEP, 'sp_mudcow_maintab', menu, 'mudcow_set_tab')
       ui.scripts.draw = function(self, x, y)
         local cur = (set_menu and set_menu.is_open) and set_tab or 'controls'
-        -- an inventory slot (with its border), yellow frame when chosen
-      tn.draw.sprite('sp_menu_slot', tn.highlighted.ui == self.id and 4 or 3, x, y)
-      if cur == t.id then tn.draw.sprite('sp_hotslot', 1, x, y) end
+        -- her tab slot: normal, hovered or selected
+      tn.draw.sprite('sp_mudcow_maintab', (cur == t.id) and 3 or (tn.highlighted.ui == self.id and 2 or 1), x, y)
       local spr = t.icon
       if spr and not tn.internals.sprites[spr] then spr = 'sp_' .. spr .. '_item' end
       if spr and tn.internals.sprites[spr] then tn.draw.sprite(spr, 1, x + 2, y + 2) end
