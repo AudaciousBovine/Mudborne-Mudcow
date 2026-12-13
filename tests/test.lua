@@ -110,9 +110,10 @@ assert(not respawn.visible and not remaps_made[1].visible, 'Gameplay keys shown 
 D.setControlsTab('gameplay'); D.step(0.01)
 assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
 assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
--- the menu is the standard Settings size (218 tall): bottom buttons 7 below it
+-- the menu is the standard Settings size (218 tall): Reset Mappings 7 below it, then Back
 G.game_state='HOME'; D.step(0.01)
-assert(cm.input.oy == 225 and cm.reset.oy == 246 and cm.back.oy == 267, 'buttons not moved: '..tostring(cm.input.oy))
+assert(cm.input.visible == false, 'Use Gamepad still shown (input mode switches by itself)')
+assert(cm.reset.oy == 225 and cm.back.oy == 246, 'buttons not moved: '..tostring(cm.reset.oy))
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
 D.setControlsTab('inventory')

@@ -79,6 +79,15 @@ game.event.key = function(k)
     game.ui.quickStore({ oid = 'crate1' })
   end
 end
+-- the game's gamepad switch: gamepad mode while settings.joystick is connected
+G.settings.joystick = 'OLD'
+local seen_joystick = 'unset'
+game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick end }
+local pad_presses = 0
+game.event.gamepad = function(gtype, joystick, button)
+  pad_presses = pad_presses + 1
+  if button == 'a' then game.event.mouse('pressed', 0, 0, 1) end   -- the game fakes a click for A
+end
 local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 Q.step(0.01)
 local function clearAll() for i = 1, 30 do S[i]:call('clear') end end
@@ -181,3 +190,24 @@ G.highlighted_menu = nil
 game.ui.quickStore({ oid = 'crate1' })
 assert(stored == 2, 'HUD quick-stack button blocked')
 print('quickstack ok')
+
+-- input mode follows the last real press: a gamepad button -> gamepad mode with
+-- that controller; a key or mouse button -> keyboard mode (the controller hidden
+-- from the game's check); the A button's fake click doesn't count
+local pad = { getGUID = function() return 'PAD1' end }
+game.gamepad.findJoysticks()
+assert(seen_joystick == nil and G.settings.joystick == 'OLD', 'keyboard mode at start')
+game.event.gamepad('pressed', pad, 'a')
+assert(seen_joystick == 'PAD1', 'gamepad button did not switch to gamepad mode')
+game.gamepad.findJoysticks()
+assert(seen_joystick == 'PAD1', 'fake click from A switched back to keyboard')
+game.event.gamepad('released', pad, 'a')
+game.event.key('w')
+assert(seen_joystick == nil, 'key press did not switch to keyboard mode')
+game.event.gamepad('pressed', pad, 'b')
+assert(seen_joystick == 'PAD1', 'second gamepad press')
+game.event.mouse('pressed', 0, 0, 1)
+assert(seen_joystick == nil, 'mouse button did not switch to keyboard mode')
+game.event.mouse('released', 0, 0, 1)
+assert(G.settings.joystick == 'PAD1', 'chosen controller not kept')
+print('input switching ok')

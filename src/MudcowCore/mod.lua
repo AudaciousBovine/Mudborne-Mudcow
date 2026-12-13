@@ -62,6 +62,61 @@ local pauseEscape                  -- defined with the pause menu code below
 local worldBlocked                 -- defined with the pause menu code below
 local settingsEscape               -- defined with the tabbed Settings code below
 local CTRL                         -- Controls subtabs + Quickstack, defined with the Controls menu code below
+
+-- Input mode follows the last real press (her rule, 2026-12-12): a gamepad
+-- button switches to gamepad mode with that controller; a keyboard key or mouse
+-- button switches back. Stick or mouse movement and the wheel never switch.
+-- The game turns gamepad mode on while its chosen controller
+-- (settings.joystick) is connected, checked every step in
+-- game.gamepad.findJoysticks; Core only tells it which mode is wanted.
+local PAD = { want = 'kb', guid = nil, busy = false }
+function PAD.apply()
+  if game.gamepad and game.gamepad.findJoysticks and game.g.player and game.g.controller then
+    game.gamepad.findJoysticks()
+  end
+end
+function PAD.keyboard()
+  if PAD.busy or PAD.want == 'kb' then return end
+  PAD.want = 'kb'
+  PAD.apply()
+end
+function PAD.gamepad(joystick)
+  local guid = joystick and joystick.getGUID and joystick:getGUID()
+  if not guid or (PAD.want == 'pad' and PAD.guid == guid) then return end
+  PAD.want, PAD.guid = 'pad', guid
+  PAD.apply()
+end
+function PAD.patch()
+  if PAD.patched or not (game.gamepad and game.gamepad.findJoysticks and game.event.gamepad) then return end
+  PAD.patched = true
+  local find = game.gamepad.findJoysticks
+  game.gamepad.findJoysticks = function(...)
+    local s = game.g.settings
+    if PAD.want == 'pad' and PAD.guid then
+      s.joystick = PAD.guid
+      return find(...)
+    end
+    -- keyboard mode: hide the chosen controller from the game for this check
+    local saved = s.joystick
+    s.joystick = nil
+    local ok, res = pcall(find, ...)
+    s.joystick = saved
+    if not ok then error(res, 0) end
+    return res
+  end
+  local orig = game.event.gamepad
+  game.event.gamepad = function(gtype, joystick, button, ...)
+    -- a real button (the stick only makes presses once gamepad mode is on)
+    if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
+    -- anything the game does for this press (the A button fakes a left click)
+    -- is not a keyboard / mouse press
+    PAD.busy = true
+    local ok, res = pcall(orig, gtype, joystick, button, ...)
+    PAD.busy = false
+    if not ok then error(res, 0) end
+    return res
+  end
+end
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
 
@@ -276,6 +331,7 @@ local function patchEvents()
   -- keys
   local orig_key = game.event.key
   game.event.key = function(k, s, r)
+    PAD.keyboard()
     if binding then
       if k == 'escape' then
         binding = nil
@@ -333,6 +389,7 @@ local function patchEvents()
   -- mouse
   local orig_mouse = game.event.mouse
   game.event.mouse = function(mtype, x, y, btn, ...)
+    if mtype == 'pressed' then PAD.keyboard() end
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the
     -- engine still clicks the menus' buttons after this
@@ -486,7 +543,6 @@ function CTRL.patchQuickStore()
   end
 end
 local EXTRA_H = 36           -- two new rows: Ribbit + Tongue
-local VANILLA_BTN_Y = { input = 165, reset = 186, back = 207 }
 local menu_mx, menu_my = nil, nil
 local menu_layout = nil      -- 'wide' or 'vanilla'
 
@@ -751,11 +807,14 @@ local function layoutControlsMenu()
   end
   -- bottom buttons: same screen x as Settings' buttons (checked every step,
   -- since the menu moves on resize)
-  local bx = want == 'wide' and buttonOff(cm.rel_x, MENU_W) or 20
-  for _, name in ipairs({ 'input', 'reset', 'back' }) do
-    local b = cm[name]
-    local y = VANILLA_BTN_Y[name] + (want == 'wide' and (STD_H - 158) or 0)
-    if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
+  -- no Use Gamepad button: the input mode switches by itself (PAD)
+  if cm.input then cm.input.visible = false end
+  if want == 'wide' then
+    local bx = buttonOff(cm.rel_x, MENU_W)
+    for name, y in pairs({ reset = STD_H + 7, back = STD_H + 28 }) do
+      local b = cm[name]
+      if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
+    end
   end
 end
 
@@ -2784,6 +2843,7 @@ M.load = function(id)
   patchAddSlot()
   patchTooltip()
   CTRL.patchQuickStore()
+  PAD.patch()
   return true
 end
 
