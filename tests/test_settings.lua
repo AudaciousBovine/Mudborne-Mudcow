@@ -333,6 +333,39 @@ btns[7].scripts.click()   -- fullscreen tick (music -,+ sfx -,+ amb -,+ then ful
 assert(G.settings.fullscreen == true, 'fullscreen not set')
 Q.step(0.01)
 assert(btns[7].sprite_frame == 3 and btns[8].sprite_frame == 1, 'toggle frames not synced')
+-- gamepad: RB / LB cycle the main tabs (banner follows); the d-pad skips the tabs
+do
+  local pad = { getGUID = function() return 'PAD1' end }
+  local banner = nil
+  local ot = tn.draw.text
+  local function bannerNow()
+    banner = nil
+    tn.draw.text = function(t) if type(t) == 'string' and t:find(' Settings$') then banner = t end end
+    SM.scripts.draw(SM, 0, 0, true)
+    tn.draw.text = ot
+    return banner
+  end
+  assert(bannerNow() == 'General Settings', 'start tab: ' .. tostring(banner))
+  game.event.gamepad('pressed', pad, 'rightshoulder'); game.event.gamepad('released', pad, 'rightshoulder')
+  assert(bannerNow() == 'Gameplay Settings', 'RB did not go to the next tab: ' .. tostring(banner))
+  game.event.gamepad('pressed', pad, 'leftshoulder'); game.event.gamepad('released', pad, 'leftshoulder')
+  game.event.gamepad('pressed', pad, 'leftshoulder'); game.event.gamepad('released', pad, 'leftshoulder')
+  assert(bannerNow() == 'Accessibility Settings', 'LB did not wrap to the last tab: ' .. tostring(banner))
+  -- the d-pad: findUI never sees the tab buttons
+  local saw_tab = false
+  local of = game.ui.findUI
+  game.ui.findUI = function(menu, dir)
+    for _, u in ipairs(menu.ui or {}) do if u.visible ~= false and u.mudcow_tab_id then saw_tab = true end end
+    return nil
+  end
+  SM.ui = live('mudcow_set_tab', SM)
+  G.highlighted_ui = SM.ui[1]
+  SM.ui[1].getMenu = function() return SM end
+  game.event.gamepad('pressed', pad, 'dpdown'); game.event.gamepad('released', pad, 'dpdown')
+  assert(not saw_tab, 'the d-pad could still reach the tabs')
+  SM.ui = nil; game.ui.findUI = of
+  game.event.gamepad('pressed', pad, 'rightshoulder'); game.event.gamepad('released', pad, 'rightshoulder')
+end
 -- Accessibility from the game opens our Accessibility tab
 SM:close(); C.a11y.is_open = true
 Q.step(0.01)

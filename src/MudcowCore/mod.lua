@@ -2744,6 +2744,7 @@ local function makeSettingsTabs()
           tn.draw.sprite('sp_mudcow_subslot', frame, x, y)
           if tn.internals.sprites[t.icon] then tn.draw.sprite(t.icon, 1, x + 2, y + 2) end
         end
+        b.mudcow_subtab = true
         b.scripts.click = function()
           game.g.audio:call('play', 'click')
           PAD.wait = nil
@@ -3120,27 +3121,72 @@ local function makeSettingsTabs()
     if set_menu and set_menu.is_open then return set_menu, 'settings' end
     if pause_menu and pause_menu.is_open then return pause_menu, 'pause' end
   end
+  -- tabs and subtabs aren't d-pad targets (bumpers / triggers switch them)
+  local function isTab(u) return u.mudcow_tab_id ~= nil or u.mudcow_subtab == true end
   local function firstButton(menu, kind)
     if kind == 'pause' then return menu.resume end
-    local first = nil
     for _, u in ipairs(menu.ui or {}) do
-      if u.visible ~= false then
-        if not set_mod and u.mudcow_tab_id == set_tab then return u end
-        if not first and (u.type == 'mudcow_set_btn' or u.type == 'mudcow_set_tab') then first = u end
-      end
+      if u.visible ~= false and not u.destroyed and not isTab(u) and u.type == 'mudcow_set_btn' then return u end
     end
-    return first or menu.back
+    return menu.back
   end
+  -- the game's findUI over the menu's buttons, with the tabs left out
+  local function findNoTabs(menu, dir)
+    if not game.ui.findUI then return nil end
+    local hidden = {}
+    for _, u in ipairs(menu.ui or {}) do
+      if isTab(u) and u.visible ~= false then u.visible = false; table.insert(hidden, u) end
+    end
+    local ok, nxt = pcall(game.ui.findUI, menu, dir)
+    for _, u in ipairs(hidden) do u.visible = true end
+    if not ok then error(nxt, 0) end
+    return nxt
+  end
+  -- LB / RB: previous / next main tab; LT / RT: previous / next subtab
+  local function cycleTab(step, from)
+    local tabs = allTabs()
+    local i = 1
+    for n, t in ipairs(tabs) do if t.id == from then i = n end end
+    local t = tabs[(i - 1 + step) % #tabs + 1]
+    game.g.audio:call('play', 'click')
+    PAD.wait = nil
+    openSettings(t.id)
+  end
+  local function cycleSubtab(step)
+    if not (tabById(set_tab) or {}).pad then return end
+    local i = 1
+    for n, t in ipairs(PAD_SUBTABS) do if t.id == pad_subtab then i = n end end
+    pad_subtab = PAD_SUBTABS[(i - 1 + step) % #PAD_SUBTABS + 1].id
+    game.g.audio:call('play', 'click')
+    PAD.wait = nil
+    set_sig = nil   -- rebuild
+  end
+  local TAB_STEP_BTN = { leftshoulder = -1, rightshoulder = 1 }
+  local SUB_STEP_BTN = { triggerleft = -1, triggerright = 1 }
   local DIRS = { dpup = 'up', dpdown = 'down', dpleft = 'left', dpright = 'right',
     dpup2 = 'up', dpdown2 = 'down', dpleft2 = 'left', dpright2 = 'right' }
   local pad_held = {}
   PAD.nav = function(gtype, button)
     local menu, kind = ourMenu()
+    -- the Controls window opened from Settings: the bumpers move on from it
+    local c = game.g.controller and game.g.controller.props
+    if not menu and c and c.controls and c.controls.is_open and TAB_STEP_BTN[button] then
+      if gtype == 'pressed' then cycleTab(TAB_STEP_BTN[button], 'controls') end
+      return true
+    end
     if not menu then return false end
     local dir = DIRS[button]
+    local tabbing = kind == 'settings' and not set_mod and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button])
     if gtype == 'released' then
       pad_held[button] = nil
-      return dir ~= nil
+      return dir ~= nil or tabbing ~= nil
+    end
+    if tabbing then
+      -- the triggers repeat 'pressed' every step while held: once per pull
+      if pad_held[button] then return true end
+      pad_held[button] = true
+      if TAB_STEP_BTN[button] then cycleTab(TAB_STEP_BTN[button], set_tab) else cycleSubtab(SUB_STEP_BTN[button]) end
+      return true
     end
     if dir then
       -- the stick repeats 'pressed' every step while held: act once per push
@@ -3150,7 +3196,7 @@ local function makeSettingsTabs()
       if not cur or not cur.getMenu or cur:getMenu() ~= menu then
         game.g.highlighted_ui = firstButton(menu, kind)
       else
-        local nxt = game.ui.findUI and game.ui.findUI(menu, dir)
+        local nxt = (kind == 'settings') and findNoTabs(menu, dir) or (game.ui.findUI and game.ui.findUI(menu, dir))
         if nxt then game.g.highlighted_ui = nxt end
       end
       game.g.highlighted_menu = menu
@@ -3170,7 +3216,7 @@ local function makeSettingsTabs()
     local menu, kind = ourMenu()
     if not menu then return end
     local cur = game.g.highlighted_ui
-    if not cur or not cur.getMenu or cur:getMenu() ~= menu or cur.visible == false or cur.destroyed then
+    if not cur or not cur.getMenu or cur:getMenu() ~= menu or cur.visible == false or cur.destroyed or isTab(cur) then
       game.g.highlighted_ui = firstButton(menu, kind)
       game.g.highlighted_menu = menu
     end
@@ -3200,6 +3246,8 @@ local function makeSettingsTabs()
         addTabs(cm, controls_tabs)
         controls_sig = sig
       end
+      -- on a gamepad the bumpers switch tabs; keep the game's d-pad off them
+      for _, u in ipairs(controls_tabs) do u.visible = not game.g.gamepad end
       -- the Photo Mode row's (?) (in the empty second-column spot)
     if not cm.mudcow_photo_help and game.class.ui_button then
       local h = game.class.ui_button:new(134 + COL2, 0, 'sp_button_helpa11y', cm, 'mudcow_set_help')
