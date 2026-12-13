@@ -307,18 +307,24 @@ function PAD.heldAs(real, v)
 end
 -- a stand-in for the joystick whose triggers read 0 and whose buttons read as
 -- their binds (the game re-presses a held A / X / d-pad on a timer if still down)
+-- (made once per controller: it's used every step)
 function PAD.noTriggers(real)
-  return setmetatable({
+  if PAD.proxy_of == real then return PAD.proxy end
+  PAD.proxy_of = real
+  PAD.proxy = setmetatable({
     getGamepadAxis = function(_, axis)
       if axis == 'triggerleft' or axis == 'triggerright' then return 0 end
       return real:getGamepadAxis(axis)
     end,
     isGamepadDown = function(_, v) return PAD.heldAs(real, v) end,
-  }, { __index = function(_, k)
+  }, { __index = function(self, k)
     local v = real[k]
-    if type(v) == 'function' then return function(_, ...) return v(real, ...) end end
-    return v
+    if type(v) ~= 'function' then return v end
+    local fn = function(_, ...) return v(real, ...) end
+    rawset(self, k, fn)
+    return fn
   end })
+  return PAD.proxy
 end
 
 -- right stick out in the world (her design, 2026-12-12): it sets a direction
@@ -418,6 +424,7 @@ function PAD.setBind(id, button)
 end
 -- the game's own "a menu is open" for the d-pad (navigation instead of books)
 function PAD.menuCtx()
+  if PAD.ctx_memo ~= nil then return PAD.ctx_memo end
   local g = game.g
   if g.game_state ~= 'GAME' or g.paused or g.book ~= nil then return true end
   if g.player and g.player.props.open then return true end
@@ -448,6 +455,9 @@ function PAD.translate(orig, gtype, joystick, button, ...)
   end
   -- menus keep the d-pad / A / B as they are
   if PAD.NAV[button] and PAD.menuCtx() then return orig(gtype, joystick, button, ...) end
+  -- every job's situation is checked before any press goes out, so
+  -- "is a menu open" is worked out once for them all
+  PAD.ctx_memo = PAD.menuCtx()
   local send, seen = {}, {}
   for _, j in ipairs(PAD.JOBS) do
     if PAD.bindOf(j.id) == button then
@@ -458,6 +468,7 @@ function PAD.translate(orig, gtype, joystick, button, ...)
       end
     end
   end
+  PAD.ctx_memo = nil
   PAD.sent[button] = send
   for _, v in ipairs(send) do orig('pressed', joystick, v, ...) end
   return nil
@@ -1987,7 +1998,6 @@ local function patchShop(inst)
       local st = stateOf(inst)
       st.mode = self.props.mode
       st.entry = nil
-      layoutShopButtons(inst)
       shopStock(inst)
       layoutShopButtons(inst)
     end
@@ -2759,10 +2769,19 @@ local function makeSettingsTabs()
     return rows
   end
 
+  -- what the tab column and rows are made from (checked every step: a
+  -- change means a rebuild)
   local function regSignature()
     local parts = {}
-    for _, t in ipairs(allTabs()) do table.insert(parts, t.id) end
-    for _, t in ipairs(allTabs()) do table.insert(parts, tostring(#modRows(t.id))) end
+    local tabs = allTabs()
+    for _, t in ipairs(tabs) do table.insert(parts, t.id) end
+    local rows = {}   -- mod rows per tab, in one pass over the registry
+    for _, entry in pairs(registry()) do
+      for _, it in ipairs(entry.items or {}) do
+        if it.tab then rows[it.tab] = (rows[it.tab] or 0) + 1 end
+      end
+    end
+    for _, t in ipairs(tabs) do table.insert(parts, tostring(rows[t.id] or 0)) end
     table.insert(parts, tostring(padOnly()))
     if set_mod then table.insert(parts, 'mod' .. #panelItems(set_mod.entry)) end
     return table.concat(parts, ',')
@@ -3389,8 +3408,8 @@ local function makeSettingsTabs()
     end
     -- the Controls window: the same tab column, and its Back leaves Settings
     local cm = c.controls
+    local sig = regSignature()
     if cm then
-      local sig = regSignature()
       if controls_sig ~= sig then
         destroyAll(controls_tabs)
         addTabs(cm, controls_tabs)
@@ -3424,7 +3443,7 @@ local function makeSettingsTabs()
     end
     placeSettings()
     if set_menu.is_open then
-      if set_sig ~= regSignature() then buildSettings() end
+      if set_sig ~= sig then buildSettings() end
       syncFrames()
     end
   end
@@ -3592,6 +3611,7 @@ end
 
 M.step = function(dt)
   U.fillLocale()
+  PAD.ctx_memo = nil   -- (only ever set while one press is handled)
   wrapEat()
   -- a mod that loaded after Core registers its shop changes late
   local n = 0
