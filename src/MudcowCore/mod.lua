@@ -58,13 +58,13 @@ function U.iconSprite(id)
   return nil
 end
 
--- her tab slot (mudcow_ui.png) with a 16 x 16 icon. frame: 1 normal,
--- 2 hovered (her outline over it), 3 selected: green for the Settings tabs,
--- dark green for the subtabs (slot 'sp_mudcow_subslot')
+-- her tab slot (mudcow_ui.png) with a 16 x 16 icon: Settings tabs slate,
+-- subtabs (slot 'sp_mudcow_subslot') dark green; selected, both light green.
+-- frame: 1 normal, 2 hovered (her outline over it), 3 selected
 U.HOVER = {}         -- [sprite] = its hover outline (drawn over it for "frame 2")
 function U.drawTabSlot(slot, frame, icon, x, y)
-  local selected = (slot == 'sp_mudcow_subslot') and 'sp_mudcow_tab_dark' or 'sp_mudcow_tab_on'
-  tn.draw.sprite((frame == 3) and selected or 'sp_mudcow_tab', 1, x - 1, y - 1)
+  local normal = (slot == 'sp_mudcow_subslot') and 'sp_mudcow_tab_dark' or 'sp_mudcow_tab'
+  tn.draw.sprite((frame == 3) and 'sp_mudcow_tab_on' or normal, 1, x - 1, y - 1)
   if frame == 2 then tn.draw.sprite('sp_mudcow_tab_hover', 1, x - 1, y - 1) end
   local spr = U.iconSprite(icon)
   if spr then tn.draw.sprite(spr, 1, x + 2, y + 2) end
