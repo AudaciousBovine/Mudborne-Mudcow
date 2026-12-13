@@ -325,6 +325,10 @@ assert(sent(function() game.event.gamepad('pressed', pad, 'a') end) == '', 'A st
 game.event.gamepad('released', pad, 'a')
 assert(sent(function() game.event.gamepad('pressed', pad, 'rightshoulder') end) == 'p:a,p:rightshoulder', 'RB not Interact + Hotbar Right: ' .. table.concat(_PAD_SENT, ','))
 game.event.gamepad('released', pad, 'rightshoulder')
+-- a lost release (eaten somewhere): the next press lets go of the old one first
+game.event.gamepad('pressed', pad, 'x')
+assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == 'r:x,p:x', 'lost release not healed: ' .. table.concat(_PAD_SENT, ','))
+game.event.gamepad('released', pad, 'x')
 -- Snap/Transfer is the game's SHIFT on the gamepad
 Q.step(0.01)
 assert(G.input.config.SHIFT[2] == 'leftshoulder', 'snap default')

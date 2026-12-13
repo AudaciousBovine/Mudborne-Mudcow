@@ -444,8 +444,14 @@ function PAD.translate(orig, gtype, joystick, button, ...)
   if button:sub(-1) == '2' or not PAD.BINDABLE[button] then
     return orig(gtype, joystick, button, ...)
   end
-  -- the triggers repeat 'pressed' every step while held: hand them on once
-  if gtype == 'pressed' and PAD.sent[button] then return nil end
+  if gtype == 'pressed' and PAD.sent[button] then
+    -- the triggers repeat 'pressed' every step while held: hand them on once
+    if button == 'triggerleft' or button == 'triggerright' then return nil end
+    -- any other button: its release never came (something ate it), so let
+    -- go of what it was handed on as, then this press goes on as usual
+    for _, v in ipairs(PAD.sent[button]) do orig('released', joystick, v, ...) end
+    PAD.sent[button] = nil
+  end
   if gtype == 'released' then
     local sent = PAD.sent[button]
     if not sent then return orig(gtype, joystick, button, ...) end
@@ -798,9 +804,7 @@ local function tryBind(token)
       return
     end
     core_cfg.hud_key = token or ''
-    local out = {}
-    for k, v in pairs(core_cfg) do out[k] = v end
-    mod.save(out, CORE_SETTINGS_FILE)
+    mod.save(core_cfg, CORE_SETTINGS_FILE)
     binding = nil
     return
   end
@@ -2080,7 +2084,7 @@ local function benchChange(self)
     r.props.valid = r.props.have >= r.props.count
     if r.props.valid then ok = ok + 1 end
   end
-  p.trade.props.valid = ok >= 3 and p.output.props.item ~= ''
+  p.trade.props.valid = ok >= #p.recipes and p.output.props.item ~= ''
   p.trade.visible = not game.g.gamepad
 end
 
