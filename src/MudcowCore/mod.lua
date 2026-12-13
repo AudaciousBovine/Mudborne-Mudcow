@@ -231,6 +231,84 @@ for _, j in ipairs(PAD.JOBS) do PAD.JOB[j.id] = j end
 PAD.BINDABLE = { a = true, b = true, x = true, y = true, back = true, start = true, leftshoulder = true, rightshoulder = true,
   leftstick = true, rightstick = true, dpup = true, dpdown = true, dpleft = true, dpright = true,
   triggerleft = true, triggerright = true }
+-- a stand-in for the joystick whose triggers read 0 (everything else is the real one)
+function PAD.noTriggers(real)
+  return setmetatable({
+    getGamepadAxis = function(_, axis)
+      if axis == 'triggerleft' or axis == 'triggerright' then return 0 end
+      return real:getGamepadAxis(axis)
+    end,
+  }, { __index = function(_, k)
+    local v = real[k]
+    if type(v) == 'function' then return function(_, ...) return v(real, ...) end end
+    return v
+  end })
+end
+
+-- right stick out in the world (her design, 2026-12-12): holding something
+-- placeable, it swings the placement spot around the frog, one tile away, in
+-- the last direction pushed (it stays); otherwise, while pushed, it targets
+-- the nearest thing in that direction (back to the game's own pick when let go)
+PAD.AIM_DEAD = 0.5
+PAD.AIM_REACH = 64          -- the game's own gamepad reach
+PAD.AIM_CONE = 0.64         -- cos of 50 degrees either side
+local function placing(p, eq)
+  local def = game.g.dictionary[eq]
+  if def and (def.placeable or def.floor or def.carpet) then return true end
+  if eq == 'fishingrod' then return true end
+  -- frogs and buckets are placed unless the game picked a quick target for them
+  return (eq == 'frog' or eq:find('bucket') == 1) and game.g.highlighted_obj == nil
+end
+local function aimTarget(px, py, sx, sy)
+  local best, best_score = nil, nil
+  local p = game.g.player
+  local eq = p:call('equipped').props.item
+  tn.util.withObjs(function(o)
+    if o.disabled or not o.visible or o == p or o.oid == 'player' or o.oid == 'room' then return end
+    if o.layer ~= p.layer and o.oid ~= 'lift' then return end
+    if (o.oid:find('decor') == 1 and o.oid ~= 'decor289' and o.oid ~= 'decor299' and o.oid ~= 'decor300'
+      and o.oid ~= 'decor301' and o.oid ~= 'decor302' and o.oid ~= 'decor306' and o.oid ~= 'decor313') or o.oid:find('plants') then return end
+    if o.oid:find('stepstone') or not o.bbox then return end
+    if p.props.onpad and o ~= game.g.centralpad then return end
+    if eq:find('net') and (o.class == 'MENUOBJ' or o.oid:find('seat')) then return end
+    local d = game.g.dictionary[o.oid]
+    if eq:find('net') and d and d.pickable and d.pickable ~= '' then return end
+    if o.oid == 'frog' and o.props.pet and (eq:find('hammer') or eq == 'icepick') then return end
+    local ox = o.x + o.bbox.l + o.bbox.w / 2
+    local oy = o.y + o.bbox.t + o.bbox.h / 2
+    local dx, dy = ox - px, oy - py
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist < 1 or dist >= PAD.AIM_REACH then return end
+    local dot = (dx * sx + dy * sy) / dist
+    if dot < PAD.AIM_CONE then return end
+    local score = dist * (2 - dot)
+    if not best_score or score < best_score then best, best_score = o, score end
+  end)
+  return best
+end
+function PAD.aimStick(real)
+  local p = game.g.player
+  if not p or game.g.game_state ~= 'GAME' or PAD.menuCtx() then return end
+  local rx, ry = real:getGamepadAxis('rightx'), real:getGamepadAxis('righty')
+  local mag = math.sqrt(rx * rx + ry * ry)
+  local pushed = mag > PAD.AIM_DEAD
+  local eq = p:call('equipped').props.item
+  local cam = game.g.camera
+  if placing(p, eq) then
+    if pushed then PAD.aim = math.atan2(ry, rx) end
+    local a = PAD.aim or ((p.scale_x == -1) and math.pi or 0)
+    game.g.mouse.x = math.floor(p.x + 8 + math.cos(a) * 16 - cam.draw_x)
+    game.g.mouse.y = math.floor(p.y + 16 + math.sin(a) * 16 - cam.draw_y)
+  elseif pushed then
+    local o = aimTarget(p.x + 8, p.y + 8, rx / mag, ry / mag)
+    if o then
+      game.g.highlighted_obj = o
+      game.g.mouse.x = math.floor(o.x - cam.draw_x)
+      game.g.mouse.y = math.floor(o.y - cam.draw_y)
+    end
+  end
+end
+
 -- is a bound button held right now (triggers are axes)
 function PAD.isDown(b)
   local j = game.g.joystick
@@ -315,9 +393,9 @@ function PAD.patch()
   -- were picked with A/X/Y/B); with the stones on the d-pad, target the usual
   -- things (bugs for the net, ...) instead. The central pad still comes first.
   if game.gamepad.setHighlighted then
-    local pick = game.gamepad.setHighlighted
-    game.gamepad.setHighlighted = function(...)
-      local res = pick(...)
+    local vanilla = game.gamepad.setHighlighted
+    local function pick(...)
+      local res = vanilla(...)
       local p = game.g.player
       local h = game.g.highlighted_obj
       if not p or p.props.onpad == nil or (h and (h.oid == 'centralpad' or h.oid == 'centralpool')) then return res end
@@ -327,10 +405,27 @@ function PAD.patch()
         if not st.disabled then st.disabled = true; table.insert(off, st) end
       end
       p.props.onpad = nil
-      local ok, err = pcall(pick, ...)
+      local ok, err = pcall(vanilla, ...)
       p.props.onpad = onpad
       for _, st in ipairs(off) do st.disabled = false end
       if not ok then error(err, 0) end
+      return res
+    end
+    game.gamepad.setHighlighted = function(...)
+      -- the game nudges placement / floor targeting one tile with LT / RT: it
+      -- runs with the triggers hidden, and Core sends the trigger presses itself
+      -- (the game polls them in this same function) so trigger binds still work
+      local real = game.g.joystick
+      if real then game.g.joystick = PAD.noTriggers(real) end
+      local ok, res = pcall(pick, ...)
+      game.g.joystick = real
+      if not ok then error(res, 0) end
+      if real then
+        for _, t in ipairs({ 'triggerleft', 'triggerright' }) do
+          game.event.gamepad(real:getGamepadAxis(t) > 0.3 and 'pressed' or 'released', real, t)
+        end
+        PAD.aimStick(real)
+      end
       return res
     end
   end
@@ -2435,16 +2530,7 @@ local function patchTooltip()
     local was_expand = a11y and a11y.expand_tooltips
     if game.g.gamepad and real then
       local expand = PAD.isDown(PAD.bindOf('tooltips'))   -- read before the triggers are hidden
-      game.g.joystick = setmetatable({
-        getGamepadAxis = function(_, axis)
-          if axis == 'triggerleft' or axis == 'triggerright' then return 0 end
-          return real:getGamepadAxis(axis)
-        end,
-      }, { __index = function(_, k)
-        local v = real[k]
-        if type(v) == 'function' then return function(_, ...) return v(real, ...) end end
-        return v
-      end })
+      game.g.joystick = PAD.noTriggers(real)
       if a11y and expand then a11y.expand_tooltips = true end
     end
     local ui = game.g.highlighted_ui

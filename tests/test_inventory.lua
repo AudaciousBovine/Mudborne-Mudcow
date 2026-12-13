@@ -85,6 +85,7 @@ local seen_joystick = 'unset'
 game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick end,
   -- the game's picker: on a pad only stones count
   setHighlighted = function()
+    _NUDGE_SEEN = G.joystick and G.joystick:getGamepadAxis('triggerleft')
     local best = nil
     for _, o in ipairs(_TARGETS or {}) do
       local ok = not o.disabled
@@ -383,3 +384,57 @@ assert(_TT_EXP == false, 'expanded with the triggers after moving Expand Tooltip
 Q.setPadBind('tooltips', nil)
 G.gamepad = false; G.joystick = nil
 print('rebind mode ok')
+
+-- right stick: placing swings the spot around the frog (one tile, stays where
+-- aimed); otherwise it targets the nearest thing in that direction; the game's
+-- LT / RT nudge doesn't see the triggers, but trigger presses still arrive
+local stick = { rightx = 0, righty = 0, triggerleft = 0, triggerright = 0 }
+G.joystick = { getGamepadAxis = function(self, a) return stick[a] or 0 end, isGamepadDown = function() return false end,
+  getGUID = function() return 'PAD1' end }
+G.gamepad = true; G.game_state = 'GAME'; G.paused = false; G.book = nil
+G.highlighted_menu, G.highlighted_ui = nil, nil
+G.player.x, G.player.y, G.player.scale_x, G.player.layer = 100, 100, 1, 0
+G.player.props.onpad = nil; G.player.props.open = false
+local EQ = 'lamp'
+G.player.call = function(self, n) if n == 'equipped' then return { props = { item = EQ } } end end
+G.dictionary.lamp = { oid = 'lamp', placeable = 'lamp' }
+G.camera = { draw_x = 0, draw_y = 0 }
+_TARGETS = {}
+local objs = {}
+tn.util.withObjs = function(fn) for _, o in ipairs(objs) do fn(o) end end
+-- placing, not aimed yet: in front (facing right)
+stick.triggerleft = 1
+game.gamepad.setHighlighted()
+assert(_NUDGE_SEEN == 0, 'the game still sees LT for its nudge')
+stick.triggerleft = 0
+game.gamepad.setHighlighted()
+-- a job on a trigger still fires (Core sends the trigger presses itself)
+Q.setPadBind('eat', 'triggerright')
+stick.triggerright = 1
+_PAD_SENT = {}
+game.gamepad.setHighlighted()
+assert(table.concat(_PAD_SENT, ','):find('p:x'), 'Eat on RT did not fire: ' .. table.concat(_PAD_SENT, ','))
+stick.triggerright = 0
+game.gamepad.setHighlighted()
+Q.setPadBind('eat', nil)
+assert(G.mouse.x == 100 + 8 + 16 and G.mouse.y == 100 + 16, 'placement not one tile in front: ' .. G.mouse.x .. ',' .. G.mouse.y)
+-- aim up, let go: stays up
+stick.righty = -1
+game.gamepad.setHighlighted()
+stick.righty = 0
+game.gamepad.setHighlighted()
+assert(G.mouse.x == 108 and G.mouse.y == 100, 'placement aim did not stay up: ' .. G.mouse.x .. ',' .. G.mouse.y)
+-- targeting: a tree to the right, a rock (nearer) to the left
+EQ = 'axe1'
+local tree = { oid = 'tree1', x = 130, y = 100, layer = 0, visible = true, bbox = { l = 0, t = 0, w = 16, h = 16 }, props = {} }
+local rock = { oid = 'rock1', x = 80, y = 100, layer = 0, visible = true, bbox = { l = 0, t = 0, w = 16, h = 16 }, props = {} }
+objs = { tree, rock }
+_TARGETS = { rock }
+stick.rightx = 1
+game.gamepad.setHighlighted()
+assert(G.highlighted_obj == tree, 'right stick did not target the thing to the right')
+stick.rightx = 0
+game.gamepad.setHighlighted()
+assert(G.highlighted_obj == rock, 'letting go did not go back to the automatic target')
+G.gamepad = false; G.joystick = nil
+print('right stick ok')
