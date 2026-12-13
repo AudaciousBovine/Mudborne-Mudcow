@@ -120,8 +120,8 @@ assert(m.props.output.props.item == 'mag', 'unlocked item not picked')
 find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
 assert(hop.props.stock_ui[1].props.item == 'composter', 'machines tab: ' .. stockItems(hop))
 assert(find('mb_shoptab', 2).scripts.tooltip().title == 'Machines')
--- the bench isn't sold until a mod puts something on it
-assert(not stockItems(hop):find('mudcow_bench'), 'bench sold while empty')
+-- the bench isn't sold while the setting is off (the default)
+assert(not stockItems(hop):find('mudcow_bench'), 'bench sold with the setting off')
 -- dream world swaps the world-only items
 G.world = 'dream'; find('mb_shoptab', 3).scripts.click(find('mb_shoptab', 3))
 assert(stockItems(hop):find('zen12') and not stockItems(hop):find('zen11'), 'world filter: ' .. stockItems(hop))
@@ -164,6 +164,19 @@ for _, sl in ipairs(slots) do assert(sl.props.item ~= 'hammer1' and sl.props.ite
 -- the bench has something now, but Hopert only sells it with Core's setting on (off by default)
 find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
 assert(not stockItems(hop):find('mudcow_bench'), 'bench sold with the setting off: ' .. stockItems(hop))
+-- with the setting on it is sold even when nothing can be made on it yet
+do
+  local cs = G.mudcow.settings.MudcowCore
+  local saved_reg = G.mudcow.shops.TestMod
+  G.mudcow.shops.TestMod = nil
+  cs.cfg.sell_bench = true; cs.changed('sell_bench')
+  find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2))
+  local modes = find('mb_shopmode', 2)
+  if modes and modes.visible and modes.props.mode == 'craft' then modes.scripts.click(modes) find('mb_shoptab', 2).scripts.click(find('mb_shoptab', 2)) end
+  assert(stockItems(hop):find('mudcow_bench'), 'empty bench not sold with the setting on: ' .. stockItems(hop))
+  cs.cfg.sell_bench = false
+  G.mudcow.shops.TestMod = saved_reg; cs.changed('sell_bench')
+end
 local core_set = G.mudcow.settings.MudcowCore
 assert(core_set and core_set.cfg.sell_bench == false, 'Core sell_bench setting missing or not off')
 core_set.cfg.sell_bench = true; core_set.changed('sell_bench')

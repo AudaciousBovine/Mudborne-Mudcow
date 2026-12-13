@@ -118,7 +118,7 @@ end
 - Until Buy is enabled, Buy items show under Craft.
 - Sell is hidden until it's enabled.
 - Mode buttons only show when more than one mode has items. From the bottom up they are Sell, Buy, Craft (Craft on top).
-- Hopert sells the bench (10 logs + 1 crate1, Machines tab) once the bench has any recipe, only when Core's `sell_bench` setting is on (off by default). Placed benches always work.
+- Hopert sells the bench (10 logs + 1 crate1, Machines tab) whenever Core's `sell_bench` setting is on (off by default), even if no mod has put recipes on it (her call, 2026-12-12). Placed benches always work.
 
 ### Planned: up to 6 recipe ingredients (decided 2026-12-11, not built)
 

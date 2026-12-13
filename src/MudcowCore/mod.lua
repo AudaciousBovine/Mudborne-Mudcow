@@ -947,13 +947,9 @@ local function loadShops()
   local api = shopApi(byname)
   for _, id in ipairs(ids) do pcall(reg[id], api) end
   shop_reg_count = #ids
-  -- with the setting on, Hopert sells the bench once something can be made on it
-  local bench = byname.bench
-  local any = false
-  for _, t in ipairs(bench and bench.tabs or {}) do
-    if type(t.items) == 'table' and #t.items > 0 then any = true end
-  end
-  if core_cfg.sell_bench and any and byname.hopert then
+  -- with the setting on, Hopert sells the bench (even before any mod puts
+  -- recipes on it; her call, 2026-12-12)
+  if core_cfg.sell_bench and byname.hopert then
     local has = false
     for _, t in ipairs(byname.hopert.tabs or {}) do
       for _, e in ipairs(type(t.items) == 'table' and t.items or {}) do
