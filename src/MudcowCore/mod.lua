@@ -1,55 +1,30 @@
--- Mudcow Core
+-- Mudcow Core: the hub of the Mudcow mods. Sections, in file order:
 --
--- Second keybinds: adds a second keyboard (or extra mouse button) binding to
--- every action in the game's Controls menu, which is widened with a second column
--- of key slots. Left click a slot and press a key to bind it, right click to clear.
+--   PAD       gamepad: automatic input switching, every gamepad job bindable on
+--             its own, lily pad stones on the d-pad, right stick aiming
+--   KEYS      second keybinds (keyboard / mouse), Ribbit, Tongue, Quickstack,
+--             Photo Mode; the Keybinds window (CTRL) with its subtabs
+--   MODMENU   the Modding menu: wider cards, a wrench per mod with settings,
+--             the restart note, a vanilla hover fix
+--   SHOP      vendor tabs and Craft / Buy / Sell modes from shops/*.json, the
+--             shop API for other mods, and the Crafting Bench
+--   INV       inventory first, hotbar auto refill
+--   PAUSE     the pause menu, the world blocked while paused
+--   SET       tabbed Settings (General, Gameplay, Interface, Keybinds,
+--             Gamepad, Accessibility), mod settings windows, gamepad menu nav
 --
--- Mod settings: the Modding menu is widened and any Mudcow mod with settings gets
--- a wrench button beside its tick and cross to change its settings in game. An
--- orange note asks for a restart after mods are switched on or off (or a setting
--- marked restart = true changes).
+-- Also fixes vanilla bugs: Reset Mappings never saved, mod cards scrolled out
+-- of the Modding list stole the hover, items with no category crashed tooltips.
 --
--- Shops: every vendor gets tabs (Tools, Machines, Furniture) and Craft / Buy /
--- Sell modes, from shops/<vendor>.json; other mods change them through
--- game.g.mudcow.shops. Also the Crafting Bench, a placeable vendor-less shop.
---
--- Core's settings: Hopert sells the bench (off by default), hide the yellow (!)
--- on local mods, and a Hide HUD key (F1) that toggles the game's photo mode
--- (Esc also leaves it).
---
--- Adds Ribbit (Space) and Tongue (right click) to the Controls menu. Ribbit is the
--- game's own action; Tongue is hard-wired to right click in the game, so its
--- binds are kept here and pressing one eats like a right click does.
---
--- Also fixes vanilla bugs: the Controls menu's "Reset Mappings" button never
--- saved, so the old binds came back on restart (it now saves), and mod cards
--- scrolled out of the Modding list stole the hover from Back and the links.
---
--- All mods share one global environment, so everything here is local.
+-- All mods share one global environment, so everything here is local. Lua
+-- allows 200 locals per function and the whole file is one function: keep
+-- each section's things in its table, not in new top-level locals.
 
 local M = {}
 
-local ACTIONS = {
-  { 'UP', 'Move up' },
-  { 'DOWN', 'Move down' },
-  { 'LEFT', 'Move left' },
-  { 'RIGHT', 'Move right' },
-  { 'INVENTORY', 'Inventory' },
-  { 'TARGET', 'Target' },
-  { 'RESPAWN', 'Respawn' },
-  { 'BOOK1', 'Book 1' },
-  { 'BOOK2', 'Book 2' },
-  { 'BOOK3', 'Book 3' },
-  { 'BOOK4', 'Book 4' },
-  { 'ESCAPE', 'Back / menu' },
-  { 'SHIFT', 'Shift' },
-  { 'TRASH', 'Trash item' },
-  { 'ARROW_UP', 'Arrow up' },
-  { 'ARROW_DOWN', 'Arrow down' },
-  { 'ARROW_LEFT', 'Arrow left' },
-  { 'ARROW_RIGHT', 'Arrow right' },
-  { 'SPACE', 'Space' },
-}
+-- the game's input actions (game.g.input.config)
+local ACTIONS = { 'UP', 'DOWN', 'LEFT', 'RIGHT', 'INVENTORY', 'TARGET', 'RESPAWN', 'BOOK1', 'BOOK2', 'BOOK3', 'BOOK4',
+  'ESCAPE', 'SHIFT', 'TRASH', 'ARROW_UP', 'ARROW_DOWN', 'ARROW_LEFT', 'ARROW_RIGHT', 'SPACE' }
 
 local DATA_FILE = 'dual_binds.json'
 local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
@@ -638,8 +613,7 @@ end
 local SHARE = { TARGET = { QSTACK = true, QSTACK_MAIN = true }, QSTACK = { TARGET = true }, QSTACK_MAIN = { TARGET = true } }
 local function inUse(k, except)
   local ok = SHARE[except or ''] or {}
-  for _, a in ipairs(ACTIONS) do
-    local act = a[1]
+  for _, act in ipairs(ACTIONS) do
     if primaryOf(act) == k and not ok[act] then return act end
     if act ~= except and binds[act] == k and not ok[act] then return act end
   end
@@ -778,7 +752,7 @@ local function patchEvents()
     local typing = (game.g.console or '') ~= '' or game.g.remap ~= nil or game.g.game_state ~= 'GAME'
       or (game.g.highlighted_menu and game.g.highlighted_menu.inst
           and (game.g.highlighted_menu.inst.oid == 'sign2' or game.g.highlighted_menu.inst.oid == 'postit'))
-    -- Hide HUD key toggles photo mode; Esc also leaves it
+    -- the Photo Mode key toggles photo mode; Esc also leaves it
     if not typing then
       if game.g.dev_photo_mode and k == 'escape' then
         setPhotoMode(false)
@@ -796,16 +770,15 @@ local function patchEvents()
       return nil
     end
     if not typing then
-      for _, a in ipairs(ACTIONS) do
-        if binds[a[1]] == k then
-          local p = primaryOf(a[1])
-          local is_primary = false
-          for _, b in ipairs(ACTIONS) do
-            if primaryOf(b[1]) == k then is_primary = true end
-          end
-          if p ~= '' and not is_primary then
-            return CTRL.gameKey(orig_key, p, s, r)
-          end
+      -- (not when the key is also some action's main key: the game has it)
+      local is_primary = false
+      for _, act in ipairs(ACTIONS) do
+        if primaryOf(act) == k then is_primary = true; break end
+      end
+      if not is_primary then
+        for _, act in ipairs(ACTIONS) do
+          local p = primaryOf(act)
+          if binds[act] == k and p ~= '' then return CTRL.gameKey(orig_key, p, s, r) end
         end
       end
     end
@@ -850,10 +823,10 @@ local function patchEvents()
     -- extra mouse buttons bound to an action behave like that action's key
     if btn and btn >= 3 then
       local token = 'mouse' .. tostring(btn)
-      for _, a in ipairs(ACTIONS) do
-        if binds[a[1]] == token then
+      for _, act in ipairs(ACTIONS) do
+        if binds[act] == token then
           if mtype == 'pressed' then
-            local p = primaryOf(a[1])
+            local p = primaryOf(act)
             if p ~= '' then game.event.key(p, p, false) end
           end
           return nil
@@ -868,27 +841,26 @@ end
 -- second column in the game's Controls menu
 ----------------------------------------------------------------------------
 
--- every Settings tab and the Controls window share one panel size (her rule,
--- 2026-12-12): 250 wide (the key columns end at 247) and 202 tall (the General tab)
+-- every Settings tab and the Keybinds window share one panel size (her rule,
+-- 2026-12-12): 250 wide (the key columns end at 247) and 218 tall
 local MENU_W = 250           -- vanilla panel is 185 wide
-local STD_H = 218            -- was 202; grew one row for Photo Mode in Controls
+local STD_H = 218
 -- the Settings tab column sits inside the panel, on its left: the panel is
 -- drawn TABW wider to the left, the contents stay where they were
 local TABW = 26
 local COL2 = 60              -- second column sits this far right of the first
+-- Core's key slots (the row's y comes from CTRL.rowY). size: 's' small, or
+-- 'd' sized to its key. first: drawn in the first column (Core's own binds),
+-- otherwise the second column beside the game's own button
+local function slot(act, x, size, first) return { act = act, x = x, size = size, first = first } end
 local MENU_SLOTS = {
-  { 'UP', 134, 5, 's' }, { 'DOWN', 147, 5, 's' }, { 'LEFT', 160, 5, 's' }, { 'RIGHT', 173, 5, 's' },
-  { 'INVENTORY', 134, 29, 'd' }, { 'TARGET', 134, 47, 'd' },
-  { 'BOOK1', 134, 65, 's' }, { 'BOOK2', 147, 65, 's' }, { 'BOOK3', 160, 65, 's' }, { 'BOOK4', 173, 65, 's' },
-  { 'ESCAPE', 134, 89, 'd' }, { 'SHIFT', 134, 107, 'd' }, { 'TRASH', 134, 125, 'd' }, { 'RESPAWN', 134, 143, 'd' },
-  { 'SPACE', 134, 161, 'd' }, { 'TONGUE', 134, 179, 'd' },
-  -- the Tongue's main bind lives in the first column (5th field: first column)
-  { 'TONGUE_MAIN', 134, 179, 'd', true },
-  -- Core's Photo Mode key: first column only
-  { 'PHOTO', 134, 197, 'd', true },
-  -- Core's Quickstack: both columns
-  { 'QSTACK', 134, 0, 'd' },
-  { 'QSTACK_MAIN', 134, 0, 'd', true },
+  slot('UP', 134, 's'), slot('DOWN', 147, 's'), slot('LEFT', 160, 's'), slot('RIGHT', 173, 's'),
+  slot('BOOK1', 134, 's'), slot('BOOK2', 147, 's'), slot('BOOK3', 160, 's'), slot('BOOK4', 173, 's'),
+  slot('INVENTORY', 134, 'd'), slot('TARGET', 134, 'd'), slot('ESCAPE', 134, 'd'), slot('SHIFT', 134, 'd'),
+  slot('TRASH', 134, 'd'), slot('RESPAWN', 134, 'd'), slot('SPACE', 134, 'd'),
+  slot('TONGUE', 134, 'd'), slot('TONGUE_MAIN', 134, 'd', true),
+  slot('PHOTO', 134, 'd', true),
+  slot('QSTACK', 134, 'd'), slot('QSTACK_MAIN', 134, 'd', true),
 }
 
 -- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
@@ -968,18 +940,10 @@ function CTRL.patchQuickStore()
     return CTRL.quickStore(...)
   end
 end
-local EXTRA_H = 36           -- two new rows: Ribbit + Tongue
 local menu_mx, menu_my = nil, nil
-local menu_layout = nil      -- 'wide' or 'vanilla'
 
 local function controlsMenu()
   return game.g.controller and game.g.controller.props and game.g.controller.props.controls
-end
-
--- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
--- game showed its own gamepad picture)
-local function keyboardMode()
-  return true
 end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
@@ -993,26 +957,26 @@ local MOUSE_ANY = 'sp_mudcow_mouse_any'
 -- like the game's own buttons: 'd' slots are small (right-aligned) for a single
 -- character or arrow key, and long for anything else; empty ones match column one
 local function slotSize(slot)
-  if slot[4] ~= 'd' then return slot[4] end
-  local k = bindOf(slot[1])
+  if slot.size ~= 'd' then return slot.size end
+  local k = bindOf(slot.act)
   -- an empty second slot takes the shape of the first column's button
-  if (k == nil or k == '') and not slot[5] then
-    if slot[1] == 'TONGUE' then k = tongueMain()
-    elseif slot[1] == 'QSTACK' then k = qstackMain()
-    else k = primaryOf(slot[1]) end
+  if (k == nil or k == '') and not slot.first then
+    if slot.act == 'TONGUE' then k = tongueMain()
+    elseif slot.act == 'QSTACK' then k = qstackMain()
+    else k = primaryOf(slot.act) end
   end
   if k == nil or k == '' or #k == 1 or ARROWS[k] or MOUSE_ICON[k] then return 's' end
   return 'l'
 end
 
 local function slotRect(slot)
-  local ry = CTRL.rowY[slot[1]]
+  local ry = CTRL.rowY[slot.act]
   if not ry then return nil end   -- not on this subtab
   local size = slotSize(slot)
-  local x = slot[2]
-  if slot[4] == 'd' and size == 's' then x = 173 end
+  local x = slot.x
+  if slot.size == 'd' and size == 's' then x = 173 end
   local w = size == 's' and 13 or 52
-  return menu_mx + x + (slot[5] and 0 or COL2), menu_my + ry, w, 15
+  return menu_mx + x + (slot.first and 0 or COL2), menu_my + ry, w, 15
 end
 
 local function slotAt(mx, my)
@@ -1052,7 +1016,6 @@ end
 
 local function shortLabel(k)
   if k == nil or k == '' then return '' end
-  if k:find('mouse') == 1 then return 'M' .. k:sub(6) end
   if #k == 1 then return k:upper() end
   return keyLabel(k):sub(1, 1)
 end
@@ -1060,7 +1023,7 @@ end
 local function drawSecondColumn()
   local mx, my = game.g.mouse.x, game.g.mouse.y
   for _, slot in ipairs(MENU_SLOTS) do
-    local act = slot[1]
+    local act = slot.act
     local x, y, w = slotRect(slot)
     if x then
     local size = slotSize(slot)
@@ -1176,12 +1139,9 @@ local function patchControlsMenu()
   -- the game only sizes its resizable buttons after a rebind or reset (Respawn
   -- starts long even though its key is R), so size them all to their key now
   for _, r in ipairs(game.g.remaps or {}) do fitRemap(r) end
-  local orig_draw = cm.scripts.draw
+  -- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
+  -- game drew its own gamepad picture, so its draw is never used)
   cm.scripts.draw = function(menu, mx, my, bg)
-    if not keyboardMode() then
-      menu_mx = nil
-      return orig_draw(menu, mx, my, bg)
-    end
     menu_mx, menu_my = mx, my
     local input = game.g.input
     if bg == true then
@@ -1198,8 +1158,8 @@ local function patchControlsMenu()
 end
 
 -- the subtab buttons (made once), and the game's key buttons placed for the
--- current subtab (the others hidden); in the game's own layout, put back
-function CTRL.apply(cm, wide)
+-- current subtab (the others hidden)
+function CTRL.apply(cm)
   if #CTRL.buttons == 0 and game.class.ui_button and tn.internals.sprites['sp_mudcow_subslot'] then
     for i, t in ipairs(CTRL.TABS) do
       local b = game.class.ui_button:new(8 + (i - 1) * 22, CTRL.TAB_Y, 'sp_mudcow_subslot', cm, 'mudcow_ctrl_tab')
@@ -1224,66 +1184,37 @@ function CTRL.apply(cm, wide)
   end
   -- on a gamepad the subtab buttons aren't d-pad targets (LT / RT switch them;
   -- drawn by drawWideBackground instead)
-  for _, b in ipairs(CTRL.buttons) do b.visible = wide and not game.g.gamepad end
-  if wide and cm.reset then cm.reset.visible = true end
-  if wide then
-    CTRL.orig = CTRL.orig or {}
-    for _, r in ipairs(game.g.remaps or {}) do
-      if CTRL.orig[r] == nil then CTRL.orig[r] = r.oy end
-      local y = CTRL.rowY[r.props.remap]
-      r.visible = y ~= nil
-      if y and r.oy ~= y and r.reposition then r:reposition(r.ox, y) end
-    end
-  elseif CTRL.orig then
-    for r, oy in pairs(CTRL.orig) do
-      if r.reposition then r:reposition(r.ox, oy) end
-      -- the game shows its own key buttons except on a gamepad; Ribbit is ours
-      r.visible = game.g.gamepad ~= true and r ~= cm.mb_ribbit
-    end
-    CTRL.orig = nil
+  for _, b in ipairs(CTRL.buttons) do b.visible = not game.g.gamepad end
+  if cm.reset then cm.reset.visible = true end
+  for _, r in ipairs(game.g.remaps or {}) do
+    local y = CTRL.rowY[r.props.remap]
+    r.visible = y ~= nil
+    if y and r.oy ~= y and r.reposition then r:reposition(r.ox, y) end
   end
-  if not wide and cm.mb_ribbit then cm.mb_ribbit.visible = false end
 end
 
 -- keep the widened menu centred and its bottom buttons centred under it
 local function layoutControlsMenu()
   local cm = controlsMenu()
   if not cm then return end
-  local want = keyboardMode() and 'wide' or 'vanilla'
-  CTRL.apply(cm, want == 'wide')
-  local by = baseMenuY()
-  if want == 'wide' then
-    local rx = centredX(MENU_W + TABW) + TABW
-    local ry = by or math.floor((game.g.game_height - (200 + EXTRA_H)) / 2)
-    if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
-  elseif menu_layout == 'vanilla' and by and cm.rel_y ~= by then
-    cm:relative(cm.rel_x, by)   -- gamepad layout: the game's width, Settings' top
-  end
-  if menu_layout ~= want then
-    if want == 'vanilla' and menu_layout == 'wide' then
-      -- same position the game itself uses for each mode
-      local w = game.g.gamepad == true and 305 or 190
-      local h = game.g.gamepad == true and 190 or 200
-      cm:relative(math.floor((game.g.game_width - w) / 2), by or math.floor((game.g.game_height - h) / 2))
-    end
-    menu_layout = want
-  end
-  -- bottom buttons: same screen x as Settings' buttons (checked every step,
-  -- since the menu moves on resize)
+  CTRL.apply(cm)
+  local rx = centredX(MENU_W + TABW) + TABW
+  local ry = baseMenuY() or math.floor((game.g.game_height - STD_H) / 2)
+  if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
   -- no Use Gamepad button: the input mode switches by itself (PAD)
   if cm.input then cm.input.visible = false end
-  if want == 'wide' then
-    local bx = buttonOff(cm.rel_x, MENU_W)
-    for name, y in pairs({ reset = STD_H + 7, back = STD_H + 28 }) do
-      local b = cm[name]
-      if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
-    end
+  -- bottom buttons: same screen x as Settings' buttons (checked every step,
+  -- since the menu moves on resize)
+  local bx = buttonOff(cm.rel_x, MENU_W)
+  for name, y in pairs({ reset = STD_H + 7, back = STD_H + 28 }) do
+    local b = cm[name]
+    if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
   end
 end
 
 menuMouse = function(mtype, btn)
   local cm = controlsMenu()
-  if not cm or not cm.is_open or not keyboardMode() or not menu_mx then return false end
+  if not cm or not cm.is_open or not menu_mx then return false end
   if mtype ~= 'pressed' then return false end
   -- right click while rebinding the Tongue binds right click
   if btn == 2 and (binding == 'TONGUE' or binding == 'TONGUE_MAIN') then
@@ -1306,9 +1237,9 @@ menuMouse = function(mtype, btn)
     end
     game.g.remap = nil
     if btn == 1 then
-      binding = slot[1]
+      binding = slot.act
     elseif btn == 2 then
-      binding = slot[1]
+      binding = slot.act
       tryBind(nil)
     end
     return true
@@ -1741,7 +1672,7 @@ local function entryLocked(inst, e)
     local def = game.g.dictionary[e.item]
     key = def and def.progress
   end
-  return key ~= nil and not (inst.props.unlocks and inst.props.unlocks[key])
+  return key ~= nil and not inst.props.unlocks[key]
 end
 
 local function setRecipe(menu, e, mode)
@@ -3498,7 +3429,7 @@ local function makeSettingsTabs()
     end
     if cm.mudcow_photo_help then
       local h, py = cm.mudcow_photo_help, CTRL.rowY.PHOTO
-      h.visible = keyboardMode() and py ~= nil
+      h.visible = py ~= nil
       if py and h.oy ~= py + 1 and h.reposition then h:reposition(h.ox, py + 1) end
     end
     if cm.back and not cm.back.mudcow_set_back then
@@ -3528,8 +3459,8 @@ M.load = function(id)
   local stored = mod.load(DATA_FILE)
   if type(stored) == 'table' then
     for _, slot in ipairs(MENU_SLOTS) do
-      local v = stored[slot[1]]
-      if type(v) == 'string' and v ~= '' then binds[slot[1]] = v end
+      local v = stored[slot.act]
+      if type(v) == 'string' and v ~= '' then binds[slot.act] = v end
     end
   end
   patchInput()
