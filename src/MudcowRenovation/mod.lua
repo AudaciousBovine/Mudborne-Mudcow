@@ -596,7 +596,7 @@ local function registerShops(id)
   game.g.mudcow.shops[tostring(id):gsub('^mods/', '')] = function(shop)
     for _, c in ipairs(SHOP_CRAFTS) do
       shop.add(c[1], 'tool', c[2])
-      shop.add('bench', 'tool', c[2])
+      shop.add('craftingbench', 'tool', c[2])
     end
   end
 end

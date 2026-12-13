@@ -5,7 +5,7 @@
 Every vendor's exact stock and prices, sorted into Tool / Machine / Furniture
 tabs, and each item marked Buy (a single bug or frog, or free) or Craft
 (anything made from materials). Writes src/MudcowCore/shops/<vendor>.json and an
-empty bench.json. Other mods change the shops through Core (see README).
+empty craftingbench.json. Other mods change the shops through Core (see README).
 """
 import json, os, re, sys
 from lupa import luajit21
@@ -102,4 +102,4 @@ for npc, name in VENDORS.items():
     dump(name, base)
     print(name, [ (t['id'], len(t['items'])) for t in base['tabs'] ])
 # the Crafting Bench starts empty; mods put recipes on it
-dump('bench', { 'name': 'bench', 'tabs': [] })
+dump('craftingbench', { 'name': 'craftingbench', 'tabs': [] })

@@ -13,7 +13,7 @@ Using mods does not disable achievements in Mudborne.
 - **Mod settings menu:** the Modding menu is widened, and Mudcow mods with settings get a wrench button beside their tick and cross.
 - **Restart note:** after you switch a mod on or off (or change a setting that needs it), the Modding menu shows an orange note to restart the game.
 - **Shops:** every vendor gets icon tabs down the left (Tools, Machines, Furniture), holding the game's exact stock and prices. Core is the foundation other mods build on: once a mod turns on **Buy** or **Sell**, mode buttons appear at the bottom of that column (Craft on top, then Buy, then Sell). Until then everything is under Craft. Each item is already marked: a single bug or frog (the game's currency), or free, is Buy; anything made from materials is Craft.
-- **Crafting Bench:** a placeable bench whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed benches are kept in `mods/data`, not the game's save.
+- **Crafting Bench:** a placeable crafting station whose menu works like a shop in Craft mode. It starts empty; once a mod puts a recipe on it, Hopert sells it under Machines (10 logs and a small crate). Placed Crafting Benches are kept in `mods/data`, not the game's save.
 - **Fix:** the vanilla *Reset Mappings* button now saves, so your binds no longer come back after a restart.
 - **Fix:** in the Modding menu, mods scrolled out of the list no longer steal the mouse from the Back button and links.
 
@@ -42,7 +42,7 @@ Changed your mind? Turn on **Restore props + floors on next sleep** in its setti
 
 ## Customising the shops
 
-Each vendor is one JSON file in `MudcowCore/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `bench` for the Crafting Bench. To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
+Each vendor is one JSON file in `MudcowCore/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `craftingbench` for the Crafting Bench (`bench`, its name in Core v1.0, still works). To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
 
 ```json
 {

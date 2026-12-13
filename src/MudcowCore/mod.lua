@@ -622,7 +622,7 @@ end -- PAD
 -- Core's own settings (wrench in the Modding menu)
 local CORE_SETTINGS_FILE = 'mudcow_settings_MudcowCore.json'
 local core_cfg = {
-  sell_bench = false,        -- Hopert sells the Crafting Bench
+  sell_craftingbench = false,   -- Hopert sells the Crafting Bench
   hide_local_mark = false,   -- no yellow (!) on mod cards not from the Workshop
   hud_key = 'f1',            -- toggles the game's photo mode ('' = off)
   inv_first = true,          -- new items fill the inventory before the hotbar
@@ -1703,15 +1703,18 @@ end -- MODMENU
 --     shop.remove('hopert', 'mag')
 --     shop.enable('buy')            -- every vendor; or shop.enable('sell', 'hopert')
 --   end
--- Vendors: hopert, ribbert, kroaka, annura, chauna, dumeril, and bench (the
--- Crafting Bench, empty until a mod adds to it). See README.
+-- Vendors: hopert, ribbert, kroaka, annura, chauna, dumeril, and craftingbench
+-- (the Crafting Bench, empty until a mod adds to it; its old name 'bench'
+-- still works). See README.
 ----------------------------------------------------------------------------
 do
 
 local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
-local BENCH = 'mudcow_bench'   -- the crafting bench object/item, its shop file is bench.json
--- Hopert makes the bench once a mod has put something on it
-local BENCH_ENTRY = { item = BENCH, craft = { { 'log', 10 }, { 'crate1', 1 } } }
+local CRAFTING_BENCH = 'mudcow_craftingbench'   -- the object / item; its shop file is craftingbench.json
+-- its id in Core v1.0: still known (items in old saves), and turned into the new one
+local OLD_CRAFTING_BENCH = 'mudcow_bench'
+-- what Hopert asks for it (Core's sell_craftingbench setting)
+local CRAFTING_BENCH_ENTRY = { item = CRAFTING_BENCH, craft = { { 'log', 10 }, { 'crate1', 1 } } }
 local MODE_ICON = { craft = 'sp_mudcow_mode_craft', buy = 'sp_mudcow_mode_buy', sell = 'sp_mudcow_mode_sell' }
 local MODE_ORDER = { 'sell', 'buy', 'craft' }   -- bottom of the column upwards (Craft on top)
 local MODE_SPRITE_X = { craft = 0, buy = 16, sell = 32 }   -- left to right in mudcow_icons.png, row 5
@@ -1749,6 +1752,7 @@ end
 -- the API handed to each mod's shop function
 local function shopApi(byname)
   local function vendor(name)
+    if name == 'bench' then name = 'craftingbench' end   -- its name in Core v1.0
     local d = byname[name]
     if type(d) ~= 'table' then return nil end
     d.tabs = type(d.tabs) == 'table' and d.tabs or {}
@@ -1793,6 +1797,7 @@ local function shopApi(byname)
   end
   function api.enable(mode, name)
     if mode ~= 'buy' and mode ~= 'sell' then return end
+    if name == 'bench' then name = 'craftingbench' end
     for n, d in pairs(byname) do
       if (name == nil or n == name) and vendor(n) then
         d.enabled = d.enabled or {}
@@ -1807,12 +1812,16 @@ local shop_reg_count = -1
 
 local function loadShops()
   shop_data = {}
-  local files = { [BENCH] = 'bench' }
+  local files = { [CRAFTING_BENCH] = 'craftingbench' }
   for oid, name in pairs(SHOP_NPCS) do files[oid] = name end
   local byname = {}
   for oid, name in pairs(files) do
     local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
     local data = ok and type(mine) == 'table' and mine or nil
+    if not data and name == 'craftingbench' then   -- its file name in Core v1.0
+      ok, mine = pcall(mod.load, 'mudcow_shop_bench.json')
+      data = ok and type(mine) == 'table' and mine or nil
+    end
     if not data and core_id then
       data = decode(mod.read(core_id, 'shops/' .. name .. '.json'))
     end
@@ -1833,16 +1842,16 @@ local function loadShops()
   local api = shopApi(byname)
   for _, id in ipairs(ids) do pcall(reg[id], api) end
   shop_reg_count = #ids
-  -- with the setting on, Hopert sells the bench (even before any mod puts
+  -- with the setting on, Hopert sells the Crafting Bench (even before any mod puts
   -- recipes on it; her call, 2026-12-12)
-  if core_cfg.sell_bench and byname.hopert then
+  if core_cfg.sell_craftingbench and byname.hopert then
     local has = false
     for _, t in ipairs(byname.hopert.tabs or {}) do
       for _, e in ipairs(type(t.items) == 'table' and t.items or {}) do
-        if type(e) == 'table' and e.item == BENCH then has = true end
+        if type(e) == 'table' and e.item == CRAFTING_BENCH then has = true end
       end
     end
-    if not has then api.add('hopert', 'machine', BENCH_ENTRY) end
+    if not has then api.add('hopert', 'machine', CRAFTING_BENCH_ENTRY) end
   end
   for oid, name in pairs(files) do shop_data[oid] = byname[name] or false end
 end
@@ -1905,7 +1914,7 @@ end
 local function entryLocked(inst, e)
   local key = e.unlock
   if key == false then return false end
-  if not inst.props.unlocks then return false end   -- the bench has no unlocks
+  if not inst.props.unlocks then return false end   -- the Crafting Bench has no unlocks
   if key == nil then
     local def = game.g.dictionary[e.item]
     key = def and def.progress
@@ -2074,7 +2083,7 @@ local function shopTrade(btn)
   local stats = {}
   if def and def.durability then stats = { hp = def.durability, mhp = def.durability } end
   game.class.item:new(game.g.player.x, game.g.player.y, out.item, out.count, stats)
-  if inst.oid ~= BENCH then
+  if inst.oid ~= CRAFTING_BENCH then
     inst.props.croak = true
     inst.props.idle = 3
     inst:alarm(102, 0.2)
@@ -2185,7 +2194,7 @@ local function patchShop(inst)
   -- our stock, slots and trade (each falls back to the game's when vanilla)
   local orig_stock = inst.scripts.stock or function() end
   inst.scripts.stock = function(self, ...)
-    if shop_data[self.oid] or self.oid == BENCH then
+    if shop_data[self.oid] or self.oid == CRAFTING_BENCH then
       shopStock(self)
       layoutShopButtons(self)
     else
@@ -2196,18 +2205,18 @@ local function patchShop(inst)
   for _, ui in ipairs(inst.props.stock_ui) do
     local od, oc = ui.scripts.draw, ui.scripts.click
     ui.scripts.draw = function(self, x, y)
-      if shop_data[inst.oid] or inst.oid == BENCH then return shopSlotDraw(self, x, y) end
+      if shop_data[inst.oid] or inst.oid == CRAFTING_BENCH then return shopSlotDraw(self, x, y) end
       if od then return od(self, x, y) end
       return self:drawself()
     end
     ui.scripts.click = function(self, ...)
-      if shop_data[inst.oid] or inst.oid == BENCH then return shopSlotClick(self) end
+      if shop_data[inst.oid] or inst.oid == CRAFTING_BENCH then return shopSlotClick(self) end
       if oc then return oc(self, ...) end
     end
   end
   local orig_trade = m.props.trade.scripts.click
   m.props.trade.scripts.click = function(self, ...)
-    if shop_data[inst.oid] or inst.oid == BENCH then return shopTrade(self) end
+    if shop_data[inst.oid] or inst.oid == CRAFTING_BENCH then return shopTrade(self) end
     if orig_trade then return orig_trade(self, ...) end
   end
   inst:call('stock')
@@ -2218,19 +2227,19 @@ local function patchShops()
 end
 
 ----------------------------------------------------------------------------
--- crafting bench: a placeable machine whose menu is a shop with no vendor,
--- stocked from bench.json. Placed benches are kept in mods/data (not the game
--- save, which loads before mods and would not know the bench).
+-- Crafting Bench: a placeable machine whose menu is a shop with no vendor,
+-- stocked from craftingbench.json. Placed ones are kept in mods/data (not the
+-- game save, which loads before mods and would not know the Crafting Bench).
 ----------------------------------------------------------------------------
 
-local benches = {}           -- the bench objects in the world
-local fresh_world = false    -- a brand new world in this slot starts with no benches
+local crafting_benches = {}   -- the Crafting Bench objects in the world
+local fresh_world = false     -- a brand new world in this slot starts with none
 
-local function benchDraw(menu, mx, my, bg)
+local function craftingBenchDraw(menu, mx, my, bg)
   if bg ~= true then return end
   tn.draw.slice('sp_npc_bg', 1, mx + 6, my + 16, 113, 135)
-  -- the bench itself where a vendor would stand
-  tn.draw.sprite('sp_' .. BENCH, 1, mx + 38, my + 18, 0, 3, 3)
+  -- the Crafting Bench itself where a vendor would stand
+  tn.draw.sprite('sp_' .. CRAFTING_BENCH, 1, mx + 38, my + 18, 0, 3, 3)
   tn.draw.sprite('sp_npc_decor', 1, mx + 135, my + 18)
   tn.draw.sprite('sp_npc_decor', 1, mx + 135, my + 84, 0, 1, -1)
   tn.draw.sprite('sp_recipe_plus', 1, mx + 146, my + 65)
@@ -2244,7 +2253,7 @@ local function benchDraw(menu, mx, my, bg)
 end
 
 -- like a vendor's checkCrafting: Trade lights up once every ingredient is there
-local function benchChange(self)
+local function craftingBenchChange(self)
   local have = {}
   U.eachTradeSlot(function(sl, item) have[item] = (have[item] or 0) + math.max(sl.props.count, 1) end)
   local p = self.menu.props
@@ -2258,18 +2267,20 @@ local function benchChange(self)
   p.trade.visible = not game.g.gamepad
 end
 
-local function defineBench(id)
-  tn.class.texture:new('mudcow_bench_tex', id .. '/mudcow_bench.png')
-  tn.class.sprite:new('sp_' .. BENCH, 'mudcow_bench_tex', 0, 0, 16, 16, 1)
-  tn.class.sprite:new('sp_' .. BENCH .. '_item', 'mudcow_bench_tex', 16, 0, 16, 16, 2)
-  game.g.dictionary[BENCH] = {
-    oid = BENCH, category = 'furniture', tools = { 'mouse', 'hammer' }, hp = { 2, 2 }, depth = -2,
-    placeable = BENCH, ground = { 'grass', 'floor', 'inside', 'water', 'mud' },
+local function defineCraftingBench(id)
+  tn.class.texture:new('mudcow_craftingbench_tex', id .. '/mudcow_craftingbench.png')
+  for _, oid in ipairs({ CRAFTING_BENCH, OLD_CRAFTING_BENCH }) do
+    tn.class.sprite:new('sp_' .. oid, 'mudcow_craftingbench_tex', 0, 0, 16, 16, 1)
+    tn.class.sprite:new('sp_' .. oid .. '_item', 'mudcow_craftingbench_tex', 16, 0, 16, 16, 2)
+  end
+  game.g.dictionary[CRAFTING_BENCH] = {
+    oid = CRAFTING_BENCH, category = 'furniture', tools = { 'mouse', 'hammer' }, hp = { 2, 2 }, depth = -2,
+    placeable = CRAFTING_BENCH, ground = { 'grass', 'floor', 'inside', 'water', 'mud' },
     menu = { w = 198, h = 161, type = 'sp_menu3', slots = {}, help = {} },
   }
-  game.class[BENCH] = {
+  game.class[CRAFTING_BENCH] = {
     new = function(self, x, y, def, layer)
-      local obj = game.class.mobj:new(x, y, def or game.g.dictionary[BENCH], layer)
+      local obj = game.class.mobj:new(x, y, def or game.g.dictionary[CRAFTING_BENCH], layer)
       obj:extend(self)
       local m = obj.menu
       m.label = 'CRAFTING BENCH'
@@ -2285,48 +2296,75 @@ local function defineBench(id)
       m.props.recipes = { m.props.recipe1, m.props.recipe2, m.props.recipe3 }
       m.props.trade = game.class.ui_button:new(126, 138, 'sp_button_trade', m, 'trade', 'ui_npc_trade')
       m.props.trade.props.valid = false
-      m.scripts.draw = benchDraw
-      table.insert(benches, obj)
+      m.scripts.draw = craftingBenchDraw
+      table.insert(crafting_benches, obj)
       patchShop(obj)
       return obj
     end,
-    change = benchChange,
+    change = craftingBenchChange,
     -- never in the game's own save (see above)
     save = function() return nil end,
   }
-  game.g.locale[BENCH .. '_name'] = 'Crafting Bench'
-  game.g.locale[BENCH .. '_tooltip'] = 'Place it, then craft things from materials.'
+  -- the v1.0 id: the same item, placing it makes a new Crafting Bench
+  local old = U.copy(game.g.dictionary[CRAFTING_BENCH])
+  old.oid = OLD_CRAFTING_BENCH
+  game.g.dictionary[OLD_CRAFTING_BENCH] = old
+  for _, oid in ipairs({ CRAFTING_BENCH, OLD_CRAFTING_BENCH }) do
+    game.g.locale[oid .. '_name'] = 'Crafting Bench'
+    game.g.locale[oid .. '_tooltip'] = 'Place it, then craft things from materials.'
+  end
 end
 
-local function benchFile()
-  return 'mudcow_benches_slot' .. tostring((game.g.settings and game.g.settings.file) or '1') .. '.json'
+-- Crafting Benches carried over from Core v1.0 (old id) become the new item
+-- wherever they're seen: the player's slots and any open menu's
+local function renameOldCraftingBenches()
+  if not tn.util.withMenus then return end
+  tn.util.withMenus(function(menu)
+    for _, slot in ipairs(menu.slots or {}) do
+      if slot.props and slot.props.item == OLD_CRAFTING_BENCH then
+        slot:call('set', CRAFTING_BENCH, slot.props.count, slot.props.stats)
+      end
+    end
+  end)
 end
 
-local function saveBenches()
+-- the placed Crafting Benches of this save slot (old: the file's v1.0 name)
+local function craftingBenchFile(old)
+  local slot = tostring((game.g.settings and game.g.settings.file) or '1')
+  return (old and 'mudcow_benches_slot' or 'mudcow_craftingbenches_slot') .. slot .. '.json'
+end
+
+local function saveCraftingBenches()
   local list = {}
-  for _, b in ipairs(benches) do
+  for _, b in ipairs(crafting_benches) do
     if not b.destroyed then
       table.insert(list, { x = b.x, y = b.y, l = b.layer, a = b.props.awake_only == true, d = b.props.dream_only == true,
         room = b.props.room and b.props.room.props and b.props.room.props.rid or nil })
     end
   end
-  mod.save({ benches = list }, benchFile())
+  mod.save({ crafting_benches = list }, craftingBenchFile())
 end
 
-local function restoreBenches()
-  for _, b in ipairs(benches) do
+local function restoreCraftingBenches()
+  for _, b in ipairs(crafting_benches) do
     if not b.destroyed then pcall(function() b:destroy() end) end
   end
-  benches = {}
+  crafting_benches = {}
   if fresh_world then
     fresh_world = false
-    mod.save({ benches = {} }, benchFile())
+    mod.save({ crafting_benches = {} }, craftingBenchFile())
     return
   end
-  local data = mod.load(benchFile())
-  if type(data) ~= 'table' or type(data.benches) ~= 'table' then return end
-  for _, p in ipairs(data.benches) do
-    local inst = game.class[BENCH]:new(p.x, p.y, game.g.dictionary[BENCH], p.l)
+  local data = mod.load(craftingBenchFile())
+  local list = type(data) == 'table' and data.crafting_benches
+  if type(list) ~= 'table' then
+    -- none saved under the new name yet: Core v1.0's file
+    data = mod.load(craftingBenchFile(true))
+    list = type(data) == 'table' and data.benches
+  end
+  if type(list) ~= 'table' then return end
+  for _, p in ipairs(list) do
+    local inst = game.class[CRAFTING_BENCH]:new(p.x, p.y, game.g.dictionary[CRAFTING_BENCH], p.l)
     inst.props.awake_only = p.a
     inst.props.dream_only = p.d
     if p.room and game.g.rooms then inst.props.room = game.g.rooms[p.room] end
@@ -2338,7 +2376,7 @@ local function restoreBenches()
   end
 end
 
--- reread the files, rerun every mod's changes and refresh every vendor and bench
+-- reread the files, rerun every mod's changes and refresh every vendor and Crafting Bench
 function SHOP.reload()
   loadShops()
   shop_state = {}
@@ -2346,7 +2384,7 @@ function SHOP.reload()
     local inst = game.g[oid]
     if inst and inst.menu and inst.menu.mb_shop then inst:call('stock') end
   end
-  for _, b in ipairs(benches) do
+  for _, b in ipairs(crafting_benches) do
     if not b.destroyed then b:call('stock') end
   end
 end
@@ -2354,12 +2392,12 @@ end
 
 function SHOP.load(id)
   core_id = id
-  defineBench(id)
+  defineCraftingBench(id)
   -- the mode icons: row 5 of mudcow_icons.png (U.loadSprites)
   for mode, x in pairs(MODE_SPRITE_X) do
     tn.class.sprite:new(MODE_ICON[mode], 'mudcow_icons', x, 4 * 16, 16, 16, 1)
   end
-  -- a brand new world in a slot starts with no benches
+  -- a brand new world in a slot starts with no Crafting Benches
   local orig_reset = game.world.resetGame
   if orig_reset then
     game.world.resetGame = function(clear, ...)
@@ -2377,10 +2415,11 @@ function SHOP.step()
   for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
   if n ~= shop_reg_count then SHOP.reload() end
   patchShops()          -- vendors are made again when a save loads
+  renameOldCraftingBenches()
 end
 
-SHOP.start = restoreBenches
-SHOP.save = saveBenches
+SHOP.start = restoreCraftingBenches
+SHOP.save = saveCraftingBenches
 
 end -- SHOP
 
@@ -3645,6 +3684,8 @@ M.load = function(id)
   -- Core's own settings: under its wrench, in the Settings tabs and the
   -- Keybinds window
   local saved = mod.load(CORE_SETTINGS_FILE)
+  -- renamed since Core v1.0
+  if type(saved) == 'table' and saved.sell_craftingbench == nil then saved.sell_craftingbench = saved.sell_bench end
   if type(saved) == 'table' then
     for k, v in pairs(core_cfg) do
       if type(saved[k]) == type(v) then core_cfg[k] = saved[k] end
@@ -3653,8 +3694,8 @@ M.load = function(id)
   U.core_entry = {
     title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
     items = {
-      { key = 'sell_bench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
-        tip = 'Hopert sells the Crafting Bench in his Machines tab. Benches you have already placed always work.' },
+      { key = 'sell_craftingbench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
+        tip = 'Hopert sells the Crafting Bench in his Machines tab. Crafting Benches you have already placed always work.' },
       { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
         tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
       -- shown as a row in the Keybinds window (tab = 'controls' keeps it off the wrench)
@@ -3667,7 +3708,7 @@ M.load = function(id)
         tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
     },
     changed = function(key)
-      if key == 'sell_bench' then SHOP.reload() end
+      if key == 'sell_craftingbench' then SHOP.reload() end
     end,
   }
   MODMENU.registry()[(tostring(id):gsub('^mods/', ''))] = U.core_entry
