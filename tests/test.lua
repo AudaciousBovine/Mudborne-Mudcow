@@ -115,6 +115,17 @@ G.game_state='HOME'; D.step(0.01)
 assert(cm.input.visible == false, 'Use Gamepad still shown (input mode switches by itself)')
 assert(cm.reset.oy == 225 and cm.back.oy == 246, 'buttons not moved: '..tostring(cm.reset.oy))
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
+-- gamepad mode: the window still draws keyboard keys (input mode 1 while it
+-- draws), and the mode is put back after
+G.input.mode = 2
+local mode_seen = nil
+local first_remap = G.remaps[1]
+local od = first_remap.draw
+first_remap.draw = function() mode_seen = G.input.mode end
+cm.scripts.draw(cm, 100, 50, true); first_remap.draw(); cm.scripts.draw(cm, 100, 50, false)
+first_remap.draw = od
+assert(mode_seen == 1 and G.input.mode == 2, 'Keybinds drew gamepad values in gamepad mode')
+G.input.mode = 1
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
 D.setControlsTab('inventory')
 G.mouse.x, G.mouse.y = 100+134+60+3, 50+84+3

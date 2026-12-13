@@ -1040,10 +1040,16 @@ local function patchControlsMenu()
       return orig_draw(menu, mx, my, bg)
     end
     menu_mx, menu_my = mx, my
+    local input = game.g.input
     if bg == true then
+      -- the game's key buttons (drawn between these two calls) show
+      -- input:value(), which follows the input mode: keyboard keys while this
+      -- window draws, even in gamepad mode
+      if input then CTRL.draw_mode = input.mode; input.mode = 1 end
       drawWideBackground(menu, mx, my)
     else
       drawSecondColumn()
+      if input and CTRL.draw_mode then input.mode = CTRL.draw_mode; CTRL.draw_mode = nil end
     end
   end
 end
