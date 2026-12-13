@@ -137,13 +137,17 @@ do
   game.event.mouse('pressed',0,0,7)
   assert(H.store['dual_binds.json'].TONGUE == 'mouse7', 'mouse 7 not bound')
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
-  assert(drawn_spr['sp_mudcow_mouse_any'] and drawn_txt['7'], 'mouse 7 not drawn as icon + number')
+  -- (the mouse is over the slot, so it is the hover version)
+  assert(drawn_spr['sp_mudcow_mouse_any_hover'] and drawn_txt['7'], 'mouse 7 not drawn as icon + number (hovered)')
+  G.mouse.x, G.mouse.y = 0, 0
+  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
+  assert(drawn_spr['sp_mudcow_mouse_any'] and not drawn_spr['sp_mudcow_mouse_any_hover'], 'not-hovered icon wrong')
   -- mouse 4 gets its own icon
   G.mouse.x, G.mouse.y = 100+134+60+3, 50+179+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,4)
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
-  assert(drawn_spr['sp_mudcow_mouse_4'], 'mouse 4 icon not drawn')
+  assert(drawn_spr['sp_mudcow_mouse_4'] or drawn_spr['sp_mudcow_mouse_4_hover'], 'mouse 4 icon not drawn')
   G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3
   game.event.mouse('pressed',0,0,2)     -- right click clears it
 end

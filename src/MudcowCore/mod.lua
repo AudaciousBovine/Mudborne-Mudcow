@@ -438,13 +438,17 @@ local function slotAt(mx, my)
   return nil
 end
 
-local function drawMouseIcon(k, x, y, w, h)
+-- her art sits at x 3..13, y 1..13 of each 16 x 16 frame: in a 13 x 15 slot
+-- the frame goes at (-2, 0). Hovered: the _hover sprite (mudcow_mouse_hover.png)
+local function mouseSprite(spr, hover)
+  if hover and tn.internals.sprites[spr .. '_hover'] then return spr .. '_hover' end
+  return spr
+end
+local function drawMouseIcon(k, x, y, w, h, hover)
   k = k or ''
   local spr = MOUSE_ICON[k]
-  local sp = spr and tn.internals.sprites[spr]
-  if sp then
-    local sw, sh = sp.width or 16, sp.height or 16
-    tn.draw.sprite(spr, 1, x + math.ceil((w - sw) / 2), y + math.ceil((h - sh) / 2))
+  if spr and tn.internals.sprites[spr] then
+    tn.draw.sprite(mouseSprite(spr, hover), 1, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2))
     return true
   end
   local n = k:match('^mouse(%d+)$')
@@ -454,7 +458,7 @@ local function drawMouseIcon(k, x, y, w, h)
   local font = tn.internals.font_char_active
   local tw = (font and font.getWidth) and font:getWidth(n) or #n * 6
   local start = x + math.floor((w - (9 + 2 + tw)) / 2)
-  tn.draw.sprite(MOUSE_ANY, 1, start - 3, y + math.ceil((h - 16) / 2))
+  tn.draw.sprite(mouseSprite(MOUSE_ANY, hover), 1, start - 3, y + math.ceil((h - 16) / 2))
   tn.draw.text(n, start + 11, y + 1)
   return true
 end
@@ -482,7 +486,7 @@ local function drawSecondColumn()
       local k = bindOf(act)
       if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
         tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
-      elseif k and drawMouseIcon(k, x, y, w + 1, 15) then
+      elseif k and drawMouseIcon(k, x, y, w, 15, frame == 2) then
         -- drawn
       elseif k then
         local txt = size == 's' and shortLabel(k) or keyLabel(k)
@@ -2280,11 +2284,11 @@ local function makeSettingsTabs()
               -- left / right / middle / 4 / 5: the small one-letter key slot with its icon
               local sx = x + cw - 13
               tn.draw.sprite('sp_button_controls_s', frame, sx, yy)
-              drawMouseIcon(v, sx, yy, 13, 15)
+              drawMouseIcon(v, sx, yy, 13, 15, hov)
               return
             end
             wideButton(frame, x, yy, cw)
-            if set_key_wait ~= r and drawMouseIcon(v, x, yy, cw, 15) then
+            if set_key_wait ~= r and drawMouseIcon(v, x, yy, cw, 15, hov) then
               return
             end
             if set_key_wait ~= r then
@@ -2584,8 +2588,10 @@ M.load = function(id)
   }
   defineBench(id)
   tn.class.texture:new('mudcow_mouse', id .. '/mudcow_mouse.png')
+  tn.class.texture:new('mudcow_mouse_hover', id .. '/mudcow_mouse_hover.png')
   for i, name in ipairs({ 'left', 'right', 'middle', '4', '5', 'any' }) do
     tn.class.sprite:new('sp_mudcow_mouse_' .. name, 'mudcow_mouse', (i - 1) * 16, 0, 16, 16, 1)
+    tn.class.sprite:new('sp_mudcow_mouse_' .. name .. '_hover', 'mudcow_mouse_hover', (i - 1) * 16, 0, 16, 16, 1)
   end
   tn.class.texture:new('mudcow_settings_tabs', id .. '/mudcow_settings_tabs.png')
   for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility' }) do
