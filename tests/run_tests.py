@@ -11,6 +11,9 @@ import sys
 
 from lupa import luajit21
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import check_globals  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODS = os.path.join(os.path.dirname(HERE), "src").replace("\\", "/")
 
@@ -56,6 +59,10 @@ def main():
                 result = check(f.read(), mod)
             print(f"syntax {mod}: {result}")
             failed = failed or result != "ok"
+            # names used as globals that the sandbox doesn't give a mod
+            for line in check_globals.check(path):
+                print(f"stray global in {mod}: {line}")
+                failed = True
     if failed:
         sys.exit(1)
     run("stubs.lua", "run.lua", "test.lua")

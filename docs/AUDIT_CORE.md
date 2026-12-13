@@ -1,6 +1,18 @@
 # Mudcow Core audit (2026-12-12)
 
-State on commit `ceecc31`: `src/MudcowCore/mod.lua`, 3,706 lines, one file. All tests pass. Nothing below has been changed yet; the proposals are at the end.
+State on commit `ceecc31`: `src/MudcowCore/mod.lua`, 3,706 lines, one file. All tests pass.
+
+## Outcome (2026-12-13)
+
+She approved all five steps; each is its own commit ("Core audit 1" to "Core audit 5"). Tests pass after each.
+
+- Done: dead code, shared helpers 1-12, per-step caching, the small fixes, and the section blocks. The Photo Mode key now saves through `MODMENU.setValue` like every other setting.
+- `menuCtx` is remembered only while one press is handled, not for a whole frame (a press can open a menu, so a per-frame answer could go stale).
+- Lines: 3,706 → 3,726. Removing the duplicates saved about 100 lines, but section headers, the entry points and fuller comments took them back; the estimate of 250-400 fewer lines was wrong. What changed is structure: no copy-pasted patterns, and at most 84 of Lua's 200 locals in scope (was 168 at the top level).
+- New: `tools/check_globals.py` (run by the tests) catches names used as globals by mistake; it caught two during the regroup.
+- Still open: the gamepad event wrapper (step 5's "split into named steps") was left as it is; it's readable now that the save-and-restore code is gone.
+
+The audit as written before the work follows.
 
 ## Overall
 
