@@ -1704,15 +1704,12 @@ end -- MODMENU
 --     shop.enable('buy')            -- every vendor; or shop.enable('sell', 'hopert')
 --   end
 -- Vendors: hopert, ribbert, kroaka, annura, chauna, dumeril, and craftingbench
--- (the Crafting Bench, empty until a mod adds to it; its old name 'bench'
--- still works). See README.
+-- (the Crafting Bench, empty until a mod adds to it). See README.
 ----------------------------------------------------------------------------
 do
 
 local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
 local CRAFTING_BENCH = 'mudcow_craftingbench'   -- the object / item; its shop file is craftingbench.json
--- its id in Core v1.0: still known (items in old saves), and turned into the new one
-local OLD_CRAFTING_BENCH = 'mudcow_bench'
 -- what Hopert asks for it (Core's sell_craftingbench setting)
 local CRAFTING_BENCH_ENTRY = { item = CRAFTING_BENCH, craft = { { 'log', 10 }, { 'crate1', 1 } } }
 local MODE_ICON = { craft = 'sp_mudcow_mode_craft', buy = 'sp_mudcow_mode_buy', sell = 'sp_mudcow_mode_sell' }
@@ -1752,7 +1749,6 @@ end
 -- the API handed to each mod's shop function
 local function shopApi(byname)
   local function vendor(name)
-    if name == 'bench' then name = 'craftingbench' end   -- its name in Core v1.0
     local d = byname[name]
     if type(d) ~= 'table' then return nil end
     d.tabs = type(d.tabs) == 'table' and d.tabs or {}
@@ -1797,7 +1793,6 @@ local function shopApi(byname)
   end
   function api.enable(mode, name)
     if mode ~= 'buy' and mode ~= 'sell' then return end
-    if name == 'bench' then name = 'craftingbench' end
     for n, d in pairs(byname) do
       if (name == nil or n == name) and vendor(n) then
         d.enabled = d.enabled or {}
@@ -1818,10 +1813,6 @@ local function loadShops()
   for oid, name in pairs(files) do
     local ok, mine = pcall(mod.load, 'mudcow_shop_' .. name .. '.json')
     local data = ok and type(mine) == 'table' and mine or nil
-    if not data and name == 'craftingbench' then   -- its file name in Core v1.0
-      ok, mine = pcall(mod.load, 'mudcow_shop_bench.json')
-      data = ok and type(mine) == 'table' and mine or nil
-    end
     if not data and core_id then
       data = decode(mod.read(core_id, 'shops/' .. name .. '.json'))
     end
@@ -2269,10 +2260,8 @@ end
 
 local function defineCraftingBench(id)
   tn.class.texture:new('mudcow_craftingbench_tex', id .. '/mudcow_craftingbench.png')
-  for _, oid in ipairs({ CRAFTING_BENCH, OLD_CRAFTING_BENCH }) do
-    tn.class.sprite:new('sp_' .. oid, 'mudcow_craftingbench_tex', 0, 0, 16, 16, 1)
-    tn.class.sprite:new('sp_' .. oid .. '_item', 'mudcow_craftingbench_tex', 16, 0, 16, 16, 2)
-  end
+  tn.class.sprite:new('sp_' .. CRAFTING_BENCH, 'mudcow_craftingbench_tex', 0, 0, 16, 16, 1)
+  tn.class.sprite:new('sp_' .. CRAFTING_BENCH .. '_item', 'mudcow_craftingbench_tex', 16, 0, 16, 16, 2)
   game.g.dictionary[CRAFTING_BENCH] = {
     oid = CRAFTING_BENCH, category = 'furniture', tools = { 'mouse', 'hammer' }, hp = { 2, 2 }, depth = -2,
     placeable = CRAFTING_BENCH, ground = { 'grass', 'floor', 'inside', 'water', 'mud' },
@@ -2305,33 +2294,13 @@ local function defineCraftingBench(id)
     -- never in the game's own save (see above)
     save = function() return nil end,
   }
-  -- the v1.0 id: the same item, placing it makes a new Crafting Bench
-  local old = U.copy(game.g.dictionary[CRAFTING_BENCH])
-  old.oid = OLD_CRAFTING_BENCH
-  game.g.dictionary[OLD_CRAFTING_BENCH] = old
-  for _, oid in ipairs({ CRAFTING_BENCH, OLD_CRAFTING_BENCH }) do
-    game.g.locale[oid .. '_name'] = 'Crafting Bench'
-    game.g.locale[oid .. '_tooltip'] = 'Place it, then craft things from materials.'
-  end
+  game.g.locale[CRAFTING_BENCH .. '_name'] = 'Crafting Bench'
+  game.g.locale[CRAFTING_BENCH .. '_tooltip'] = 'Place it, then craft things from materials.'
 end
 
--- Crafting Benches carried over from Core v1.0 (old id) become the new item
--- wherever they're seen: the player's slots and any open menu's
-local function renameOldCraftingBenches()
-  if not tn.util.withMenus then return end
-  tn.util.withMenus(function(menu)
-    for _, slot in ipairs(menu.slots or {}) do
-      if slot.props and slot.props.item == OLD_CRAFTING_BENCH then
-        slot:call('set', CRAFTING_BENCH, slot.props.count, slot.props.stats)
-      end
-    end
-  end)
-end
-
--- the placed Crafting Benches of this save slot (old: the file's v1.0 name)
-local function craftingBenchFile(old)
-  local slot = tostring((game.g.settings and game.g.settings.file) or '1')
-  return (old and 'mudcow_benches_slot' or 'mudcow_craftingbenches_slot') .. slot .. '.json'
+-- the placed Crafting Benches of this save slot
+local function craftingBenchFile()
+  return 'mudcow_craftingbenches_slot' .. tostring((game.g.settings and game.g.settings.file) or '1') .. '.json'
 end
 
 local function saveCraftingBenches()
@@ -2357,11 +2326,6 @@ local function restoreCraftingBenches()
   end
   local data = mod.load(craftingBenchFile())
   local list = type(data) == 'table' and data.crafting_benches
-  if type(list) ~= 'table' then
-    -- none saved under the new name yet: Core v1.0's file
-    data = mod.load(craftingBenchFile(true))
-    list = type(data) == 'table' and data.benches
-  end
   if type(list) ~= 'table' then return end
   for _, p in ipairs(list) do
     local inst = game.class[CRAFTING_BENCH]:new(p.x, p.y, game.g.dictionary[CRAFTING_BENCH], p.l)
@@ -2415,7 +2379,6 @@ function SHOP.step()
   for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
   if n ~= shop_reg_count then SHOP.reload() end
   patchShops()          -- vendors are made again when a save loads
-  renameOldCraftingBenches()
 end
 
 SHOP.start = restoreCraftingBenches
@@ -3684,8 +3647,6 @@ M.load = function(id)
   -- Core's own settings: under its wrench, in the Settings tabs and the
   -- Keybinds window
   local saved = mod.load(CORE_SETTINGS_FILE)
-  -- renamed since Core v1.0
-  if type(saved) == 'table' and saved.sell_craftingbench == nil then saved.sell_craftingbench = saved.sell_bench end
   if type(saved) == 'table' then
     for k, v in pairs(core_cfg) do
       if type(saved[k]) == type(v) then core_cfg[k] = saved[k] end

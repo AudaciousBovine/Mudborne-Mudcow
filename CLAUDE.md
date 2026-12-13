@@ -127,7 +127,6 @@ end
 - Sell is hidden until it's enabled.
 - Mode buttons only show when more than one mode has items. From the bottom up they are Sell, Buy, Craft (Craft on top).
 - Hopert sells the Crafting Bench (10 logs + 1 crate1, Machines tab) whenever Core's `sell_craftingbench` setting is on (off by default), even if no mod has put recipes on it (her call, 2026-12-12). Placed Crafting Benches always work.
-- **Renamed from "bench" in v1.1 (2026-12-13); Core v1.0's names still work:** the vendor name `'bench'` in the shop API, `mudcow_shop_bench.json`, `mudcow_benches_slot<N>.json` (read when the new file doesn't exist yet), the item id `mudcow_bench` (still defined; placing it makes a new Crafting Bench, and SHOP.step turns it into `mudcow_craftingbench` in any open menu's slots) and the setting `sell_bench`.
 
 ### Planned: up to 6 recipe ingredients (decided 2026-12-11, not built)
 

@@ -42,7 +42,7 @@ Changed your mind? Turn on **Restore props + floors on next sleep** in its setti
 
 ## Customising the shops
 
-Each vendor is one JSON file in `MudcowCore/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `craftingbench` for the Crafting Bench (`bench`, its name in Core v1.0, still works). To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
+Each vendor is one JSON file in `MudcowCore/shops/`: `hopert`, `ribbert`, `kroaka`, `annura`, `chauna`, `dumeril`, plus `craftingbench` for the Crafting Bench. To change a vendor's starting stock, copy its file to `%APPDATA%\Mudborne\mods\data\mudcow_shop_<vendor>.json` (for example `mudcow_shop_hopert.json`) and edit that copy: it replaces the starting file and survives mod updates. Other mods' changes still apply on top of it.
 
 ```json
 {

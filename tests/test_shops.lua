@@ -251,29 +251,3 @@ for _, o in pairs(tn.internals.objs) do if o.oid == 'mudcow_craftingbench' and n
 assert(back and back.x == 32 and back.props.awake_only, 'bench not restored')
 print('bench ok')
 
--- Core v1.0 called it 'bench': the old vendor name, placed-bench file, item id
--- and setting all still work, and turn into the Crafting Bench ones
-assert(G.dictionary.mudcow_bench and G.dictionary.mudcow_bench.placeable == 'mudcow_craftingbench', 'v1.0 item id not kept')
-G.mudcow.shops.TestOld = function(shop)
-  shop.add('bench', 'tool', { item = 'oldname_item', craft = { { 'log', 1 } } })
-end
-Q.step(0.01)
-assert(stockItems(back):find('oldname_item'), "'bench' vendor name not taken: " .. stockItems(back))
-G.mudcow.shops.TestOld = nil
-H.store['mudcow_craftingbenches_slot2.json'] = nil
-H.store['mudcow_benches_slot2.json'] = { benches = { { x = 64, y = 16, l = 0 } } }
-Q.start()
-local from_old = nil
-for _, o in pairs(tn.internals.objs) do if o.oid == 'mudcow_craftingbench' and not o.destroyed and o.x == 64 then from_old = o end end
-assert(from_old, 'v1.0 placed bench file not read')
-local old_slot = { props = { item = 'mudcow_bench', count = 2, stats = {} } }
-function old_slot:call(f, item, count) if f == 'set' then self.props.item, self.props.count = item, count end end
-local owm = tn.util.withMenus
-tn.util.withMenus = function(fn) fn({ slots = { old_slot } }) end
-Q.step(0.01)
-tn.util.withMenus = owm
-assert(old_slot.props.item == 'mudcow_craftingbench' and old_slot.props.count == 2, 'v1.0 bench item not renamed')
-H.store['mudcow_settings_MudcowCore.json'] = { sell_bench = true }
-loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
-assert(G.mudcow.settings.MudcowCore.cfg.sell_craftingbench == true, 'v1.0 sell_bench setting not carried over')
-print('crafting bench v1.0 names ok')
