@@ -89,7 +89,7 @@ game.world.saveSettings = function() end
 local D = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 G.game_state='HOME'
 -- Controls subtabs (y of each row's keys): General: Books 30, Close Menu/s 54,
--- Photo Mode 72. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
+-- Proceed 72, Photo Mode 90. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
 -- Inventory: Inventory 30, Set Target Menu 48, Quickstack 66, Snap/Transfer 84, Trash 102.
 D.setControlsTab('gameplay')
 D.step(0.01); cm.scripts.draw(cm, 100, 50, false)
@@ -218,11 +218,11 @@ do
 end
 -- Photo Mode (Core's setting) has its own row on the General subtab, first column
 D.setControlsTab('general')
-G.mouse.x, G.mouse.y = 100+183, 50+72+3     -- F1: the medium keycap
+G.mouse.x, G.mouse.y = 100+183, 50+90+3     -- F1: the medium keycap
 game.event.mouse('pressed',0,0,1); game.event.key('p')
 assert(H.store['mudcow_settings_MudcowCore.json'] and H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key not bound')
 -- a key already in use is refused (the slot is small now: one letter)
-G.mouse.x, G.mouse.y = 100+173+3, 50+72+3
+G.mouse.x, G.mouse.y = 100+173+3, 50+90+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key took a key in use')
 game.event.key('escape')

@@ -72,3 +72,49 @@ assert(has(d, 'sp_mudcow_gp_lpress') and has(d, 'sp_mudcow_gp_rpress'), 'help li
 d = draws(function() tn.draw.sprite('sp_gp_rstick', 1, 0, 0) end)
 assert(has(d, 'sp_mudcow_gp_rtilt'), 'mechanism stick not the turning stick')
 print('help list ok')
+
+-- Proceed (E / X) presses the open window's Proceed button; the button shows
+-- its prompt inside on the left and stays on a gamepad
+do
+  local clicked = 0
+  local trade = { id = 'trade', visible = true, props = { valid = true, label = 'ui_npc_trade' }, width = 68, height = 18,
+    scripts = { draw = function() end } }
+  function trade:call(name, ...) if name == 'click' then clicked = clicked + 1 end end
+  local shop = { is_open = true, ui = { trade } }
+  local owm = tn.util.withMenus
+  tn.util.withMenus = function(fn) fn(shop) end
+  G.locale.ui_npc_trade = 'TRADE'
+  G.colors = G.colors or {}
+  -- mark it as Core marks a shop's Trade (through a real patch would need a
+  -- vendor: the API other mods use is the same)
+  G.mudcow = G.mudcow or {}
+  local Q3 = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
+  Q3.markPrompt(trade, 'proceed')
+  G.game_state = 'GAME'; G.paused = false; G.console = ''
+  G.input.config.INVENTORY = { 'b', 'start' }
+  G.input.config.ESCAPE = { 'escape', 'b' }
+  game.event.key('e')
+  assert(clicked == 1, 'E did not press the Proceed button')
+  -- an invalid Trade isn't pressed, but E still does nothing else there
+  trade.props.valid = false
+  game.event.key('e')
+  assert(clicked == 1, 'invalid Proceed button pressed')
+  trade.props.valid = true
+  -- the prompt: E's keycap inside on the left, the label after it
+  d = draws(function() trade.scripts.draw(trade, 10, 10) end)
+  local key = has(d, 'sp_mudcow_key_s')
+  assert(key and has(d, 'E') and has(d, 'TRADE'), 'Proceed prompt not drawn')
+  assert(has(d, 'TRADE').x > has(d, 'E').x, 'label not after the prompt')
+  -- on a gamepad: the Proceed job's button (X)
+  G.gamepad = true; G.gamepad_type = 1
+  d = draws(function() trade.scripts.draw(trade, 10, 10) end)
+  assert(has(d, 'sp_mudcow_gp_x1'), 'gamepad prompt not X')
+  G.gamepad = false
+  -- nothing to proceed: E is the game's again
+  shop.is_open = false
+  game.event.key('e')
+  assert(clicked == 1, 'pressed with no window open')
+  tn.util.withMenus = owm
+end
+assert(Q.padBindOf('proceed') == 'x', 'gamepad Proceed not X')
+print('proceed ok')

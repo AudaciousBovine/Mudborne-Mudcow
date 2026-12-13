@@ -469,8 +469,8 @@ PAD.JOBS = {
   -- (the game opens book 3 on d-pad right and book 4 on down: ev_gamepad, not its input table)
   { id = 'book3', vb = 'dpright', ctx = function() return inGame() and not PAD.menuCtx() end },
   { id = 'book4', vb = 'dpdown', ctx = function() return inGame() and not PAD.menuCtx() end },
-  { id = 'claim', vb = 'x', label = 'Claim Quest', tip = 'In the quest book: next page, or claim a finished quest.',
-    ctx = function() local b = game.g.book return b ~= nil and b.props.oid == 'book1' and b.button_next and b.button_next.props.valid end },
+  -- Core's own: presses the open window's Proceed button (KEYS.proceed)
+  { id = 'proceed', def = 'x', label = 'Proceed', tip = "Presses the open window's main button: Trade in a shop or on the Crafting Bench, Next / Claim in the quest book." },
   { id = 'menuhelp', vb = 'y', label = 'Menu Help', tip = 'Shows the help of the window you are in.',
     ctx = function() return inGame() and game.g.highlighted_menu ~= nil and not hlSlot() end },
   { id = 'clearpick', vb = 'x', label = 'Clear Choice', tip = 'Clears a picked option (Predictor, Projector).',
@@ -483,8 +483,6 @@ PAD.JOBS = {
     ctx = function() return inGame() and not hlSlot() end },
   { id = 'quickstore', vb = 'y', label = 'Quick Store', tip = 'Stores your inventory into crates nearby.',
     ctx = function() return inGame() and game.g.highlighted_menu == nil end },
-  { id = 'trade', vb = 'x', label = 'Shop Trade', tip = 'Trades in the shop you have open.',
-    ctx = function() local m = game.g.highlighted_menu return m ~= nil and m.inst ~= nil and m.inst.oid:find('npc') ~= nil and m.props.trade ~= nil end },
   { id = 'inventory', vb = 'start', label = 'Inventory', tip = 'Opens and closes your inventory.',
     ctx = function() return inGame() and not game.g.paused end },
   { id = 'hotbarl', vb = 'leftshoulder', label = 'Hotbar Left', tip = 'Selects the hotbar slot to the left.', ctx = inGame },
@@ -671,6 +669,11 @@ function PAD.translate(orig, gtype, joystick, button, ...)
     if not sent then return orig(gtype, joystick, button, ...) end
     PAD.sent[button] = nil
     for _, v in ipairs(sent) do orig('released', joystick, v, ...) end
+    return nil
+  end
+  -- Proceed: the open window's Proceed button takes the press (nothing else)
+  if PAD.bindOf('proceed') == button and KEYS.proceed() then
+    PAD.sent[button] = {}
     return nil
   end
   -- menus keep the d-pad / A / B as they are
@@ -931,6 +934,7 @@ local ACTIONS = { 'UP', 'DOWN', 'LEFT', 'RIGHT', 'INVENTORY', 'TARGET', 'RESPAWN
 
 local DATA_FILE = 'dual_binds.json'
 local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
+local PROCEED_DEFAULT = 'e'       -- Proceed (her default; Inventory's default becomes B)
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -953,6 +957,11 @@ local function tongueMain()
   return binds.TONGUE_MAIN or TONGUE_DEFAULT
 end
 
+-- Proceed's main bind (binds.PROCEED is its second one)
+local function proceedMain()
+  return binds.PROCEED_MAIN or PROCEED_DEFAULT
+end
+
 -- Quickstack's main bind: until set, it follows Set Target Menu's key (the
 -- game does both on that key)
 local function qstackMain()
@@ -962,19 +971,23 @@ end
 local function bindOf(act)
   if act == 'TONGUE_MAIN' then return tongueMain() end
   if act == 'QSTACK_MAIN' then return qstackMain() end
+  if act == 'PROCEED_MAIN' then return proceedMain() end
   if act == 'PHOTO' then return core_cfg.hud_key end   -- Photo Mode is Core's setting
   return binds[act]
 end
 
--- Set Target Menu and Quickstack may share keys (the game's own default)
-local SHARE = { TARGET = { QSTACK = true, QSTACK_MAIN = true }, QSTACK = { TARGET = true }, QSTACK_MAIN = { TARGET = true } }
+-- Set Target Menu and Quickstack may share keys (the game's own default);
+-- so may Inventory and Proceed (Proceed only acts with a Proceed button in
+-- an open window; until players' Inventory moves off E, they share E)
+local SHARE = { TARGET = { QSTACK = true, QSTACK_MAIN = true }, QSTACK = { TARGET = true }, QSTACK_MAIN = { TARGET = true },
+  INVENTORY = { PROCEED = true, PROCEED_MAIN = true }, PROCEED = { INVENTORY = true }, PROCEED_MAIN = { INVENTORY = true } }
 local function inUse(k, except)
   local ok = SHARE[except or ''] or {}
   for _, act in ipairs(ACTIONS) do
     if primaryOf(act) == k and not ok[act] then return act end
     if act ~= except and binds[act] == k and not ok[act] then return act end
   end
-  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO', 'QSTACK_MAIN', 'QSTACK' }) do
+  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO', 'QSTACK_MAIN', 'QSTACK', 'PROCEED_MAIN', 'PROCEED' }) do
     if act ~= except and bindOf(act) == k and not ok[act] then return act end
   end
   return nil
@@ -1007,13 +1020,17 @@ local function wrapEat()
   sc.mb_eat_wrapped = true
 end
 
--- Core's own binds (Photo Mode, Quickstack, Tongue) on a key or mouse button.
--- True when the press is used up; a key also bound to Quickstack still goes
--- on to the game (Set Target Menu may share it)
+-- Core's own binds (Photo Mode, Proceed, Quickstack, Tongue) on a key or
+-- mouse button. True when the press is used up; a key also bound to
+-- Quickstack still goes on to the game (Set Target Menu may share it), and
+-- Proceed only takes the press with a Proceed button in an open window
 local function coreAction(token, is_key)
   if core_cfg.hud_key ~= '' and token == core_cfg.hud_key and not game.g.paused then
     PAD.togglePhoto()
     return true
+  end
+  if token == proceedMain() or token == binds.PROCEED then
+    if KEYS.proceed() then return true end
   end
   if CTRL.isQuickstack(token) then
     CTRL.quickstack()
@@ -1202,6 +1219,7 @@ local MENU_SLOTS = {
   slot('TONGUE', 134, 'd'), slot('TONGUE_MAIN', 134, 'd', true),
   slot('PHOTO', 134, 'd', true),
   slot('QSTACK', 134, 'd'), slot('QSTACK_MAIN', 134, 'd', true),
+  slot('PROCEED', 134, 'd'), slot('PROCEED_MAIN', 134, 'd', true),
 }
 
 -- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
@@ -1222,9 +1240,10 @@ CTRL = {
     ribbit = { label = 'Ribbit', acts = { 'SPACE' } },
     tongue = { label = 'Tongue', acts = { 'TONGUE', 'TONGUE_MAIN' } },
     photo = { label = 'mudcow_photo_label', acts = { 'PHOTO' } },
+    proceed = { label = 'mudcow_proceed_label', acts = { 'PROCEED', 'PROCEED_MAIN' } },
   },
   TABS = {
-    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'photo' } },
+    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'proceed', 'photo' } },
     { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'ribbit', 'tongue', 'respawn' } },
     { id = 'inventory', title = 'Inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { 'inventory', 'target', 'quickstack', 'shift', 'trash' } },
   },
@@ -1397,6 +1416,7 @@ local function patchControlsMenu()
       game.world.saveSettings()
       binds.TONGUE_MAIN = nil          -- Tongue back to right click too
       binds.QSTACK_MAIN = nil          -- Quickstack follows Set Target Menu again
+      binds.PROCEED_MAIN = nil         -- Proceed back to E
       save()
       return res
     end
@@ -1408,6 +1428,8 @@ local function patchControlsMenu()
   -- the game's key buttons draw as her keycaps (placed each step: CTRL.apply)
   for _, r in ipairs(game.g.remaps or {}) do
     if r.scripts then r.scripts.draw = drawRemap end
+    -- with Core, Inventory's default (Reset Mappings) is B: E is Proceed
+    if r.props.remap == 'INVENTORY' then r.props.default = 'b' end
   end
   -- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
   -- game drew its own gamepad picture, so its draw is never used)
@@ -1635,6 +1657,120 @@ local function stepGameGlyphs()
   end
 end
 
+----------------------------------------------------------------------------
+-- Proceed and Back on buttons (her practice): a button marked
+-- ui.mudcow_prompt = 'proceed' or 'back' shows its keycap / glyph inside on
+-- the left (the label moves right), and stays as it is on a gamepad. Proceed
+-- (E / X) presses the open window's Proceed button; Back is the game's own
+-- (Escape / B). Core marks the vendors' and the Crafting Bench's Trade, the
+-- quest book's Next / Claim and the Back buttons; other mods mark theirs.
+----------------------------------------------------------------------------
+
+local function promptToken(kind)
+  if game.g.gamepad then
+    return 'pad', (kind == 'proceed') and PAD.bindOf('proceed') or 'b'
+  end
+  return 'key', (kind == 'proceed') and proceedMain() or primaryOf('ESCAPE')
+end
+
+function KEYS.markPrompt(ui, kind)
+  if not ui or not ui.scripts then return end
+  ui.mudcow_prompt = kind
+  if ui.mudcow_prompt_draw then return end
+  ui.mudcow_prompt_draw = true
+  local draw = ui.scripts.draw
+  ui.scripts.draw = function(self, x, y, ...)
+    local gkind, token = promptToken(self.mudcow_prompt)
+    local w, h = GLYPH.box(gkind, token)
+    local label = self.props.label
+    self.props.label = nil
+    -- a sliced button's left decal gives way to the prompt
+    local spr, skipped = tn.draw.sprite, false
+    tn.draw.sprite = function(id, ...)
+      if id == 'sp_button_decal' and not skipped then skipped = true; return end
+      return spr(id, ...)
+    end
+    U.with(function() tn.draw.sprite = spr; self.props.label = label end, draw, self, x, y, ...)
+    local bh = self.height or h
+    GLYPH.draw(gkind, token, x + 2, y + math.floor((bh - h) / 2))
+    local text = label and game.g.locale and game.g.locale[label]
+    if text then
+      local tx = x + 2 + w
+      local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
+      tn.draw.text(text, tx, y + math.floor(bh / 2) - 6, colour, nil, (self.width or w) - (tx - x), 'center')
+    end
+  end
+end
+
+-- the open window's Proceed button: the quest book's, or any open menu's
+local function proceedButton()
+  local book = game.g.book
+  if book and book.button_next and book.button_next.mudcow_prompt == 'proceed' then
+    if book.button_next.visible ~= false then return book.button_next, book end
+  end
+  local found, fmenu = nil, nil
+  if tn.util.withMenus then
+    tn.util.withMenus(function(m)
+      if found or not m.is_open then return end
+      for _, u in ipairs(m.ui or {}) do
+        if u.mudcow_prompt == 'proceed' and u.visible ~= false and not u.destroyed then found, fmenu = u, m; return end
+      end
+    end)
+  end
+  return found, fmenu
+end
+
+-- press the open window's Proceed button (when it can be pressed); true when
+-- there is one, so the key / button does nothing else there
+function KEYS.proceed()
+  local b, m = proceedButton()
+  if not b then return false end
+  if b.props and b.props.valid ~= false then b:call('click', b, m) end
+  return true
+end
+
+-- the quest book: its Next / Claim button stays on a gamepad (the game hid
+-- it and wrote "Ready (X)" in its place)
+local function patchBook()
+  local book = game.g.book
+  if not book or book.props.oid ~= 'book1' or not book.button_next or book.mudcow_proceed then return end
+  book.mudcow_proceed = true
+  KEYS.markPrompt(book.button_next, 'proceed')
+  local function keyboardVisibility(self)
+    local cp = self.props.current_progress
+    local vis = (not cp) or (not cp.complete)
+    if self.props.current_category and self.props.current_category.props.key == 1 then vis = false end
+    self.button_next.visible = vis
+  end
+  local display = book.scripts.display
+  if display then
+    book.scripts.display = function(self, ...)
+      local res = display(self, ...)
+      if game.g.gamepad then keyboardVisibility(self) end
+      return res
+    end
+  end
+  local draw = book.scripts.draw
+  if draw then
+    book.scripts.draw = function(self, ...)
+      local pad = game.g.gamepad
+      game.g.gamepad = false
+      return U.with(function() game.g.gamepad = pad end, draw, self, ...)
+    end
+  end
+  if game.g.gamepad then keyboardVisibility(book) end
+end
+
+-- the Back buttons of the game's menus (Core's own Settings marks its own)
+local function markBacks()
+  local c = game.g.controller and game.g.controller.props
+  if not c then return end
+  for _, name in ipairs({ 'controls', 'achievements', 'modding', 'a11y', 'settings' }) do
+    local m = c[name]
+    if m and m.back and not m.back.mudcow_prompt then KEYS.markPrompt(m.back, 'back') end
+  end
+end
+
 function KEYS.load()
   -- only the slots shown in the Keybinds window can have a second bind
   local stored = mod.load(DATA_FILE)
@@ -1655,6 +1791,8 @@ function KEYS.step(dt)
   wrapEat()
   stepGameGlyphs()
   patchHelpList()     -- the player is made again when a save loads
+  patchBook()
+  markBacks()
   layoutControlsMenu()
   for k, v in pairs(flash) do
     flash[k] = v - dt
@@ -2408,12 +2546,25 @@ local function patchShop(inst)
     mdef.mb_shifted = true
     for _, h in ipairs(mdef.help) do h[1] = h[1] + SHOP_SHIFT end
   end
+  -- Trade is the shop's Proceed button and stays on a gamepad (the game hid
+  -- it and drew "(X) TRADE" in its place: its draw runs as on a keyboard)
+  KEYS.markPrompt(m.props.trade, 'proceed')
+  if inst.scripts.checkCrafting then
+    local check = inst.scripts.checkCrafting
+    inst.scripts.checkCrafting = function(self, ...)
+      local res = check(self, ...)
+      m.props.trade.visible = true
+      return res
+    end
+  end
   local orig_draw = m.scripts.draw
   m.scripts.draw = function(menu, mx, my, bg)
     if shop_data[inst.oid] and bg == true then
       tn.draw.slice('sp_npc_bg', 1, mx + 6, my + 16, SHOP_SHIFT - 6, 135)
     end
-    return orig_draw(menu, mx + SHOP_SHIFT, my, bg)
+    local pad = game.g.gamepad
+    game.g.gamepad = false
+    return U.with(function() game.g.gamepad = pad end, orig_draw, menu, mx + SHOP_SHIFT, my, bg)
   end
   -- tabs from the top, modes from the bottom
   m.mb_tabs, m.mb_modes = {}, {}
@@ -2535,7 +2686,6 @@ local function craftingBenchChange(self)
     if r.props.valid then ok = ok + 1 end
   end
   p.trade.props.valid = ok >= #p.recipes and p.output.props.item ~= ''
-  p.trade.visible = not game.g.gamepad
 end
 
 local function defineCraftingBench(id)
@@ -3040,7 +3190,7 @@ do
     mudcow_set_controls = 'Keybinds', mudcow_set_gamepad = 'Gamepad', mudcow_set_a11y = 'Accessibility',
     mudcow_pad_reset = 'Reset Mappings',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
-    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack',
+    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed',
     mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
   }
 
@@ -3135,10 +3285,10 @@ do
 
   -- the Gamepad tab's subtabs (rows of PAD.JOBS ids; books is one row of 4)
   local PAD_SUBTABS = {
-    { id = 'general', icon = 'sp_mudcow_ctrltab_general', rows = { { 'pause' }, { 'close' }, { 'book1', 'book2', 'book3', 'book4' },
-      { 'claim' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { 'tooltips' } } },
+    { id = 'general', icon = 'sp_mudcow_ctrltab_general', rows = { { 'pause' }, { 'close' }, { 'proceed' },
+      { 'book1', 'book2', 'book3', 'book4' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { 'tooltips' } } },
     { id = 'gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { { fixed = 'movement' }, { 'interact' }, { 'eat' }, { 'ribbit' },
-      { 'quickstore' }, { 'trade' } } },
+      { 'quickstore' } } },
     { id = 'inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { { 'inventory' }, { 'hotbarl' }, { 'hotbarr' }, { 'snap' },
       { 'quickmove' }, { 'dropone' }, { 'sort' }, { 'trash' } } },
   }
@@ -3479,6 +3629,7 @@ do
       game.g.audio:call('play', 'click')
       leaveSettings()
     end
+    KEYS.markPrompt(back, 'back')
     m.back = back
     table.insert(set_ui, back)
     set_sig = regSignature()
@@ -3907,6 +4058,7 @@ M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end
 M.setPadBind = function(id, button) PAD.setBind(id, button) end
+M.markPrompt = function(ui, kind) KEYS.markPrompt(ui, kind) end
 M.glyphKey = function(k) local t = GLYPH.keyText(k) return t, GLYPH.keySize(t) end
 M.glyphSlot = function(kind, token, opts) return GLYPH.slot(kind, token, 100, 0, opts) end
 M.setControlsTab = function(id)

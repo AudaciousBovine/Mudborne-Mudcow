@@ -8,7 +8,7 @@ The first audit's cleanup holds up: each section is its own block, the shared he
 
 ## Bugs
 
-1. **The Crafting Bench can't be used with a controller.** On a gamepad its Trade button is hidden (`craftingBenchChange`: `p.trade.visible = not game.g.gamepad`, copied from the vendors), because vendors trade with X instead. But the game's X trade only works in windows whose owner is an `npc` (`ev_gamepad.lua` line 280: `inst.oid:find('npc')`), and Core's Shop Trade job copies that rule. The Crafting Bench (`mudcow_craftingbench`) is neither, so on a controller there's no way to craft on it.
+1. **(Fixed 2026-12-13 by Proceed, glyph pass 3.) The Crafting Bench can't be used with a controller.** On a gamepad its Trade button is hidden (`craftingBenchChange`: `p.trade.visible = not game.g.gamepad`, copied from the vendors), because vendors trade with X instead. But the game's X trade only works in windows whose owner is an `npc` (`ev_gamepad.lua` line 280: `inst.oid:find('npc')`), and Core's Shop Trade job copies that rule. The Crafting Bench (`mudcow_craftingbench`) is neither, so on a controller there's no way to craft on it.
    *Fix:* Core's Shop Trade job also covers the Crafting Bench, and clicks its Trade itself (the game won't).
 
 2. **Likely: the Photo Mode (?) in the Keybinds window looks Core up by the name `MudcowCore`** (`SET.step`: `MODMENU.registry().MudcowCore`). Core registers itself under its folder id, which is `MudcowCore` in your mods folder, but may be different for a Workshop install. Then the (?) shows a title and no text.
