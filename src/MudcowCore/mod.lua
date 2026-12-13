@@ -22,6 +22,12 @@
 
 local M = {}
 
+-- the sections' tables. Each section below is a do ... end block: its locals
+-- end with it (so they never count towards the limit of 200), and what other
+-- sections use goes in its table
+local KEYS, MODMENU, SHOP, INV, PAUSE, SET = {}, {}, {}, {}, {}, {}
+local CTRL   -- the Keybinds window (made in KEYS)
+
 ----------------------------------------------------------------------------
 -- shared helpers
 ----------------------------------------------------------------------------
@@ -111,21 +117,12 @@ function U.fillLocale()
   U.locale_done = loc
 end
 
--- the game's input actions (game.g.input.config)
-local ACTIONS = { 'UP', 'DOWN', 'LEFT', 'RIGHT', 'INVENTORY', 'TARGET', 'RESPAWN', 'BOOK1', 'BOOK2', 'BOOK3', 'BOOK4',
-  'ESCAPE', 'SHIFT', 'TRASH', 'ARROW_UP', 'ARROW_DOWN', 'ARROW_LEFT', 'ARROW_RIGHT', 'SPACE' }
 
-local DATA_FILE = 'dual_binds.json'
-local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
-local RESERVED = { escape = true, ['/'] = true }
-
-local binds = {}          -- [ACTION] = 'key' or 'mouseN'
-local binding = nil       -- action currently waiting for a key
-local menuMouse           -- defined with the Controls menu code below
-local pauseEscape                  -- defined with the pause menu code below
-local worldBlocked                 -- defined with the pause menu code below
-local settingsEscape               -- defined with the tabbed Settings code below
-local CTRL                         -- Controls subtabs + Quickstack, defined with the Controls menu code below
+----------------------------------------------------------------------------
+-- PAD: the gamepad
+----------------------------------------------------------------------------
+local PAD = { want = 'kb', guid = nil, busy = false }
+do
 
 -- Input mode follows the last real press (her rule, 2026-12-12): a gamepad
 -- button switches to gamepad mode with that controller; a keyboard key or mouse
@@ -133,7 +130,6 @@ local CTRL                         -- Controls subtabs + Quickstack, defined wit
 -- The game turns gamepad mode on while its chosen controller
 -- (settings.joystick) is connected, checked every step in
 -- game.gamepad.findJoysticks; Core only tells it which mode is wanted.
-local PAD = { want = 'kb', guid = nil, busy = false }
 function PAD.apply()
   if game.gamepad and game.gamepad.findJoysticks and game.g.player and game.g.controller then
     game.gamepad.findJoysticks()
@@ -604,8 +600,24 @@ function PAD.patch()
     end, PAD.translate, orig, gtype, joystick, button, ...)
   end
 end
-local flash = {}          -- [ACTION] = time left showing the error state
-local block_rclick_eat = false    -- set while a right click goes through the game
+
+function PAD.load()
+  PAD.patch()
+  local pb = mod.load(PAD.FILE)
+  if type(pb) == 'table' then
+    for id, b in pairs(pb) do if PAD.JOB[id] and type(b) == 'string' then PAD.binds[id] = b end end
+  end
+end
+
+function PAD.step()
+  if PAD.keepHighlight then PAD.keepHighlight() end
+  PAD.stepWait()
+  -- Snap/Transfer is the game's SHIFT action (held): its gamepad button
+  local cfg = game.g.input and game.g.input.config and game.g.input.config.SHIFT
+  if cfg and cfg[2] ~= PAD.bindOf('snap') then cfg[2] = PAD.bindOf('snap') end
+end
+
+end -- PAD
 
 -- Core's own settings (wrench in the Modding menu)
 local CORE_SETTINGS_FILE = 'mudcow_settings_MudcowCore.json'
@@ -620,7 +632,7 @@ local core_cfg = {
 -- the game's own photo mode (the /photo dev command): hides the HUD, cursor,
 -- notifications, tooltips and the frog
 local PHOTO_MENUS = { 'menu', 'utility', 'gui_tl', 'gui_tr', 'library' }
-local function setPhotoMode(on)
+function U.setPhotoMode(on)
   local p = game.g.player
   game.g.dev_photo_mode = on
   if not p then return end
@@ -631,34 +643,43 @@ local function setPhotoMode(on)
     end
   end
 end
-function PAD.togglePhoto() setPhotoMode(not game.g.dev_photo_mode) end
+function PAD.togglePhoto() U.setPhotoMode(not game.g.dev_photo_mode) end
+
+-- every Settings tab and the Keybinds window share one panel size (her rule,
+-- 2026-12-12): 250 wide (the key columns end at 247) and 218 tall
+local MENU_W = 250           -- vanilla panel is 185 wide
+local STD_H = 218
+-- the Settings tab column sits inside the panel, on its left: the panel is
+-- drawn TABW wider to the left, the contents stay where they were
+local TABW = 26
+local COL2 = 60              -- second column sits this far right of the first
 
 -- menu centring: the Settings, Controls, Accessibility, Achievements and
 -- Modding menus (title screen and pause) all share Settings' top edge and grow
 -- downward, each centred on its own panel. A panel is a sp_tooltip slice of
 -- width W drawn at mx + 1, so it shows W + 3 wide; Settings places itself with
 -- W + 5, the others with W, which left them 2-3 px right of centre.
-local TITLE_W = 140          -- the sp_button_name title banner
-local function baseMenuY()
+U.TITLE_W = 140          -- the sp_button_name title banner
+function U.baseMenuY()
   local s = game.g.controller and game.g.controller.props.settings
   return s and s.rel_y
 end
-local function centredX(w) return math.floor((game.g.game_width - (w + 5)) / 2) end
-local function titleX(w) return math.floor((w + 5 - TITLE_W) / 2) end   -- banner left, from mx
+function U.centredX(w) return math.floor((game.g.game_width - (w + 5)) / 2) end
+function U.titleX(w) return math.floor((w + 5 - U.TITLE_W) / 2) end   -- banner left, from mx
 -- the banner and the wide buttons land on exactly the same screen x as
 -- Settings' own (banner at its mx + 25, buttons at mx + 20), so nothing shifts
 -- by a rounding pixel between menus
-local function settingsX()
+function U.settingsX()
   local s = game.g.controller and game.g.controller.props.settings
   return s and s.rel_x
 end
-local function bannerOff(rel_x, w)
-  local sx = settingsX()
+function U.bannerOff(rel_x, w)
+  local sx = U.settingsX()
   if sx then return sx + 25 - rel_x end
-  return titleX(w)
+  return U.titleX(w)
 end
-local function buttonOff(rel_x, w)
-  local sx = settingsX()
+function U.buttonOff(rel_x, w)
+  local sx = U.settingsX()
   if sx then return sx + 20 - rel_x end
   return math.floor((w - 145) / 2)
 end
@@ -669,7 +690,7 @@ end
 function U.drawPanel(menu, mx, my, w, h, title, tabw, banner_last)
   tabw = tabw or 0
   tn.draw.sprite('sp_book_overlay', game.g.game_state == 'HOME' and 2 or 1, 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
-  local tx = mx + bannerOff(menu.rel_x, w)
+  local tx = mx + U.bannerOff(menu.rel_x, w)
   local function banner()
     tn.draw.sprite('sp_button_name', 1, tx, my - 18)
     tn.draw.text(title, tx - 5, my - 17, nil, nil, 150, 'center')
@@ -681,14 +702,30 @@ function U.drawPanel(menu, mx, my, w, h, title, tabw, banner_last)
 end
 
 ----------------------------------------------------------------------------
--- helpers
+-- KEYS: second keybinds, Core's own binds (Photo Mode, Quickstack, Tongue)
+-- and the Keybinds window (CTRL)
 ----------------------------------------------------------------------------
+do
+
+-- the game's input actions (game.g.input.config)
+local ACTIONS = { 'UP', 'DOWN', 'LEFT', 'RIGHT', 'INVENTORY', 'TARGET', 'RESPAWN', 'BOOK1', 'BOOK2', 'BOOK3', 'BOOK4',
+  'ESCAPE', 'SHIFT', 'TRASH', 'ARROW_UP', 'ARROW_DOWN', 'ARROW_LEFT', 'ARROW_RIGHT', 'SPACE' }
+
+local DATA_FILE = 'dual_binds.json'
+local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
+local RESERVED = { escape = true, ['/'] = true }
+
+local binds = {}          -- [ACTION] = 'key' or 'mouseN'
+local binding = nil       -- action currently waiting for a key
+local flash = {}          -- [ACTION] = time left showing the error state
+local block_rclick_eat = false    -- set while a right click goes through the game
+local menuMouse   -- the Keybinds window's clicks (below)
 
 local function save()
   mod.save(binds, DATA_FILE)
 end
 
-local function keyLabel(k)
+function KEYS.label(k)
   if k == nil or k == '' then return '-' end
   if k == 'mouse2' then return 'R CLICK' end
   if k:find('mouse') == 1 then return 'MOUSE' .. k:sub(6) end
@@ -803,8 +840,7 @@ local function tryBind(token)
       binding = nil
       return
     end
-    core_cfg.hud_key = token or ''
-    mod.save(core_cfg, CORE_SETTINGS_FILE)
+    MODMENU.setValue(U.core_entry, 'hud_key', token or '')
     binding = nil
     return
   end
@@ -874,7 +910,7 @@ local function patchEvents()
       end
       return nil
     end
-    if settingsEscape(k) then return nil end
+    if SET.escape(k) then return nil end
     -- some game code compares the pressed key against the main bind directly
     -- (the books do), so a second bind is passed on as that action's main key.
     -- Never while rebinding keys, typing, or on the title screen.
@@ -884,10 +920,10 @@ local function patchEvents()
     if not typing then
       -- Esc also leaves photo mode
       if game.g.dev_photo_mode and k == 'escape' then
-        setPhotoMode(false)
+        U.setPhotoMode(false)
         return nil
       end
-      if pauseEscape() then return nil end
+      if PAUSE.escape() then return nil end
       if coreAction(k, true) then return nil end
       -- (not when the key is also some action's main key: the game has it)
       local is_primary = false
@@ -911,7 +947,7 @@ local function patchEvents()
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the
     -- engine still clicks the menus' buttons after this
-    if mtype == 'pressed' and worldBlocked() then
+    if mtype == 'pressed' and PAUSE.worldBlocked() then
       tn.highlighted.obj = nil
       return nil
     end
@@ -946,14 +982,6 @@ end
 -- second column in the game's Controls menu
 ----------------------------------------------------------------------------
 
--- every Settings tab and the Keybinds window share one panel size (her rule,
--- 2026-12-12): 250 wide (the key columns end at 247) and 218 tall
-local MENU_W = 250           -- vanilla panel is 185 wide
-local STD_H = 218
--- the Settings tab column sits inside the panel, on its left: the panel is
--- drawn TABW wider to the left, the contents stay where they were
-local TABW = 26
-local COL2 = 60              -- second column sits this far right of the first
 -- Core's key slots (the row's y comes from CTRL.rowY). size: 's' small, or
 -- 'd' sized to its key. first: drawn in the first column (Core's own binds),
 -- otherwise the second column beside the game's own button
@@ -1063,7 +1091,7 @@ local ARROWS = { up = true, down = true, left = true, right = true }
 -- mouse buttons show as icons (16 x 16 frames from mudcow_icons.png rows 3-4, art in
 -- the middle so it fits the small one-letter slot). Buttons 6 and up: a general mouse icon with the number beside it,
 -- in a long slot.
-local MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
+U.MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
   mouse4 = 'sp_mudcow_mouse_4', mouse5 = 'sp_mudcow_mouse_5' }
 local MOUSE_ANY = 'sp_mudcow_mouse_any'
 
@@ -1078,7 +1106,7 @@ local function slotSize(slot)
     elseif slot.act == 'QSTACK' then k = qstackMain()
     else k = primaryOf(slot.act) end
   end
-  if k == nil or k == '' or #k == 1 or ARROWS[k] or MOUSE_ICON[k] then return 's' end
+  if k == nil or k == '' or #k == 1 or ARROWS[k] or U.MOUSE_ICON[k] then return 's' end
   return 'l'
 end
 
@@ -1104,15 +1132,15 @@ end
 -- her art (mudcow_glyphs.png row 6) sits at x 3..13, y 1..13 of each 16 x 16
 -- frame: in a 13 x 15 slot the frame goes at (-2, 0). Hovered: her outline
 -- (the _hover sprite) drawn over it.
-local function drawGlyph(spr, x, y, hover)
+function U.drawGlyph(spr, x, y, hover)
   tn.draw.sprite(spr, 1, x, y)
   if hover and tn.internals.sprites[spr .. '_hover'] then tn.draw.sprite(spr .. '_hover', 1, x, y) end
 end
-local function drawMouseIcon(k, x, y, w, h, hover)
+function U.drawMouseIcon(k, x, y, w, h, hover)
   k = k or ''
-  local spr = MOUSE_ICON[k]
+  local spr = U.MOUSE_ICON[k]
   if spr and tn.internals.sprites[spr] then
-    drawGlyph(spr, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2), hover)
+    U.drawGlyph(spr, x + math.floor((w - 16) / 2), y + math.ceil((h - 16) / 2), hover)
     return true
   end
   local n = k:match('^mouse(%d+)$')
@@ -1122,7 +1150,7 @@ local function drawMouseIcon(k, x, y, w, h, hover)
   local font = tn.internals.font_char_active
   local tw = (font and font.getWidth) and font:getWidth(n) or #n * 6
   local start = x + math.floor((w - (9 + 2 + tw)) / 2)
-  drawGlyph(MOUSE_ANY, start - 3, y + math.ceil((h - 16) / 2), hover)
+  U.drawGlyph(MOUSE_ANY, start - 3, y + math.ceil((h - 16) / 2), hover)
   tn.draw.text(n, start + 11, y + 1)
   return true
 end
@@ -1130,7 +1158,7 @@ end
 local function shortLabel(k)
   if k == nil or k == '' then return '' end
   if #k == 1 then return k:upper() end
-  return keyLabel(k):sub(1, 1)
+  return KEYS.label(k):sub(1, 1)
 end
 
 local function drawSecondColumn()
@@ -1148,19 +1176,19 @@ local function drawSecondColumn()
     local k = bindOf(act)
     -- a mouse button's glyph replaces the slot (her rule); waiting / error states
     -- still show the slot
-    local glyph = binding ~= act and frame ~= 4 and k ~= nil and (MOUSE_ICON[k] or k:match('^mouse%d+$'))
+    local glyph = binding ~= act and frame ~= 4 and k ~= nil and (U.MOUSE_ICON[k] or k:match('^mouse%d+$'))
     if glyph then
-      drawMouseIcon(k, x, y, w, 15, frame == 2)
+      U.drawMouseIcon(k, x, y, w, 15, frame == 2)
     else
       tn.draw.sprite(spr, frame, x, y)
     end
     if binding ~= act and not glyph then
       if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
         tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
-      elseif k and drawMouseIcon(k, x, y, w, 15, frame == 2) then
+      elseif k and U.drawMouseIcon(k, x, y, w, 15, frame == 2) then
         -- drawn
       elseif k then
-        local txt = size == 's' and shortLabel(k) or keyLabel(k)
+        local txt = size == 's' and shortLabel(k) or KEYS.label(k)
         tn.draw.text(txt, x, y + 1, nil, nil, w + 1, 'center')
       end
     end
@@ -1281,14 +1309,14 @@ local function layoutControlsMenu()
   local cm = controlsMenu()
   if not cm then return end
   CTRL.apply(cm)
-  local rx = centredX(MENU_W + TABW) + TABW
-  local ry = baseMenuY() or math.floor((game.g.game_height - STD_H) / 2)
+  local rx = U.centredX(MENU_W + TABW) + TABW
+  local ry = U.baseMenuY() or math.floor((game.g.game_height - STD_H) / 2)
   if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
   -- no Use Gamepad button: the input mode switches by itself (PAD)
   if cm.input then cm.input.visible = false end
   -- bottom buttons: same screen x as Settings' buttons (checked every step,
   -- since the menu moves on resize)
-  local bx = buttonOff(cm.rel_x, MENU_W)
+  local bx = U.buttonOff(cm.rel_x, MENU_W)
   for name, y in pairs({ reset = STD_H + 7, back = STD_H + 28 }) do
     local b = cm[name]
     if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
@@ -1327,7 +1355,37 @@ menuMouse = function(mtype, btn)
   return false
 end
 
+-- is a key slot waiting for a key
+function KEYS.waiting() return binding ~= nil end
+
+function KEYS.load()
+  -- only the slots shown in the Keybinds window can have a second bind
+  local stored = mod.load(DATA_FILE)
+  if type(stored) == 'table' then
+    for _, slot in ipairs(MENU_SLOTS) do
+      local v = stored[slot.act]
+      if type(v) == 'string' and v ~= '' then binds[slot.act] = v end
+    end
+  end
+  patchInput()
+  patchEvents()
+  patchControlsMenu()
+  CTRL.patchQuickStore()
+end
+
+function KEYS.step(dt)
+  wrapEat()
+  layoutControlsMenu()
+  for k, v in pairs(flash) do
+    flash[k] = v - dt
+    if flash[k] <= 0 then flash[k] = nil end
+  end
+end
+
+end -- KEYS
+
 ----------------------------------------------------------------------------
+-- MODMENU: the Modding menu and the mod settings registry
 -- Mudcow mod settings (wrench beside the tick and cross in the Modding menu)
 --
 -- Other mods register with:
@@ -1339,11 +1397,12 @@ end
 --     changed = function(key) end   -- optional
 --   }
 ----------------------------------------------------------------------------
+do
 
-local function registry() return U.shared('settings') end
+function MODMENU.registry() return U.shared('settings') end
 
 -- a mod's wrench window rows: items with a tab show in the Settings tabs instead
-local function panelItems(entry)
+function MODMENU.panelItems(entry)
   local out = {}
   for _, it in ipairs(entry.items or {}) do if not it.tab then table.insert(out, it) end end
   return out
@@ -1352,7 +1411,7 @@ local last_reg_count = -1
 
 local function regCount()
   local n = 0
-  for _ in pairs(registry()) do n = n + 1 end
+  for _ in pairs(MODMENU.registry()) do n = n + 1 end
   return n
 end
 
@@ -1378,7 +1437,7 @@ local function snapshotRestartItems(entry)
   end
 end
 
-local function entryNeedsRestart(entry)
+function MODMENU.entryNeedsRestart(entry)
   if not entry._boot then return false end
   for key, b in pairs(entry._boot) do
     if b.v ~= entry.cfg[key] then return true end
@@ -1392,21 +1451,21 @@ local function restartNeeded()
       if (boot_active[m.id] or false) ~= (m.active == true) then return true end
     end
   end
-  for _, entry in pairs(registry()) do
-    if entryNeedsRestart(entry) then return true end
+  for _, entry in pairs(MODMENU.registry()) do
+    if MODMENU.entryNeedsRestart(entry) then return true end
   end
   return false
 end
 
 -- orange "!" (the game's own) and the note in the warning colour
-local function drawRestartNote(x, y)
+function MODMENU.drawRestartNote(x, y)
   local L = game.g.locale
   tn.draw.sprite('sp_book_pingy3', 1, x, y + 1)
   tn.draw.text(L['mudcow_restart_note'] or 'Restart the game to apply mod changes.', x + 10, y,
     game.g.colors.font_temperature or game.g.colors.font_white)
 end
 
-local function setValue(entry, key, value)
+function MODMENU.setValue(entry, key, value)
   snapshotRestartItems(entry)
   -- toggles sharing a group work like radio buttons: one is always on
   for _, it in ipairs(entry.items) do
@@ -1471,7 +1530,7 @@ end
 
 local function modPanelPos()
   local scroll_height = tn.util.ternary(game.g.steamdeck, 95, 155)
-  return centredX(MOD_PANEL_W), baseMenuY() or math.floor((game.g.game_height - (scroll_height + 100)) / 2)
+  return U.centredX(MOD_PANEL_W), U.baseMenuY() or math.floor((game.g.game_height - (scroll_height + 100)) / 2)
 end
 
 -- Accessibility and Achievements: panel slice widths as the game draws them
@@ -1484,7 +1543,7 @@ local function patchMenuTitle(menu, w)
   menu.mudcow_title_patched = true
   local orig = menu.scripts.draw
   menu.scripts.draw = function(m, mx, my, bg)
-    local dx = bannerOff(m.rel_x, w) - math.floor((w - TITLE_W) / 2)
+    local dx = U.bannerOff(m.rel_x, w) - math.floor((w - U.TITLE_W) / 2)
     if bg ~= true or dx == 0 then return orig(m, mx, my, bg) end
     local spr, txt = tn.draw.sprite, tn.draw.text
     tn.draw.sprite = function(id, f, x, y, ...)
@@ -1501,23 +1560,133 @@ end
 
 local function layoutVanillaMenus()
   local c = game.g.controller
-  local by = baseMenuY()
+  local by = U.baseMenuY()
   if not c or not by then return end
   for name, w in pairs(VANILLA_PANELS) do
     local m = c.props[name]
     if m and m.relative then
       patchMenuTitle(m, w)
-      local rx = centredX(w)
+      local rx = U.centredX(w)
       if m.rel_x ~= rx or m.rel_y ~= by then m:relative(rx, by) end
-      local bx = buttonOff(m.rel_x, w)
+      local bx = U.buttonOff(m.rel_x, w)
       if m.back and m.back.reposition and m.back.ox ~= bx then m.back:reposition(bx, m.back.oy) end
     end
   end
 end
 
 
+-- vanilla bug fix: the game keeps every mod card (and its tick / cross) at its
+-- full position, even when scrolled out of the list window, and checks the
+-- newest UI first, so hidden cards stole the hover from Back and the links.
+-- Trim each card's and button's hover box to the visible window (drawing is
+-- unaffected: it uses the sprite, not the bbox).
+local MOD_LIST_TOP = 77
+local function clipToWindow(ui, top, bottom)
+  local t = math.max(ui.bbox.t, top - ui.oy)
+  local b = math.min(ui.bbox.b, bottom - ui.oy)
+  if t > b then t, b = 1, 0 end   -- fully outside: an empty box never matches
+  ui.bbox.t, ui.bbox.b = t, b
+  ui.bbox.h = math.max(b - t, 0)
+end
+
+local function clipModRows(m)
+  local top = MOD_LIST_TOP
+  local bottom = MOD_LIST_TOP + tn.util.ternary(game.g.steamdeck, 95, 155) - 1
+  for i = 1, #m.mods do
+    local row = m.mods[i]
+    clipToWindow(row, top, bottom)
+    for _, b in ipairs(row.props.buttons) do clipToWindow(b, top, bottom) end
+  end
+end
+
+local function patchModdingMenu()
+  local menu = game.g.controller and game.g.controller.props.modding
+  if not menu or menu.mudcow_patched then return end
+  menu.mudcow_patched = true
+
+  local scroll_height = tn.util.ternary(game.g.steamdeck, 95, 155)
+  menu.scroller = love.graphics.newCanvas(MOD_CARD_W, scroll_height)
+
+  menu.scripts.draw = function(m, mx, my, bg)
+    if bg then
+      local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
+      U.drawPanel(m, mx, my, MOD_PANEL_W, theight + 80, game.g.locale['modding_title'], 0, true)
+      tn.draw.slice('sp_menu_bg', 3, mx + 5, my + 75, MOD_CARD_W, theight)
+      tn.draw.text(game.g.locale['modding_desc'], mx + 9, my + 6, game.g.colors.font_grey, nil, MOD_PANEL_W - 6, 'left')
+      if restartNeeded() then MODMENU.drawRestartNote(mx + 9, my + 62) end
+    else
+      love.graphics.draw(m.scroller, mx + 7, my + 77)
+    end
+  end
+
+  local orig_refresh = menu.scripts.refresh
+  menu.scripts.refresh = function(m, ...)
+    local res = orig_refresh(m, ...)
+    local reg = MODMENU.registry()
+    for i = 1, #m.mods do
+      local row = m.mods[i]
+      row.bbox.w = MOD_CARD_W
+      row.bbox.r = MOD_CARD_W - 1
+      row.scripts.draw = drawCard
+      for _, b in ipairs(row.props.buttons) do
+        b:reposition(b.ox + MOD_EXTRA, b.oy)
+      end
+      local info = row.props.mod
+      local entry = info and reg[info.id]
+      if entry and info.active and info.valid and #MODMENU.panelItems(entry) > 0 then
+        local gear = game.class.ui_button:new(row.ox + 155, row.oy + 7, 'sp_mudcow_gear', m, 'mudcow_settings')
+        gear.dont_draw = true
+        gear.voffset_x = row.voffset_x
+        gear.voffset_y = row.voffset_y
+        gear.scripts.click = function()
+          game.g.audio:call('play', 'click')
+          m:close()
+          M.openModSettings(entry, info.title or entry.title)
+        end
+        table.insert(row.props.buttons, gear)
+      end
+    end
+    clipModRows(m)
+    last_reg_count = regCount()
+    return res
+  end
+end
+
+-- keep the wider menu centred (the game re-centres it for its own width on resize)
+local function layoutModdingMenu()
+  local menu = game.g.controller and game.g.controller.props.modding
+  if not menu or not menu.mudcow_patched then return end
+  local rx, ry = modPanelPos()
+  local moved = menu.rel_x ~= rx or menu.rel_y ~= ry
+  if moved then
+    menu:relative(rx, ry)
+    if menu.link_workshop then
+      menu.link_workshop:reposition(-menu.rel_x + 3, -menu.rel_y + 3)
+      menu.link_folder1:reposition(-menu.rel_x + 3, -menu.rel_y + 23)
+      menu.link_folder2:reposition(-menu.rel_x + 3, -menu.rel_y + 43)
+    end
+  end
+  local bx = U.buttonOff(menu.rel_x, MOD_PANEL_W)
+  if menu.back and menu.back.ox ~= bx then menu.back:reposition(bx, menu.back.oy) end
+  if moved or regCount() ~= last_reg_count then
+    menu:call('refresh')
+  end
+end
+
+function MODMENU.load()
+  snapshotMods()   -- mod ticks as the game started, for the restart note
+  patchModdingMenu()
+end
+
+function MODMENU.step()
+  layoutModdingMenu()
+  layoutVanillaMenus()
+end
+
+end -- MODMENU
+
 ----------------------------------------------------------------------------
--- Shops: tabs down the left of every vendor, and Craft / Buy / Sell modes.
+-- SHOP: tabs down the left of every vendor, and Craft / Buy / Sell modes.
 --
 -- Core is the foundation: MudcowCore/shops/<vendor>.json holds every vendor's
 -- vanilla stock and prices, sorted into tabs, and each item marked Buy (a single
@@ -1537,6 +1706,7 @@ end
 -- Vendors: hopert, ribbert, kroaka, annura, chauna, dumeril, and bench (the
 -- Crafting Bench, empty until a mod adds to it). See README.
 ----------------------------------------------------------------------------
+do
 
 local SHOP_NPCS = { npc1 = 'hopert', npc2 = 'ribbert', npc3 = 'kroaka', npc4 = 'annura', npc6 = 'chauna', npc7 = 'dumeril' }
 local BENCH = 'mudcow_bench'   -- the crafting bench object/item, its shop file is bench.json
@@ -1569,10 +1739,10 @@ local function decode(raw)
   return nil
 end
 
-local function copy(v)
+function U.copy(v)
   if type(v) ~= 'table' then return v end
   local out = {}
-  for k, x in pairs(v) do out[k] = copy(x) end
+  for k, x in pairs(v) do out[k] = U.copy(x) end
   return out
 end
 
@@ -1602,7 +1772,7 @@ local function shopApi(byname)
       table.insert(d.tabs, t)
     end
     t.items = type(t.items) == 'table' and t.items or {}
-    table.insert(t.items, copy(entry))
+    table.insert(t.items, U.copy(entry))
   end
   function api.set(name, item, fields)
     local d = vendor(name)
@@ -1610,7 +1780,7 @@ local function shopApi(byname)
     each(d, function(t, i, e)
       if e.item ~= item then return end
       for k, v in pairs(fields) do
-        if v == false and k ~= 'unlock' then e[k] = nil else e[k] = copy(v) end
+        if v == false and k ~= 'unlock' then e[k] = nil else e[k] = U.copy(v) end
       end
     end)
   end
@@ -2169,7 +2339,7 @@ local function restoreBenches()
 end
 
 -- reread the files, rerun every mod's changes and refresh every vendor and bench
-local function reloadShops()
+function SHOP.reload()
   loadShops()
   shop_state = {}
   for oid in pairs(SHOP_NPCS) do
@@ -2181,114 +2351,44 @@ local function reloadShops()
   end
 end
 
--- vanilla bug fix: the game keeps every mod card (and its tick / cross) at its
--- full position, even when scrolled out of the list window, and checks the
--- newest UI first, so hidden cards stole the hover from Back and the links.
--- Trim each card's and button's hover box to the visible window (drawing is
--- unaffected: it uses the sprite, not the bbox).
-local MOD_LIST_TOP = 77
-local function clipToWindow(ui, top, bottom)
-  local t = math.max(ui.bbox.t, top - ui.oy)
-  local b = math.min(ui.bbox.b, bottom - ui.oy)
-  if t > b then t, b = 1, 0 end   -- fully outside: an empty box never matches
-  ui.bbox.t, ui.bbox.b = t, b
-  ui.bbox.h = math.max(b - t, 0)
-end
 
-local function clipModRows(m)
-  local top = MOD_LIST_TOP
-  local bottom = MOD_LIST_TOP + tn.util.ternary(game.g.steamdeck, 95, 155) - 1
-  for i = 1, #m.mods do
-    local row = m.mods[i]
-    clipToWindow(row, top, bottom)
-    for _, b in ipairs(row.props.buttons) do clipToWindow(b, top, bottom) end
+function SHOP.load(id)
+  core_id = id
+  defineBench(id)
+  -- the mode icons: row 5 of mudcow_icons.png (U.loadSprites)
+  for mode, x in pairs(MODE_SPRITE_X) do
+    tn.class.sprite:new(MODE_ICON[mode], 'mudcow_icons', x, 4 * 16, 16, 16, 1)
   end
-end
-
-local function patchModdingMenu(id)
-  tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
-  tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
-  -- tab slots, 3 frames each (normal, hovered, selected): Settings tabs at
-  -- y 13, Controls subtabs at y 33
-  tn.class.sprite:new('sp_mudcow_maintab', 'mudcow_ui', 0, 13, 20, 20, 3)
-  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 33, 20, 20, 3)
-  local menu = game.g.controller and game.g.controller.props.modding
-  if not menu or menu.mudcow_patched then return end
-  menu.mudcow_patched = true
-
-  local scroll_height = tn.util.ternary(game.g.steamdeck, 95, 155)
-  menu.scroller = love.graphics.newCanvas(MOD_CARD_W, scroll_height)
-
-  menu.scripts.draw = function(m, mx, my, bg)
-    if bg then
-      local theight = tn.util.ternary(game.g.steamdeck, 110, 155)
-      U.drawPanel(m, mx, my, MOD_PANEL_W, theight + 80, game.g.locale['modding_title'], 0, true)
-      tn.draw.slice('sp_menu_bg', 3, mx + 5, my + 75, MOD_CARD_W, theight)
-      tn.draw.text(game.g.locale['modding_desc'], mx + 9, my + 6, game.g.colors.font_grey, nil, MOD_PANEL_W - 6, 'left')
-      if restartNeeded() then drawRestartNote(mx + 9, my + 62) end
-    else
-      love.graphics.draw(m.scroller, mx + 7, my + 77)
+  -- a brand new world in a slot starts with no benches
+  local orig_reset = game.world.resetGame
+  if orig_reset then
+    game.world.resetGame = function(clear, ...)
+      if clear == true then fresh_world = true end
+      return orig_reset(clear, ...)
     end
   end
-
-  local orig_refresh = menu.scripts.refresh
-  menu.scripts.refresh = function(m, ...)
-    local res = orig_refresh(m, ...)
-    local reg = registry()
-    for i = 1, #m.mods do
-      local row = m.mods[i]
-      row.bbox.w = MOD_CARD_W
-      row.bbox.r = MOD_CARD_W - 1
-      row.scripts.draw = drawCard
-      for _, b in ipairs(row.props.buttons) do
-        b:reposition(b.ox + MOD_EXTRA, b.oy)
-      end
-      local info = row.props.mod
-      local entry = info and reg[info.id]
-      if entry and info.active and info.valid and #panelItems(entry) > 0 then
-        local gear = game.class.ui_button:new(row.ox + 155, row.oy + 7, 'sp_mudcow_gear', m, 'mudcow_settings')
-        gear.dont_draw = true
-        gear.voffset_x = row.voffset_x
-        gear.voffset_y = row.voffset_y
-        gear.scripts.click = function()
-          game.g.audio:call('play', 'click')
-          m:close()
-          M.openModSettings(entry, info.title or entry.title)
-        end
-        table.insert(row.props.buttons, gear)
-      end
-    end
-    clipModRows(m)
-    last_reg_count = regCount()
-    return res
-  end
+  loadShops()
+  patchShops()
 end
 
--- keep the wider menu centred (the game re-centres it for its own width on resize)
-local function layoutModdingMenu()
-  local menu = game.g.controller and game.g.controller.props.modding
-  if not menu or not menu.mudcow_patched then return end
-  local rx, ry = modPanelPos()
-  local moved = menu.rel_x ~= rx or menu.rel_y ~= ry
-  if moved then
-    menu:relative(rx, ry)
-    if menu.link_workshop then
-      menu.link_workshop:reposition(-menu.rel_x + 3, -menu.rel_y + 3)
-      menu.link_folder1:reposition(-menu.rel_x + 3, -menu.rel_y + 23)
-      menu.link_folder2:reposition(-menu.rel_x + 3, -menu.rel_y + 43)
-    end
-  end
-  local bx = buttonOff(menu.rel_x, MOD_PANEL_W)
-  if menu.back and menu.back.ox ~= bx then menu.back:reposition(bx, menu.back.oy) end
-  if moved or regCount() ~= last_reg_count then
-    menu:call('refresh')
-  end
+function SHOP.step()
+  -- a mod that loaded after Core registers its shop changes late
+  local n = 0
+  for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
+  if n ~= shop_reg_count then SHOP.reload() end
+  patchShops()          -- vendors are made again when a save loads
 end
+
+SHOP.start = restoreBenches
+SHOP.save = saveBenches
+
+end -- SHOP
 
 ----------------------------------------------------------------------------
--- player inventory: slot 1 is the empty hand, 2-10 the hotbar, 11-30 the
+-- INV: player inventory. Slot 1 is the empty hand, 2-10 the hotbar, 11-30 the
 -- inventory rows (hidden until opened)
 ----------------------------------------------------------------------------
+do
 
 local HOTBAR = { 2, 10 }
 local INVENTORY = { 11, 30 }
@@ -2367,7 +2467,7 @@ local function refill(slot, item)
   if not core_cfg.auto_refill or item == '' or slot.props.item ~= '' then return end
   local src = refillFrom(item)
   if not src then return end
-  slot:call('set', item, src.props.count, copy(src.props.stats or {}))
+  slot:call('set', item, src.props.count, U.copy(src.props.stats or {}))
   src:call('clear')
 end
 
@@ -2393,14 +2493,18 @@ local function patchHotbar()
   end
 end
 
+INV.load = patchAddSlot
+INV.step = patchHotbar   -- the player (and its slots) is made again when a save loads
+
+end -- INV
+
 ----------------------------------------------------------------------------
--- pause menu: Escape in game opens a copy of the title menu (logo, Resume,
--- Settings, Achievements, Modding, Save & Quit) instead of Settings. Settings,
+-- PAUSE: Escape in game opens a copy of the title menu without its logo
+-- (Resume, Settings, Achievements, Modding, Save & Quit) instead of Settings. Settings,
 -- Achievements and Modding open as on the title screen, and their Back (or
 -- Escape) comes back here.
 ----------------------------------------------------------------------------
-
-local pause_menu = nil
+do
 
 local function hudOpen()
   local p = game.g.player
@@ -2412,14 +2516,14 @@ local function hudOpen()
   p.gui_tr:open()
 end
 
-local function openPause()
-  if not pause_menu then return end
-  pause_menu:open()
-  U.padFocus(pause_menu, pause_menu.resume)
+function PAUSE.open()
+  if not PAUSE.menu then return end
+  PAUSE.menu:open()
+  U.padFocus(PAUSE.menu, PAUSE.menu.resume)
 end
 
-local function resumeGame()
-  if pause_menu then pause_menu:close() end
+function PAUSE.resume()
+  if PAUSE.menu then PAUSE.menu:close() end
   game.g.paused = false
   hudOpen()
   game.g.highlighted_menu = nil
@@ -2442,7 +2546,7 @@ local function backToPause(menu)
     if game.g.game_state ~= 'GAME' then return orig(self, ...) end
     game.g.audio:call('play', 'click')
     menu:close()
-    openPause()
+    PAUSE.open()
   end
 end
 
@@ -2450,7 +2554,7 @@ local function makePauseMenu()
   local c = game.g.controller
   -- createButton lives on the controller class (extend copies it into scripts)
   local cls = game.class.controller
-  if pause_menu or not c or not (cls and cls.createButton) or not (tn.class.menu and tn.class.menu.new) then return end
+  if PAUSE.menu or not c or not (cls and cls.createButton) or not (tn.class.menu and tn.class.menu.new) then return end
   local m = tn.class.menu:new(0, 0, 0, 0, 'sp_none', false, false, 'mudcow_pause_menu')
   m.is_persistent = true
   m.depth_mod = 10
@@ -2468,7 +2572,7 @@ local function makePauseMenu()
     end
     return b
   end
-  m.resume = button(0, 'mudcow_menu_resume', resumeGame)
+  m.resume = button(0, 'mudcow_menu_resume', PAUSE.resume)
   button(21, 'ui_menu_settings', function()
     m:close()
     c.props.settings.back.props.label = 'ui_menu_back'
@@ -2492,26 +2596,26 @@ local function makePauseMenu()
       game.world.saveGame(game.g.settings.file)
     end
   end)
-  pause_menu = m
+  PAUSE.menu = m
   for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do backToPause(c.props[name]) end
 end
 
 -- Escape while paused: the pause menu resumes; Settings, Achievements and
 -- Modding go back to it (Controls and Accessibility still go back to Settings)
-pauseEscape = function()
-  if not pause_menu or game.g.game_state ~= 'GAME' or not game.g.paused then return false end
+function PAUSE.escape()
+  if not PAUSE.menu or game.g.game_state ~= 'GAME' or not game.g.paused then return false end
   if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
   local c = game.g.controller.props
-  if pause_menu.is_open then
+  if PAUSE.menu.is_open then
     game.g.audio:call('play', 'click')
-    resumeGame()
+    PAUSE.resume()
     return true
   end
   if c.controls.is_open or c.a11y.is_open then return false end
   for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do
     if c[name].is_open then
       c[name]:close()
-      openPause()
+      PAUSE.open()
       return true
     end
   end
@@ -2520,7 +2624,7 @@ end
 
 -- while paused the world under the menus can't be pointed at: no object or
 -- floor highlight, no "too far away" or placement hints
-worldBlocked = function()
+function PAUSE.worldBlocked()
   return game.g.game_state == 'GAME' and game.g.paused == true
 end
 
@@ -2529,13 +2633,13 @@ local function patchTooltip()
   if not orig or game.ui.mudcow_paused_tooltip then return end
   game.ui.mudcow_paused_tooltip = true
   game.ui.getTooltip = function(...)
-    if worldBlocked() then
+    if PAUSE.worldBlocked() then
       tn.highlighted.obj = nil
       game.g.highlighted_obj = nil
       game.g.highlighted_floor = nil
       game.g.highlighted_ice = nil
       -- the game's own checks skip the world when a menu is highlighted
-      if not game.g.highlighted_menu then game.g.highlighted_menu = pause_menu end
+      if not game.g.highlighted_menu then game.g.highlighted_menu = PAUSE.menu end
     end
     -- an item with no category (e.g. props Renovation picked up, left in a save
     -- after Renovation was turned off) crashed the game's slot tooltip: such
@@ -2568,15 +2672,36 @@ end
 local function stepPause()
   -- the game reloads its locale on a language change
   makePauseMenu()
-  if not pause_menu then return end
+  if not PAUSE.menu then return end
   -- left the game (Save & Quit) or unpaused some other way (gamepad)
-  if pause_menu.is_open and (game.g.game_state ~= 'GAME' or not game.g.paused) then pause_menu:close() end
+  if PAUSE.menu.is_open and (game.g.game_state ~= 'GAME' or not game.g.paused) then PAUSE.menu:close() end
   local rx, ry = pausePos()
-  if pause_menu.rel_x ~= rx or pause_menu.rel_y ~= ry then pause_menu:relative(rx, ry) end
+  if PAUSE.menu.rel_x ~= rx or PAUSE.menu.rel_y ~= ry then PAUSE.menu:relative(rx, ry) end
 end
 
+function PAUSE.load()
+  -- Escape in game opens the pause menu instead of Settings
+  local orig_pause = game.world.pauseGame
+  if orig_pause then
+    game.world.pauseGame = function(...)
+      local res = orig_pause(...)
+      makePauseMenu()
+      if PAUSE.menu then
+        game.g.controller.props.settings:close()
+        PAUSE.open()
+      end
+      return res
+    end
+  end
+  patchTooltip()
+end
+
+PAUSE.step = stepPause
+
+end -- PAUSE
+
 ----------------------------------------------------------------------------
--- tabbed Settings: replaces the game's Settings and Accessibility windows with
+-- SET: tabbed Settings. Replaces the game's Settings and Accessibility windows with
 -- one window with icon tabs down the left (General, Gameplay, Interface,
 -- Controls, Accessibility). Controls is the game's Controls window, which gets
 -- the same tab column. Every row has a (?) with a description. Back / Escape
@@ -2587,9 +2712,7 @@ end
 -- (those rows show here, not under the wrench), and add whole tabs with:
 --   game.g.mudcow.settings_tabs['MyTab'] = { title = 'My Tab', icon = 'sp_x' or item id, order = 1 }
 ----------------------------------------------------------------------------
--- (its own function: Core's top level is close to Lua's 200-locals limit)
-local stepSettings
-local function makeSettingsTabs()
+do
 
   local SET_W = MENU_W         -- the standard panel width (same as Controls)
   local SET_ROW = 21
@@ -2715,10 +2838,10 @@ local function makeSettingsTabs()
   -- other mods' rows for a tab, from the settings registry (items with tab =)
   local function modRows(tab_id)
     local rows, ids = {}, {}
-    for id in pairs(registry()) do table.insert(ids, id) end
+    for id in pairs(MODMENU.registry()) do table.insert(ids, id) end
     table.sort(ids)
     for _, id in ipairs(ids) do
-      local entry = registry()[id]
+      local entry = MODMENU.registry()[id]
       for _, it in ipairs(entry.items or {}) do
         if it.tab == tab_id then table.insert(rows, { kind = 'mod', entry = entry, item = it, label = it.label, tip = it.tip }) end
       end
@@ -2780,14 +2903,14 @@ local function makeSettingsTabs()
     local tabs = allTabs()
     for _, t in ipairs(tabs) do table.insert(parts, t.id) end
     local rows = {}   -- mod rows per tab, in one pass over the registry
-    for _, entry in pairs(registry()) do
+    for _, entry in pairs(MODMENU.registry()) do
       for _, it in ipairs(entry.items or {}) do
         if it.tab then rows[it.tab] = (rows[it.tab] or 0) + 1 end
       end
     end
     for _, t in ipairs(tabs) do table.insert(parts, tostring(rows[t.id] or 0)) end
     table.insert(parts, tostring(padOnly()))
-    if set_mod then table.insert(parts, 'mod' .. #panelItems(set_mod.entry)) end
+    if set_mod then table.insert(parts, 'mod' .. #MODMENU.panelItems(set_mod.entry)) end
     return table.concat(parts, ',')
   end
 
@@ -2820,7 +2943,7 @@ local function makeSettingsTabs()
       s.a11y[r.key] = v
       saveGameSettings()
     elseif r.kind == 'mod' then
-      setValue(r.entry, r.item.key, v)
+      MODMENU.setValue(r.entry, r.item.key, v)
     end
   end
 
@@ -2888,7 +3011,7 @@ local function makeSettingsTabs()
       if b and b ~= '' then tn.draw.text(b:upper(), x, y + 1, nil, nil, w, 'center') end
       return
     end
-    drawGlyph(spr, x + math.floor((w - gw) / 2), y + math.floor((h - 16) / 2), hover)
+    U.drawGlyph(spr, x + math.floor((w - gw) / 2), y + math.floor((h - 16) / 2), hover)
   end
 
   local openSettings, leaveSettings   -- below
@@ -2927,7 +3050,7 @@ local function makeSettingsTabs()
     local rows
     if set_mod then
       rows = {}
-      for _, it in ipairs(panelItems(set_mod.entry)) do
+      for _, it in ipairs(MODMENU.panelItems(set_mod.entry)) do
         table.insert(rows, { kind = 'mod', entry = set_mod.entry, item = it, label = it.label, tip = it.tip })
       end
     else
@@ -3020,17 +3143,17 @@ local function makeSettingsTabs()
             local hov = tn.highlighted.ui == self.id
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
             local v = rowValue(r)
-            if set_key_wait ~= r and MOUSE_ICON[v or ''] then
+            if set_key_wait ~= r and U.MOUSE_ICON[v or ''] then
               -- left / right / middle / 4 / 5: the glyph replaces the slot (right-aligned)
-              drawMouseIcon(v, x + cw - 13, yy, 13, 15, hov)
+              U.drawMouseIcon(v, x + cw - 13, yy, 13, 15, hov)
               return
             end
-            if set_key_wait ~= r and (v or ''):match('^mouse%d+$') and drawMouseIcon(v, x, yy, cw, 15, hov) then
+            if set_key_wait ~= r and (v or ''):match('^mouse%d+$') and U.drawMouseIcon(v, x, yy, cw, 15, hov) then
               return   -- mouse 6+: glyph + number, no slot
             end
             wideButton(frame, x, yy, cw)
             if set_key_wait ~= r then
-              tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
+              tn.draw.text(KEYS.label(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
           end
         elseif r.kind == 'pad' then
@@ -3080,7 +3203,7 @@ local function makeSettingsTabs()
     -- the Gamepad tab: Reset Mappings above Back (like Keybinds)
     local back_y = set_h + 7
     if pad_tab then
-      local reset = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 7, m,
+      local reset = game.class.controller.createButton(game.class.controller, U.buttonOff(m.rel_x, SET_W), set_h + 7, m,
         { label = 'mudcow_pad_reset', type = 'mudcow_set_reset' })
       reset.scripts.click = function()
         game.g.audio:call('play', 'click')
@@ -3095,7 +3218,7 @@ local function makeSettingsTabs()
       m.pad_reset = nil
     end
     -- Back under the panel, on Settings' own button x
-    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), back_y, m,
+    local back = game.class.controller.createButton(game.class.controller, U.buttonOff(m.rel_x, SET_W), back_y, m,
       { label = 'ui_menu_back', type = 'mudcow_set_back' })
     back.scripts.click = function()
       game.g.audio:call('play', 'click')
@@ -3126,7 +3249,7 @@ local function makeSettingsTabs()
     if not set_mod and (tabById(set_tab) or {}).pad then
       tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + 26, 0, SET_W - 10, 1)
     end
-    if set_mod and entryNeedsRestart(set_mod.entry) then drawRestartNote(mx + 8, my + set_h - 16) end
+    if set_mod and MODMENU.entryNeedsRestart(set_mod.entry) then MODMENU.drawRestartNote(mx + 8, my + set_h - 16) end
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
     for i, e in ipairs(set_rows) do
       local r, ry = e.row, my + e.y
@@ -3169,12 +3292,12 @@ local function makeSettingsTabs()
   end
 
   local function placeSettings()
-    local by = baseMenuY()
+    local by = U.baseMenuY()
     if not set_menu or not by then return end
-    local rx = centredX(SET_W + tabw()) + tabw()
+    local rx = U.centredX(SET_W + tabw()) + tabw()
     if set_menu.rel_x ~= rx or set_menu.rel_y ~= by then set_menu:relative(rx, by) end
     if set_menu.back then
-      local bx = buttonOff(set_menu.rel_x, SET_W)
+      local bx = U.buttonOff(set_menu.rel_x, SET_W)
       if set_menu.back.ox ~= bx then set_menu.back:reposition(bx, set_menu.back.oy) end
     end
   end
@@ -3230,7 +3353,7 @@ local function makeSettingsTabs()
       CTRL.cancelRebind()
     end
     if game.g.game_state == 'GAME' then
-      openPause()
+      PAUSE.open()
     else
       c.home:open()
       U.padFocus(c.home, c.home.start)
@@ -3238,7 +3361,7 @@ local function makeSettingsTabs()
   end
 
   -- Escape on any tab leaves Settings (not while a key is being bound)
-  settingsEscape = function(k)
+  SET.escape = function(k)
     if not set_menu then return false end
     local c = game.g.controller.props
     -- Escape cancels waiting for a gamepad button (Gamepad tab)
@@ -3249,12 +3372,12 @@ local function makeSettingsTabs()
     if set_key_wait then
       local r = set_key_wait
       set_key_wait = nil
-      if k == 'delete' or k == 'backspace' then setValue(r.entry, r.item.key, '')
-      elseif k ~= 'escape' then setValue(r.entry, r.item.key, k) end
+      if k == 'delete' or k == 'backspace' then MODMENU.setValue(r.entry, r.item.key, '')
+      elseif k ~= 'escape' then MODMENU.setValue(r.entry, r.item.key, k) end
       return true
     end
     if not (set_menu.is_open or c.controls.is_open) then return false end
-    if game.g.remap ~= nil or binding then return false end
+    if game.g.remap ~= nil or KEYS.waiting() then return false end
     if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
     game.g.audio:call('play', 'click')
     leaveSettings()
@@ -3287,7 +3410,7 @@ local function makeSettingsTabs()
   -- gamepad highlights a sensible first button.
   local function ourMenu()
     if set_menu and set_menu.is_open then return set_menu, 'settings' end
-    if pause_menu and pause_menu.is_open then return pause_menu, 'pause' end
+    if PAUSE.menu and PAUSE.menu.is_open then return PAUSE.menu, 'pause' end
   end
   -- tabs and subtabs aren't d-pad targets (bumpers / triggers switch them)
   local function isTab(u) return u.mudcow_tab_id ~= nil or u.mudcow_subtab == true end
@@ -3380,7 +3503,7 @@ local function makeSettingsTabs()
     -- B backs out; the Pause button (wherever it's bound) closes the pause menu
     if button == 'b' or (kind == 'pause' and button == PAD.bindOf('pause')) then
       game.g.audio:call('play', 'click')
-      if kind == 'pause' then resumeGame() else leaveSettings() end
+      if kind == 'pause' then PAUSE.resume() else leaveSettings() end
       return true
     end
     return false
@@ -3397,7 +3520,7 @@ local function makeSettingsTabs()
     end
   end
 
-  stepSettings = function()
+  SET.step = function()
     makeSettingsMenu()
     if not set_menu then return end
     local c = game.g.controller.props
@@ -3427,7 +3550,7 @@ local function makeSettingsTabs()
       h.scripts.click = function() end
       h.scripts.tooltip = function()
         local it = nil
-        for _, x in ipairs(registry().MudcowCore and registry().MudcowCore.items or {}) do if x.key == 'hud_key' then it = x end end
+        for _, x in ipairs(MODMENU.registry().MudcowCore and MODMENU.registry().MudcowCore.items or {}) do if x.key == 'hud_key' then it = x end end
         return { title = L('mudcow_photo_label', 'Photo Mode'), desc = it and it.tip or '', key = 'photo' }
       end
       cm.mudcow_photo_help = h
@@ -3451,59 +3574,21 @@ local function makeSettingsTabs()
       syncFrames()
     end
   end
-end
-makeSettingsTabs()
+end -- SET
 
 ----------------------------------------------------------------------------
--- mod events
+-- Core's sprites: her icon sheet (mudcow_icons.png, 16 x 16, a row per group:
+-- 1 Settings tabs, 2 Keybinds / Gamepad subtabs, 5 shop modes [SHOP.load])
+-- and her glyph sheet (mudcow_glyphs.png: gamepad buttons, mouse buttons;
+-- each _hover sprite is her outline, drawn over the glyph)
 ----------------------------------------------------------------------------
-
-M.load = function(id)
-  snapshotMods()   -- mod ticks as the game started, for the restart note
-  -- only the actions shown in the Controls menu can have a second bind
-  local stored = mod.load(DATA_FILE)
-  if type(stored) == 'table' then
-    for _, slot in ipairs(MENU_SLOTS) do
-      local v = stored[slot.act]
-      if type(v) == 'string' and v ~= '' then binds[slot.act] = v end
-    end
-  end
-  patchInput()
-  patchEvents()
-  patchControlsMenu()
-  patchModdingMenu(id)
-  core_id = id
-  -- Core's own settings, under its wrench
-  local saved = mod.load(CORE_SETTINGS_FILE)
-  if type(saved) == 'table' then
-    for k, v in pairs(core_cfg) do
-      if type(saved[k]) == type(v) then core_cfg[k] = saved[k] end
-    end
-  end
-  registry()[(tostring(id):gsub('^mods/', ''))] = {
-    title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
-    items = {
-      { key = 'sell_bench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
-        tip = 'Hopert sells the Crafting Bench in his Machines tab. Benches you have already placed always work.' },
-      { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
-        tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
-      -- shown as a row in the Controls window (tab = 'controls' keeps it off the wrench)
-      { key = 'hud_key', label = 'Photo Mode', type = 'key', tab = 'controls',
-        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or <sp_key_escape>, to bring them back.' },
-      { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice', tab = 'gameplay',
-        options = { { value = false, label = 'Hotbar' }, { value = true, label = 'Inventory' } },
-        tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
-      { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle', tab = 'gameplay',
-        tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
-    },
-    changed = function(key)
-      if key == 'sell_bench' then reloadShops() end
-    end,
-  }
-  defineBench(id)
-  -- all of Core's 16 x 16 icons in one sheet, a row per group (her art):
-  -- 1 Settings tabs, 2 Controls subtabs, 3 mouse buttons, 4 mouse buttons
-  -- hovered, 5 shop modes
+function U.loadSprites(id)
+  -- her UI pieces (mudcow_ui.png): the wrench, then the tab slots, 3 frames
+  -- each (normal, hovered, selected): Settings tabs at y 13, subtabs at y 33
+  tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
+  tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
+  tn.class.sprite:new('sp_mudcow_maintab', 'mudcow_ui', 0, 13, 20, 20, 3)
+  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 33, 20, 20, 3)
   tn.class.texture:new('mudcow_icons', id .. '/mudcow_icons.png')
   local function icon(name, col, row)
     tn.class.sprite:new(name, 'mudcow_icons', col * 16, row * 16, 16, 16, 1)
@@ -3514,8 +3599,6 @@ M.load = function(id)
   for i, name in ipairs({ 'general', 'gameplay', 'inventory' }) do
     icon('sp_mudcow_ctrltab_' .. name, i - 1, 1)
   end
-  -- her glyphs (mudcow_glyphs.png, 16 x 16 cells; shoulders 32 wide); each
-  -- _hover sprite is her outline, drawn over the glyph
   tn.class.texture:new('mudcow_glyphs', id .. '/mudcow_glyphs.png')
   local function glyph(name, col, row, w)
     tn.class.sprite:new(name, 'mudcow_glyphs', col * 16, row * 16, w or 16, 16, 1)
@@ -3552,53 +3635,59 @@ M.load = function(id)
     glyph('sp_mudcow_gp_' .. n, col, 0)
     glyph('sp_mudcow_gp_' .. n .. '_hover', 6, 0)
   end
-  for mode, x in pairs(MODE_SPRITE_X) do
-    icon(MODE_ICON[mode], x / 16, 4)
-  end
-  -- Escape in game opens the pause menu instead of Settings
-  local orig_pause = game.world.pauseGame
-  if orig_pause then
-    game.world.pauseGame = function(...)
-      local res = orig_pause(...)
-      makePauseMenu()
-      if pause_menu then
-        game.g.controller.props.settings:close()
-        openPause()
-      end
-      return res
+end
+
+----------------------------------------------------------------------------
+-- mod events
+----------------------------------------------------------------------------
+
+M.load = function(id)
+  -- Core's own settings: under its wrench, in the Settings tabs and the
+  -- Keybinds window
+  local saved = mod.load(CORE_SETTINGS_FILE)
+  if type(saved) == 'table' then
+    for k, v in pairs(core_cfg) do
+      if type(saved[k]) == type(v) then core_cfg[k] = saved[k] end
     end
   end
-  local orig_reset = game.world.resetGame
-  if orig_reset then
-    game.world.resetGame = function(clear, ...)
-      if clear == true then fresh_world = true end
-      return orig_reset(clear, ...)
-    end
-  end
-  loadShops()
-  patchShops()
-  patchAddSlot()
-  patchTooltip()
-  CTRL.patchQuickStore()
-  PAD.patch()
-  local pb = mod.load(PAD.FILE)
-  if type(pb) == 'table' then
-    for id, b in pairs(pb) do if PAD.JOB[id] and type(b) == 'string' then PAD.binds[id] = b end end
-  end
+  U.core_entry = {
+    title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
+    items = {
+      { key = 'sell_bench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
+        tip = 'Hopert sells the Crafting Bench in his Machines tab. Benches you have already placed always work.' },
+      { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
+        tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
+      -- shown as a row in the Keybinds window (tab = 'controls' keeps it off the wrench)
+      { key = 'hud_key', label = 'Photo Mode', type = 'key', tab = 'controls',
+        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or <sp_key_escape>, to bring them back.' },
+      { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice', tab = 'gameplay',
+        options = { { value = false, label = 'Hotbar' }, { value = true, label = 'Inventory' } },
+        tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
+      { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle', tab = 'gameplay',
+        tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
+    },
+    changed = function(key)
+      if key == 'sell_bench' then SHOP.reload() end
+    end,
+  }
+  MODMENU.registry()[(tostring(id):gsub('^mods/', ''))] = U.core_entry
+  U.loadSprites(id)
+  KEYS.load()
+  MODMENU.load()
+  PAUSE.load()
+  SHOP.load(id)
+  INV.load()
+  PAD.load()
   return true
 end
 
--- start waiting for a gamepad button for a job (used by the tests)
+-- for the tests: wait for a gamepad button for a job, a job's button, a
+-- button's glyph sprite, set a job's button (nil = its default), pick a
+-- Keybinds subtab
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
-
--- a gamepad button's glyph sprite (used by the tests)
 M.padGlyph = function(b) return PAD.glyph(b) end
-
--- set a gamepad job's button (used by the tests; nil = its default)
 M.setPadBind = function(id, button) PAD.setBind(id, button) end
-
--- pick a Controls subtab (used by the tests)
 M.setControlsTab = function(id)
   CTRL.tab = id
   CTRL.relayout()
@@ -3606,37 +3695,23 @@ end
 
 M.start = function()
   game.g.dev_photo_mode = false   -- never carry photo mode into a newly loaded world
-  restoreBenches()
+  SHOP.start()
 end
 
 M.save = function()
-  saveBenches()
+  SHOP.save()
 end
 
 M.step = function(dt)
   U.fillLocale()
   PAD.ctx_memo = nil   -- (only ever set while one press is handled)
-  wrapEat()
-  -- a mod that loaded after Core registers its shop changes late
-  local n = 0
-  for _, fn in pairs(shopRegistry()) do if type(fn) == 'function' then n = n + 1 end end
-  if n ~= shop_reg_count then reloadShops() end
-  patchShops()          -- vendors are made again when a save loads
-  layoutControlsMenu()
-  layoutModdingMenu()
-  layoutVanillaMenus()
-  stepPause()
-  stepSettings()
-  if PAD.keepHighlight then PAD.keepHighlight() end
-  PAD.stepWait()
-  -- Snap/Transfer is the game's SHIFT action (held): its gamepad button
-  local cfg = game.g.input and game.g.input.config and game.g.input.config.SHIFT
-  if cfg and cfg[2] ~= PAD.bindOf('snap') then cfg[2] = PAD.bindOf('snap') end
-  patchHotbar()           -- the player (and its slots) is made again when a save loads
-  for k, v in pairs(flash) do
-    flash[k] = v - dt
-    if flash[k] <= 0 then flash[k] = nil end
-  end
+  SHOP.step()
+  KEYS.step(dt)
+  MODMENU.step()
+  PAUSE.step()
+  SET.step()
+  PAD.step()
+  INV.step()
 end
 
 M.draw = function(kind)
