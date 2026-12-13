@@ -14,6 +14,8 @@ The first audit's cleanup holds up: each section is its own block, the shared he
 2. **Likely: the Photo Mode (?) in the Keybinds window looks Core up by the name `MudcowCore`** (`SET.step`: `MODMENU.registry().MudcowCore`). Core registers itself under its folder id, which is `MudcowCore` in your mods folder, but may be different for a Workshop install. Then the (?) shows a title and no text.
    *Fix:* use `U.core_entry` (Core's own entry, already kept) instead of looking it up by name.
 
+3b. **Found later (fixed 2026-12-13): Books 3 and 4 were swapped in the Gamepad tab.** The game opens Book 3 with d-pad right and Book 4 with d-pad down (`ev_gamepad.lua` line 393; its input table says otherwise but isn't used for this). Core's jobs followed the table, so rebinding "Book 3" rebound Book 4.
+
 ## Small inconsistencies
 
 3. **Photo Mode while paused:** the keyboard key does nothing while paused (`coreAction` checks `game.g.paused`), but the gamepad Photo Mode job toggles it anyway (it only checks `inGame()`). Make both skip it while paused.

@@ -1,0 +1,61 @@
+-- the game's own glyphs drawn as hers (Core's GLYPH), following the binds
+local G = game.g
+game.event.key = function(k) end
+game.event.mouse = function() end
+game.world.resetGame = function() end; game.world.saveSettings = function() end
+game.ui.getTooltip = function() end
+game.gamepad = { findJoysticks = function() end }
+game.event.gamepad = function() end
+game.world.pauseGame = function() end
+G.input = setmetatable({ config = { INVENTORY = { 'e', 'start' }, TARGET = { 'q', '' }, SHIFT = { 'lshift', 'leftshoulder' } }, mode = 1 }, tn.class.input)
+G.audio = { call = function() end }
+G.mods = {}
+-- the game's own sprites (its sizes)
+tn.class.texture:new('game', 'game')
+tn.class.sprite:new('sp_key_e', 'game', 0, 0, 9, 13, 1)
+tn.class.sprite:new('sp_key_shift', 'game', 0, 0, 29, 15, 1)
+tn.class.sprite:new('sp_gp_start1', 'game', 0, 0, 11, 11, 1)
+tn.class.sprite:new('sp_gp_dpup_mini', 'game', 0, 0, 8, 10, 1)
+-- the game's convertKeys: its own gamepad swaps
+game.ui.convertKeys = function(text) return (text:gsub('<sp_key_e>', '<sp_gp_start1>')) end
+local drawn = {}
+tn.draw.sprite = function(id, f, x, y) table.insert(drawn, { id = id, x = x, y = y }) end
+tn.draw.text = function(t, x, y) table.insert(drawn, { text = tostring(t), x = x, y = y }) end
+local Q = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
+Q.step(0.01)
+local function draws(fn) drawn = {}; fn(); return drawn end
+local function has(list, id) for _, d in ipairs(list) do if d.id == id or d.text == id then return d end end end
+
+-- the game's E keycap: her small keycap with E, art where the game's was
+local d = draws(function() tn.draw.sprite('sp_key_e', 1, 50, 20) end)
+assert(has(d, 'sp_mudcow_key_s') and has(d, 'E'), 'sp_key_e not drawn as her keycap')
+assert(not has(d, 'sp_key_e'), "the game's own E still drawn")
+-- it follows the bind: Inventory on Tab is the medium keycap, and texts make room
+G.input.config.INVENTORY = { 'tab', 'start' }
+Q.step(0.01)
+d = draws(function() tn.draw.sprite('sp_key_e', 1, 50, 20) end)
+assert(has(d, 'sp_mudcow_key_m') and has(d, 'TAB'), 'Inventory rebind not shown')
+assert(tn.internals.sprites['sp_key_e'].width == 27, 'text room not our keycap: ' .. tn.internals.sprites['sp_key_e'].width)
+-- Shift (either side) is SHFT
+G.input.config.SHIFT = { 'rshift', 'leftshoulder' }
+d = draws(function() tn.draw.sprite('sp_key_shift', 1, 0, 0) end)
+assert(has(d, 'SHFT'), 'shift tag not SHFT')
+-- gamepad: the texts' tags become the job's bound button
+local text = game.ui.convertKeys('open it with <sp_key_e> now')
+assert(text == 'open it with <sp_key_mudcow_inventory> now', 'convertKeys: ' .. text)
+G.gamepad_type = 1
+Q.setPadBind('inventory', 'y')
+d = draws(function() tn.draw.sprite('sp_key_mudcow_inventory', 1, 0, 0) end)
+assert(has(d, 'sp_mudcow_gp_y1'), 'job tag not the bound button')
+-- the game's own start button drawn directly: the Inventory job's button, centred
+d = draws(function() tn.draw.sprite('sp_gp_start1', 1, 100, 100) end)
+local y = has(d, 'sp_mudcow_gp_y1')
+-- her 13 x 13 art (cell offset 2, 1) centred on the game's 11 x 11: art at 99, cell at 97, 98
+assert(y and y.x == 97 and y.y == 98, 'not centred on the game spot: ' .. tostring(y and y.x) .. ',' .. tostring(y and y.y))
+Q.setPadBind('inventory', nil)
+-- books' mini d-pads: her mini for a d-pad bind
+d = draws(function() tn.draw.sprite('sp_gp_dpup_mini', 1, 14, 21) end)
+assert(has(d, 'sp_mudcow_gp_dpup_mini'), 'mini d-pad not hers')
+-- Book 3 is d-pad right, Book 4 d-pad down (as the game opens them)
+assert(Q.padBindOf('book3') == 'dpright' and Q.padBindOf('book4') == 'dpdown', 'books 3 / 4 swapped')
+print('game glyphs ok')

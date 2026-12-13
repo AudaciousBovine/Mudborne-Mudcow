@@ -312,7 +312,7 @@ local function drawResolved(r, x, y, hover)
   if r.arrow then
     tn.draw.sprite('sp_keybind_' .. r.arrow, 1, x + 4, y + 4)
   elseif r.text ~= '' then
-    tn.draw.text(r.text, x + 1, y, nil, nil, GLYPH.ART[spr][3], 'center')
+    tn.draw.text(r.text, x + 2, y + 1, nil, nil, GLYPH.ART[spr][3], 'center')
   end
 end
 
@@ -463,8 +463,9 @@ PAD.JOBS = {
     ctx = function() return not PAD.menuCtx() end },
   { id = 'book1', vb = 'dpup', label = 'Books', tip = 'Opens the four books (out in the world).', ctx = function() return inGame() and not PAD.menuCtx() end },
   { id = 'book2', vb = 'dpleft', ctx = function() return inGame() and not PAD.menuCtx() end },
-  { id = 'book3', vb = 'dpdown', ctx = function() return inGame() and not PAD.menuCtx() end },
-  { id = 'book4', vb = 'dpright', ctx = function() return inGame() and not PAD.menuCtx() end },
+  -- (the game opens book 3 on d-pad right and book 4 on down: ev_gamepad, not its input table)
+  { id = 'book3', vb = 'dpright', ctx = function() return inGame() and not PAD.menuCtx() end },
+  { id = 'book4', vb = 'dpdown', ctx = function() return inGame() and not PAD.menuCtx() end },
   { id = 'claim', vb = 'x', label = 'Claim Quest', tip = 'In the quest book: next page, or claim a finished quest.',
     ctx = function() local b = game.g.book return b ~= nil and b.props.oid == 'book1' and b.button_next and b.button_next.props.valid end },
   { id = 'menuhelp', vb = 'y', label = 'Menu Help', tip = 'Shows the help of the window you are in.',
@@ -1495,6 +1496,118 @@ end
 -- is a key slot waiting for a key
 function KEYS.waiting() return binding ~= nil end
 
+----------------------------------------------------------------------------
+-- the game's own glyphs drawn as hers (GLYPH), showing the current binds:
+-- its keycaps and gamepad buttons, wherever it draws them, and the
+-- <sp_key_...> tags in its texts (tooltips, books, notifications)
+----------------------------------------------------------------------------
+
+-- the game's texts were written for its default keys: which action each means
+local KEY_TAG = { e = 'INVENTORY', q = 'TARGET', r = 'RESPAWN', g = 'BOOK1', f = 'BOOK2', n = 'BOOK3', m = 'BOOK4',
+  w = 'UP', a = 'LEFT', s = 'DOWN', d = 'RIGHT', escape = 'ESCAPE', shift = 'SHIFT', space = 'SPACE', delete = 'TRASH',
+  up = 'ARROW_UP', down = 'ARROW_DOWN', left = 'ARROW_LEFT', right = 'ARROW_RIGHT', mouseright = 'TONGUE_MAIN' }
+local KEY_LITERAL = { mouseleft = 'mouse1', mousemiddle = 'mouse3', ['1'] = '1', ['9'] = '9' }
+-- on a gamepad the game turns those tags into its buttons (convertKeys); these
+-- become the gamepad job's bound button instead
+local KEY_JOB = { e = 'inventory', q = 'quickstore', escape = 'close', g = 'book1', f = 'book2', n = 'book3', m = 'book4',
+  space = 'ribbit', mouseleft = 'interact', mouseright = 'eat', delete = 'trash', ['9'] = 'hotbarl', mousemiddle = 'hotbarr',
+  shift = 'tooltips' }
+
+local function keyToken(k)
+  local act = KEY_TAG[k]
+  if act then
+    local v = (act == 'TONGUE_MAIN') and tongueMain() or primaryOf(act)
+    if v ~= '' then return v end
+  end
+  return KEY_LITERAL[k] or k
+end
+
+-- [game sprite id] = { kind, token(), centre = its own size (direct draws:
+-- ours sits centred where the game's was), mini = d-pad direction }
+local GAME_GLYPH = {}
+local function bound(job) return function() return PAD.bindOf(job) end end
+local function literal(b) return function() return b end end
+
+local function patchGameGlyphs()
+  local sprites = tn.internals.sprites
+  local function direct(id, kind, token, mini)
+    local s = sprites[id]
+    if not s then return end
+    GAME_GLYPH[id] = { kind = kind, token = token, centre = { s.width or 0, s.height or 0 }, mini = mini }
+  end
+  -- keycaps (in texts and drawn directly): left-aligned, the text makes room
+  -- for our width (set each step: KEYS.step)
+  for k in pairs(KEY_TAG) do GAME_GLYPH['sp_key_' .. k] = { kind = 'key', token = function() return keyToken(k) end } end
+  for k in pairs(KEY_LITERAL) do GAME_GLYPH['sp_key_' .. k] = { kind = 'key', token = function() return keyToken(k) end } end
+  -- the gamepad jobs' tags (made by convertKeys below)
+  for job in pairs(PAD.JOB) do
+    local id = 'sp_key_mudcow_' .. job
+    tn.class.sprite:new(id, 'mudcow_glyphs', 3, 97, 11, 13, 1)
+    GAME_GLYPH[id] = { kind = 'pad', token = bound(job) }
+  end
+  -- the game's gamepad buttons, drawn directly: the job's bound button
+  for t = 1, 4 do
+    direct('sp_gp_a' .. t, 'pad', bound('interact'))
+    direct('sp_gp_b' .. t, 'pad', bound('close'))
+    direct('sp_gp_y' .. t, 'pad', bound('quickstore'))
+    direct('sp_gp_x' .. t, 'pad', literal('x'))
+    direct('sp_gp_start' .. t, 'pad', bound('inventory'))
+    direct('sp_gp_back' .. t, 'pad', bound('pause'))
+    direct('sp_gp_leftshoulder' .. t, 'pad', bound('hotbarl'))
+    direct('sp_gp_rightshoulder' .. t, 'pad', bound('hotbarr'))
+    direct('sp_gp_lefttrigger' .. t, 'pad', literal('lefttrigger'))
+    direct('sp_gp_righttrigger' .. t, 'pad', literal('righttrigger'))
+  end
+  for dir, job in pairs({ top = 'book1', left = 'book2', right = 'book3', down = 'book4' }) do
+    direct('sp_gp_dp' .. dir, 'pad', bound(job))
+    local d = (dir == 'top') and 'up' or dir
+    direct('sp_gp_dp' .. d .. '_mini', 'pad', bound(job), true)
+  end
+  direct('sp_gp_dp', 'pad', literal('dpad'))
+  direct('sp_gp_lstick', 'pad', literal('lstick'))
+  direct('sp_gp_rstick', 'pad', literal('rstick'))
+
+  local draw = tn.draw.sprite
+  tn.draw.sprite = function(id, frame, x, y, ...)
+    local g = GAME_GLYPH[id]
+    if not g or not x then return draw(id, frame, x, y, ...) end
+    local token = g.token()
+    -- a d-pad direction under the books: her mini d-pad
+    local dir = g.mini and token and token:match('^dp(%a+)$')
+    if dir and tn.internals.sprites['sp_mudcow_gp_dp' .. dir .. '_mini'] then
+      return draw('sp_mudcow_gp_dp' .. dir .. '_mini', 1, x, y)
+    end
+    local w, h = GLYPH.box(g.kind, token)
+    if g.centre then
+      GLYPH.draw(g.kind, token, x + math.floor((g.centre[1] - w) / 2), y + math.floor((g.centre[2] - h) / 2))
+    else
+      GLYPH.draw(g.kind, token, x - 1, y - 1)
+    end
+  end
+
+  if game.ui and game.ui.convertKeys then
+    local convert = game.ui.convertKeys
+    game.ui.convertKeys = function(text)
+      if type(text) == 'string' then
+        text = text:gsub('<sp_key_(%w+)>', function(k)
+          if KEY_JOB[k] then return '<sp_key_mudcow_' .. KEY_JOB[k] .. '>' end
+        end)
+      end
+      return convert(text)
+    end
+  end
+end
+
+-- texts make room for a tag by its sprite's width: ours, for the bind it shows now
+local function stepGameGlyphs()
+  for id, g in pairs(GAME_GLYPH) do
+    if not g.centre then
+      local s = tn.internals.sprites[id]
+      if s then s.width = GLYPH.box(g.kind, g.token()) - 2 end
+    end
+  end
+end
+
 function KEYS.load()
   -- only the slots shown in the Keybinds window can have a second bind
   local stored = mod.load(DATA_FILE)
@@ -1508,10 +1621,12 @@ function KEYS.load()
   patchEvents()
   patchControlsMenu()
   CTRL.patchQuickStore()
+  patchGameGlyphs()
 end
 
 function KEYS.step(dt)
   wrapEat()
+  stepGameGlyphs()
   layoutControlsMenu()
   for k, v in pairs(flash) do
     flash[k] = v - dt

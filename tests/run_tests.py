@@ -69,6 +69,7 @@ def main():
     run("stubs.lua", "run.lua", "test_settings.lua")
     run("stubs.lua", "run.lua", "test_shops.lua")
     run("stubs.lua", "run.lua", "test_inventory.lua")
+    run("stubs.lua", "run.lua", "test_glyphs.lua")
     print("all tests passed")
 
 
