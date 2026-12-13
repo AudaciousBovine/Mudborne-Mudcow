@@ -1733,12 +1733,12 @@ function KEYS.markPrompt(ui, kind)
     local left = x + math.floor((bw - ((w - 2) + gap + tw)) / 2)
     -- her art's own top in its box: keycaps and mouse glyphs sit one pixel
     -- lower. A sprite button's inside starts 3 rows down (empty row, border)
-    -- and is bh - 4 tall; a sliced one's starts 2 down and is bh - 3 tall: the
-    -- 13-tall art centred in it (measured on her screenshots)
+    -- and is bh - 4 tall: the 13-tall art centred in it. A sliced one: one
+    -- pixel below centring on bh - 2 rows from row 1 (her check in game)
     local art_top = (gkind == 'key') and 2 or 1
-    local inside_y, inside_h = 3, bh - 4
-    if sliced then inside_y, inside_h = 2, bh - 3 end
-    GLYPH.draw(gkind, token, left - 1, y + inside_y + math.floor((inside_h - 13) / 2) - art_top)
+    local art_y = y + 3 + math.floor((bh - 4 - 13) / 2)
+    if sliced then art_y = y + 1 + math.floor((bh - 2 - 13) / 2) + 1 end
+    GLYPH.draw(gkind, token, left - 1, art_y - art_top)
     if text then
       local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
       tn.draw.text(text, left + (w - 2) + gap, y + math.floor(bh / 2) - 6, colour)
