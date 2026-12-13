@@ -88,8 +88,12 @@ G.controller = { props = { controls = cm } }
 game.world.saveSettings = function() end
 local D = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 G.game_state='HOME'
+-- Controls subtabs (y of each row's keys): General: Books 30, Close Menu/s 54,
+-- Photo Mode 72. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
+-- Inventory: Inventory 30, Set Target Menu 48, Quickstack 66, Snap/Transfer 84, Trash 102.
+D.setControlsTab('gameplay')
 D.step(0.01); cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+134+60+3, 50+5+3     -- UP second slot
+G.mouse.x, G.mouse.y = 100+134+60+3, 50+30+3    -- UP second slot
 game.event.mouse('pressed',0,0,1); game.event.key('x')
 game.event.key('f9')  -- no panel any more: just passes through
 G.game_state='GAME'
@@ -99,7 +103,11 @@ print('dual binds ok, store:', H.store['dual_binds.json'].UP)
 D.step(1)
 
 -- Ribbit: the game's own rebind button for SPACE, under Respawn
-assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 161, 'ribbit remap missing')
+assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 54, 'ribbit remap missing / not on its subtab row')
+assert(respawn.visible and respawn.oy == 90, 'respawn not placed on the Gameplay subtab')
+D.setControlsTab('general'); D.step(0.01)
+assert(not respawn.visible and not remaps_made[1].visible, 'Gameplay keys shown on the General subtab')
+D.setControlsTab('gameplay'); D.step(0.01)
 assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
 assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
 -- the menu is the standard Settings size (218 tall): bottom buttons 7 below it
@@ -107,15 +115,31 @@ G.game_state='HOME'; D.step(0.01)
 assert(cm.input.oy == 225 and cm.reset.oy == 246 and cm.back.oy == 267, 'buttons not moved: '..tostring(cm.input.oy))
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
-G.mouse.x, G.mouse.y = 100+134+60+3, 50+107+3
+D.setControlsTab('inventory')
+G.mouse.x, G.mouse.y = 100+134+60+3, 50+84+3
 game.event.mouse('pressed',0,0,1); game.event.key('k')
 assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty long slot not where expected')
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+107+3
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+84+3
 game.event.mouse('pressed',0,0,2)
 assert(H.store['dual_binds.json'].SHIFT == nil)
+-- Quickstack: follows Set Target Menu's key until set, and may share it
+G.input.config.TARGET = { 'q', '' }
+G.mouse.x, G.mouse.y = 100+173+3, 50+66+3       -- first column (Q: small slot)
+game.event.mouse('pressed',0,0,1); game.event.key('z')
+assert(H.store['dual_binds.json'].QSTACK_MAIN == 'z', 'quickstack main not bound')
+G.mouse.x, G.mouse.y = 100+173+3, 50+66+3
+game.event.mouse('pressed',0,0,1); game.event.key('q')
+assert(H.store['dual_binds.json'].QSTACK_MAIN == 'q', 'quickstack could not share Q with Set Target Menu')
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3    -- second column
+game.event.mouse('pressed',0,0,1); game.event.key('e')
+assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack took the Inventory key')
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3
+game.event.mouse('pressed',0,0,1); game.event.key('x')
+assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack took a key in use (UP second bind is x)')
+D.setControlsTab('gameplay')
 -- Tongue: rebind the main bind (first column) to F; right click shows as the
 -- mouse icon in the small one-letter slot
-G.mouse.x, G.mouse.y = 100+173+3, 50+179+3
+G.mouse.x, G.mouse.y = 100+173+3, 50+72+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
 -- mouse buttons show as icons: left / right / 4 / 5 in the small slot,
@@ -132,7 +156,7 @@ do
   end
   -- bind the Tongue's second slot to mouse 7 (an extra button while binding);
   -- empty, it takes the first column's shape (F: small)
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,7)
   assert(H.store['dual_binds.json'].TONGUE == 'mouse7', 'mouse 7 not bound')
@@ -143,23 +167,25 @@ do
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
   assert(drawn_spr['sp_mudcow_mouse_any'] and not drawn_spr['sp_mudcow_mouse_any_hover'], 'not-hovered icon wrong')
   -- mouse 4 gets its own icon
-  G.mouse.x, G.mouse.y = 100+134+60+3, 50+179+3
+  G.mouse.x, G.mouse.y = 100+134+60+3, 50+72+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,4)
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
   assert(drawn_spr['sp_mudcow_mouse_4'] or drawn_spr['sp_mudcow_mouse_4_hover'], 'mouse 4 icon not drawn')
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3
   game.event.mouse('pressed',0,0,2)     -- right click clears it
 end
--- Photo Mode (Core's setting) has its own row under Tongue, first column
-G.mouse.x, G.mouse.y = 100+134+3, 50+197+3
+-- Photo Mode (Core's setting) has its own row on the General subtab, first column
+D.setControlsTab('general')
+G.mouse.x, G.mouse.y = 100+134+3, 50+72+3
 game.event.mouse('pressed',0,0,1); game.event.key('p')
 assert(H.store['mudcow_settings_MudcowCore.json'] and H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key not bound')
 -- a key already in use is refused (the slot is small now: one letter)
-G.mouse.x, G.mouse.y = 100+173+3, 50+197+3
+G.mouse.x, G.mouse.y = 100+173+3, 50+72+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key took a key in use')
 game.event.key('escape')
+D.setControlsTab('gameplay')
 -- pressing F in game eats; right click no longer does
 cm.is_open=false; G.game_state='GAME'
 local eats = 0
@@ -174,7 +200,7 @@ game.event.mouse('pressed',0,0,2)
 assert(eats == 1, 'right click still ate after rebinding')
 -- second column: rebinding with a right click gives the Tongue right click back
 cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3   -- empty: same shape as 'F' (small)
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3   -- empty: same shape as 'F' (small)
 game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,2)
 assert(H.store['dual_binds.json'].TONGUE == 'mouse2', 'tongue second bind not right click')
 cm.is_open=false; G.game_state='GAME'
@@ -182,7 +208,7 @@ game.event.mouse('pressed',0,0,2)
 assert(eats == 2, 'right click should eat again')
 -- a mouse button 4 bind eats too
 cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+3, 50+179+3     -- 'F' is one character: small slot
+G.mouse.x, G.mouse.y = 100+173+3, 50+72+3     -- 'F' is one character: small slot
 game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,4)
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'mouse4')
 cm.is_open=false; G.game_state='GAME'; game.event.mouse('pressed',0,0,4)

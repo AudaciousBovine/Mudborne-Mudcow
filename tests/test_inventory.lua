@@ -68,6 +68,17 @@ game.ui.addSlot = function(src, menu, range, fake, use_output)
   end
 end
 
+-- the game's Set Target Menu code (Q): with nothing hovered it quick-stores
+-- into crates nearby; Quickstack is set to Z here
+G.input.config.TARGET = { 'q', '' }
+H.store['dual_binds.json'] = { QSTACK_MAIN = 'z' }
+local stored = 0
+game.ui.quickStore = function(crate) stored = stored + 1 end
+game.event.key = function(k)
+  if k == 'q' and G.highlighted_menu == nil and G.highlighted_ui == nil then
+    game.ui.quickStore({ oid = 'crate1' })
+  end
+end
 local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 Q.step(0.01)
 local function clearAll() for i = 1, 30 do S[i]:call('clear') end end
@@ -151,3 +162,22 @@ S[6]:call('decr')
 assert(S[6].props.item == '' and S[20].props.count == 5, 'refilled with the setting off')
 G.mudcow.settings.MudcowCore.cfg.auto_refill = true
 print('auto refill ok')
+
+-- Quickstack has its own key: Q (Set Target Menu) no longer quick-stores, Z does;
+-- only with nothing hovered; the HUD button (outside a key press) still works
+G.game_state = 'GAME'; G.paused = false
+G.player.x, G.player.y = 100, 100
+tn.util.withObjs = function(fn) fn({ oid = 'crate1', x = 110, y = 100, props = {} }) end
+tn.util.distance = function(x1, y1, x2, y2) return math.sqrt((x1 - x2) ^ 2 + (y1 - y2) ^ 2) end
+G.highlighted_menu, G.highlighted_ui = nil, nil
+game.event.key('q')
+assert(stored == 0, 'Set Target Menu still quick-stored: ' .. stored)
+game.event.key('z')
+assert(stored == 1, 'Quickstack key did not quick-store: ' .. stored)
+G.highlighted_menu = {}
+game.event.key('z')
+assert(stored == 1, 'quick-stored with a menu under the mouse')
+G.highlighted_menu = nil
+game.ui.quickStore({ oid = 'crate1' })
+assert(stored == 2, 'HUD quick-stack button blocked')
+print('quickstack ok')

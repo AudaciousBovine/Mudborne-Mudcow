@@ -61,6 +61,7 @@ local menuMouse           -- defined with the Controls menu code below
 local pauseEscape                  -- defined with the pause menu code below
 local worldBlocked                 -- defined with the pause menu code below
 local settingsEscape               -- defined with the tabbed Settings code below
+local CTRL                         -- Controls subtabs + Quickstack, defined with the Controls menu code below
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
 
@@ -147,20 +148,30 @@ local function tongueMain()
   return binds.TONGUE_MAIN or TONGUE_DEFAULT
 end
 
+-- Quickstack's main bind: until set, it follows Set Target Menu's key (the
+-- game does both on that key)
+local function qstackMain()
+  return binds.QSTACK_MAIN or primaryOf('TARGET')
+end
+
 local function bindOf(act)
   if act == 'TONGUE_MAIN' then return tongueMain() end
+  if act == 'QSTACK_MAIN' then return qstackMain() end
   if act == 'PHOTO' then return core_cfg.hud_key end   -- Photo Mode is Core's setting
   return binds[act]
 end
 
+-- Set Target Menu and Quickstack may share keys (the game's own default)
+local SHARE = { TARGET = { QSTACK = true, QSTACK_MAIN = true }, QSTACK = { TARGET = true }, QSTACK_MAIN = { TARGET = true } }
 local function inUse(k, except)
+  local ok = SHARE[except or ''] or {}
   for _, a in ipairs(ACTIONS) do
     local act = a[1]
-    if primaryOf(act) == k then return act end
-    if act ~= except and binds[act] == k then return act end
+    if primaryOf(act) == k and not ok[act] then return act end
+    if act ~= except and binds[act] == k and not ok[act] then return act end
   end
-  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO' }) do
-    if act ~= except and bindOf(act) == k then return act end
+  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO', 'QSTACK_MAIN', 'QSTACK' }) do
+    if act ~= except and bindOf(act) == k and not ok[act] then return act end
   end
   return nil
 end
@@ -222,7 +233,7 @@ local function tryBind(token)
     return
   end
   if token == nil then
-    binds[act] = nil         -- for TONGUE_MAIN this means back to right click
+    binds[act] = nil         -- TONGUE_MAIN: back to right click; QSTACK_MAIN: follows Set Target Menu again
   else
     local used = inUse(token, act)
     if used then
@@ -297,6 +308,7 @@ local function patchEvents()
         return nil
       end
     end
+    if not typing and CTRL.isQuickstack(k) then CTRL.quickstack() end
     if not typing and isTongueKey(k) then
       doEat()
       return nil
@@ -310,12 +322,12 @@ local function patchEvents()
             if primaryOf(b[1]) == k then is_primary = true end
           end
           if p ~= '' and not is_primary then
-            return orig_key(p, s, r)
+            return CTRL.gameKey(orig_key, p, s, r)
           end
         end
       end
     end
-    return orig_key(k, s, r)
+    return CTRL.gameKey(orig_key, k, s, r)
   end
 
   -- mouse
@@ -333,6 +345,10 @@ local function patchEvents()
       local token = 'mouse' .. tostring(btn)
       if btn >= 3 and core_cfg.hud_key == token then
         setPhotoMode(not game.g.dev_photo_mode)
+        return nil
+      end
+      if btn >= 3 and CTRL.isQuickstack(token) then
+        CTRL.quickstack()
         return nil
       end
       if btn >= 3 and isTongueKey(token) then
@@ -387,7 +403,88 @@ local MENU_SLOTS = {
   { 'TONGUE_MAIN', 134, 179, 'd', true },
   -- Core's Photo Mode key: first column only
   { 'PHOTO', 134, 197, 'd', true },
+  -- Core's Quickstack: both columns
+  { 'QSTACK', 134, 0, 'd' },
+  { 'QSTACK_MAIN', 134, 0, 'd', true },
 }
+
+-- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
+-- subtab; the game's own key buttons of other subtabs are hidden. y = the row's
+-- key buttons; its label is 1 lower, its divider 2 higher, deco icons 14 lower.
+CTRL = {
+  TAB_Y = 5, TOP = 30,
+  ROWS = {
+    movement = { label = 'ui_control_label1', h = 24, acts = { 'UP', 'DOWN', 'LEFT', 'RIGHT' }, deco = 1 },
+    inventory = { label = 'ui_control_label2', acts = { 'INVENTORY' } },
+    target = { label = 'ui_control_label3', acts = { 'TARGET' } },
+    quickstack = { label = 'mudcow_qstack_label', acts = { 'QSTACK', 'QSTACK_MAIN' } },
+    books = { label = 'ui_control_label4', h = 24, acts = { 'BOOK1', 'BOOK2', 'BOOK3', 'BOOK4' }, deco = 2 },
+    escape = { label = 'ui_control_label5', acts = { 'ESCAPE' } },
+    shift = { label = 'ui_control_label6', acts = { 'SHIFT' } },
+    trash = { label = 'ui_control_label7', acts = { 'TRASH' } },
+    respawn = { label = 'control_map_respawn', acts = { 'RESPAWN' } },
+    ribbit = { label = 'Ribbit', acts = { 'SPACE' } },
+    tongue = { label = 'Tongue', acts = { 'TONGUE', 'TONGUE_MAIN' } },
+    photo = { label = 'mudcow_photo_label', acts = { 'PHOTO' } },
+  },
+  TABS = {
+    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'photo' } },
+    { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'ribbit', 'tongue', 'respawn' } },
+    { id = 'inventory', title = 'Inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { 'inventory', 'target', 'quickstack', 'shift', 'trash' } },
+  },
+  tab = 'general',
+  rowY = {},          -- [action] = y of its key buttons on the current subtab
+  layout = {},        -- { def, y } of the current subtab
+  buttons = {},       -- the subtab buttons in the Controls window
+  orig = nil,         -- the game's key buttons' own y, while we move them
+}
+function CTRL.relayout()
+  CTRL.rowY, CTRL.layout = {}, {}
+  local tab = CTRL.TABS[1]
+  for _, t in ipairs(CTRL.TABS) do if t.id == CTRL.tab then tab = t end end
+  local y = CTRL.TOP
+  for _, id in ipairs(tab.rows) do
+    local def = CTRL.ROWS[id]
+    table.insert(CTRL.layout, { def = def, y = y })
+    for _, a in ipairs(def.acts) do CTRL.rowY[a] = y end
+    y = y + (def.h or 18)
+  end
+end
+CTRL.relayout()
+
+-- Quickstack: the game quick-stores into crates nearby when Set Target Menu is
+-- pressed with nothing under the mouse. That call is blocked while the game
+-- handles a key, and Quickstack's own key does it instead (same rule: nothing
+-- hovered), so the two can have different keys or share one.
+function CTRL.isQuickstack(k)
+  return k ~= nil and k ~= '' and (k == qstackMain() or k == binds.QSTACK)
+end
+function CTRL.gameKey(fn, ...)
+  CTRL.block_qs = true
+  local ok, res = pcall(fn, ...)
+  CTRL.block_qs = false
+  if not ok then error(res, 0) end
+  return res
+end
+function CTRL.quickstack()
+  local store = CTRL.quickStore
+  if not store or game.g.game_state ~= 'GAME' or game.g.paused or not game.g.player then return end
+  if game.g.highlighted_menu ~= nil or game.g.highlighted_ui ~= nil then return end
+  tn.util.withObjs(function(crate)
+    if (crate.oid:find('crate') == 1 or crate.oid:find('box') == 1 or (crate.oid == 'dreamcrate' and crate.props.connected))
+    and tn.util.distance(game.g.player.x, game.g.player.y, crate.x, crate.y) <= 96 then
+      store(crate)
+    end
+  end)
+end
+function CTRL.patchQuickStore()
+  if CTRL.quickStore or not (game.ui and game.ui.quickStore) then return end
+  CTRL.quickStore = game.ui.quickStore
+  game.ui.quickStore = function(...)
+    if CTRL.block_qs then return nil end
+    return CTRL.quickStore(...)
+  end
+end
 local EXTRA_H = 36           -- two new rows: Ribbit + Tongue
 local VANILLA_BTN_Y = { input = 165, reset = 186, back = 207 }
 local menu_mx, menu_my = nil, nil
@@ -416,24 +513,29 @@ local function slotSize(slot)
   local k = bindOf(slot[1])
   -- an empty second slot takes the shape of the first column's button
   if (k == nil or k == '') and not slot[5] then
-    k = slot[1] == 'TONGUE' and tongueMain() or primaryOf(slot[1])
+    if slot[1] == 'TONGUE' then k = tongueMain()
+    elseif slot[1] == 'QSTACK' then k = qstackMain()
+    else k = primaryOf(slot[1]) end
   end
   if k == nil or k == '' or #k == 1 or ARROWS[k] or MOUSE_ICON[k] then return 's' end
   return 'l'
 end
 
 local function slotRect(slot)
+  local ry = CTRL.rowY[slot[1]]
+  if not ry then return nil end   -- not on this subtab
   local size = slotSize(slot)
   local x = slot[2]
   if slot[4] == 'd' and size == 's' then x = 173 end
   local w = size == 's' and 13 or 52
-  return menu_mx + x + (slot[5] and 0 or COL2), menu_my + slot[3], w, 15
+  return menu_mx + x + (slot[5] and 0 or COL2), menu_my + ry, w, 15
 end
 
 local function slotAt(mx, my)
   if not menu_mx then return nil end
   for _, slot in ipairs(MENU_SLOTS) do
-    if inside(mx, my, slotRect(slot)) then return slot end
+    local x, y, w, h = slotRect(slot)
+    if x and inside(mx, my, x, y, w, h) then return slot end
   end
   return nil
 end
@@ -475,6 +577,7 @@ local function drawSecondColumn()
   for _, slot in ipairs(MENU_SLOTS) do
     local act = slot[1]
     local x, y, w = slotRect(slot)
+    if x then
     local size = slotSize(slot)
     local spr = size == 's' and 'sp_button_controls_s' or 'sp_button_controls_l'
     local frame = 1
@@ -493,6 +596,7 @@ local function drawSecondColumn()
         tn.draw.text(txt, x, y + 1, nil, nil, w + 1, 'center')
       end
     end
+    end
   end
 end
 
@@ -506,26 +610,21 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.text(banner, mx + titlex - 5, my - 17, nil, nil, 150, 'center')
   tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, MENU_W + TABW, STD_H)
   tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, STD_H - 8)
-  local rows = {
-    { 'ui_control_label1', 6 }, { 'ui_control_label2', 30 }, { 'ui_control_label3', 48 },
-    { 'ui_control_label4', 66 }, { 'ui_control_label5', 90 }, { 'ui_control_label6', 108 },
-    { 'ui_control_label7', 126 }, { 'control_map_respawn', 144 },
-  }
-  table.insert(rows, { 'Ribbit', 162 })
-  table.insert(rows, { 'Tongue', 180 })
-  table.insert(rows, { 'mudcow_photo_label', 198 })
-  for i, r in ipairs(rows) do
-    tn.draw.text(L[r[1]] or r[1], mx + 8, my + r[2], grey)
+  -- under the subtab buttons, then the current subtab's rows
+  tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + CTRL.TOP - 4, 0, MENU_W - 5, 1)
+  for i, e in ipairs(CTRL.layout) do
+    local ry = my + e.y
+    tn.draw.text(L[e.def.label] or e.def.label, mx + 8, ry + 1, grey)
     if i > 1 then
-      tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + r[2] - 3, 0, MENU_W - 5, 1)
+      tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry - 2, 0, MENU_W - 5, 1)
+    end
+    if e.def.deco then
+      tn.draw.sprite('sp_controls_key', e.def.deco, mx + 135, ry + 14)
+      tn.draw.sprite('sp_controls_key', e.def.deco, mx + 135 + COL2, ry + 14)
     end
   end
-  tn.draw.sprite('sp_controls_key', 1, mx + 135, my + 19)
-  tn.draw.sprite('sp_controls_key', 2, mx + 135, my + 79)
-  tn.draw.sprite('sp_controls_key', 1, mx + 135 + COL2, my + 19)
-  tn.draw.sprite('sp_controls_key', 2, mx + 135 + COL2, my + 79)
   -- faint line between the two columns
-  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + 4, 0, 1, STD_H - 8)
+  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + CTRL.TOP - 1, 0, 1, STD_H - CTRL.TOP - 3)
 end
 
 -- size a game rebind button to its key: small for one character or an arrow
@@ -555,6 +654,7 @@ local function patchControlsMenu()
       local res = orig_click(...)
       game.world.saveSettings()
       binds.TONGUE_MAIN = nil          -- Tongue back to right click too
+      binds.QSTACK_MAIN = nil          -- Quickstack follows Set Target Menu again
       save()
       return res
     end
@@ -581,13 +681,57 @@ local function patchControlsMenu()
   end
 end
 
+-- the subtab buttons (made once), and the game's key buttons placed for the
+-- current subtab (the others hidden); in the game's own layout, put back
+function CTRL.apply(cm, wide)
+  if #CTRL.buttons == 0 and game.class.ui_button and tn.internals.sprites['sp_mudcow_subslot'] then
+    for i, t in ipairs(CTRL.TABS) do
+      local b = game.class.ui_button:new(8 + (i - 1) * 22, CTRL.TAB_Y, 'sp_mudcow_subslot', cm, 'mudcow_ctrl_tab')
+      b.scripts.draw = function(self, x, y)
+        tn.draw.sprite('sp_mudcow_subslot', tn.highlighted.ui == self.id and 2 or 1, x, y)
+        if CTRL.tab == t.id then tn.draw.sprite('sp_hotslot', 1, x, y) end
+        if tn.internals.sprites[t.icon] then tn.draw.sprite(t.icon, 1, x + 2, y + 2) end
+      end
+      b.scripts.click = function()
+        game.g.audio:call('play', 'click')
+        binding = nil
+        for _, r in ipairs(game.g.remaps or {}) do r.props.remapping = false end
+        game.g.remap = nil
+        CTRL.tab = t.id
+        CTRL.relayout()
+      end
+      b.scripts.tooltip = function()
+        return { title = (game.g.locale and game.g.locale['mudcow_ctrl_' .. t.id]) or t.title, desc = '', key = 'ctrl' .. t.id }
+      end
+      table.insert(CTRL.buttons, b)
+    end
+  end
+  for _, b in ipairs(CTRL.buttons) do b.visible = wide end
+  if wide then
+    CTRL.orig = CTRL.orig or {}
+    for _, r in ipairs(game.g.remaps or {}) do
+      if CTRL.orig[r] == nil then CTRL.orig[r] = r.oy end
+      local y = CTRL.rowY[r.props.remap]
+      r.visible = y ~= nil
+      if y and r.oy ~= y and r.reposition then r:reposition(r.ox, y) end
+    end
+  elseif CTRL.orig then
+    for r, oy in pairs(CTRL.orig) do
+      if r.reposition then r:reposition(r.ox, oy) end
+      -- the game shows its own key buttons except on a gamepad; Ribbit is ours
+      r.visible = game.g.gamepad ~= true and r ~= cm.mb_ribbit
+    end
+    CTRL.orig = nil
+  end
+  if not wide and cm.mb_ribbit then cm.mb_ribbit.visible = false end
+end
+
 -- keep the widened menu centred and its bottom buttons centred under it
 local function layoutControlsMenu()
   local cm = controlsMenu()
   if not cm then return end
   local want = keyboardMode() and 'wide' or 'vanilla'
-  -- the game only shows/hides its own 14 rebind buttons
-  if cm.mb_ribbit then cm.mb_ribbit.visible = want == 'wide' end
+  CTRL.apply(cm, want == 'wide')
   local by = baseMenuY()
   if want == 'wide' then
     local rx = centredX(MENU_W + TABW) + TABW
@@ -1546,6 +1690,8 @@ end
 local function patchModdingMenu(id)
   tn.class.texture:new('mudcow_ui', id .. '/mudcow_ui.png')
   tn.class.sprite:new('sp_mudcow_gear', 'mudcow_ui', 0, 0, 21, 13, 2)
+  -- Controls subtab slots (normal, hovered) under the wrench
+  tn.class.sprite:new('sp_mudcow_subslot', 'mudcow_ui', 0, 13, 20, 20, 2)
   local menu = game.g.controller and game.g.controller.props.modding
   if not menu or menu.mudcow_patched then return end
   menu.mudcow_patched = true
@@ -1959,7 +2105,8 @@ local function makeSettingsTabs()
     mudcow_set_general = 'General', mudcow_set_gameplay = 'Gameplay', mudcow_set_interface = 'Interface',
     mudcow_set_controls = 'Controls', mudcow_set_a11y = 'Accessibility',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
-    mudcow_photo_label = 'Photo Mode',
+    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack',
+    mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
   }
 
   local SET_TABS = {
@@ -2513,7 +2660,7 @@ local function makeSettingsTabs()
       end
       -- the Photo Mode row's (?) (in the empty second-column spot)
     if not cm.mudcow_photo_help and game.class.ui_button then
-      local h = game.class.ui_button:new(134 + COL2, 198, 'sp_button_helpa11y', cm, 'mudcow_set_help')
+      local h = game.class.ui_button:new(134 + COL2, 0, 'sp_button_helpa11y', cm, 'mudcow_set_help')
       h.scripts.click = function() end
       h.scripts.tooltip = function()
         local it = nil
@@ -2522,7 +2669,11 @@ local function makeSettingsTabs()
       end
       cm.mudcow_photo_help = h
     end
-    if cm.mudcow_photo_help then cm.mudcow_photo_help.visible = keyboardMode() end
+    if cm.mudcow_photo_help then
+      local h, py = cm.mudcow_photo_help, CTRL.rowY.PHOTO
+      h.visible = keyboardMode() and py ~= nil
+      if py and h.oy ~= py + 1 and h.reposition then h:reposition(h.ox, py + 1) end
+    end
     if cm.back and not cm.back.mudcow_set_back then
         cm.back.mudcow_set_back = true
         cm.back.scripts.click = function()
@@ -2631,7 +2782,14 @@ M.load = function(id)
   patchShops()
   patchAddSlot()
   patchTooltip()
+  CTRL.patchQuickStore()
   return true
+end
+
+-- pick a Controls subtab (used by the tests)
+M.setControlsTab = function(id)
+  CTRL.tab = id
+  CTRL.relayout()
 end
 
 M.start = function()
