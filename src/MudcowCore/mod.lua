@@ -245,10 +245,10 @@ function PAD.noTriggers(real)
   end })
 end
 
--- right stick out in the world (her design, 2026-12-12): holding something
--- placeable, it swings the placement spot around the frog, one tile away, in
--- the last direction pushed (it stays); otherwise, while pushed, it targets
--- the nearest thing in that direction (back to the game's own pick when let go)
+-- right stick out in the world (her design, 2026-12-12): it sets a direction
+-- that stays after letting go. Holding something placeable, the placement spot
+-- is one tile from the frog that way; otherwise the target is the nearest thing
+-- that way (the game's own pick before the first push, or when nothing's there)
 PAD.AIM_DEAD = 0.5
 PAD.AIM_REACH = 64          -- the game's own gamepad reach
 PAD.AIM_CONE = 0.64         -- cos of 50 degrees either side
@@ -294,13 +294,13 @@ function PAD.aimStick(real)
   local pushed = mag > PAD.AIM_DEAD
   local eq = p:call('equipped').props.item
   local cam = game.g.camera
+  if pushed then PAD.aim = math.atan2(ry, rx) end
   if placing(p, eq) then
-    if pushed then PAD.aim = math.atan2(ry, rx) end
     local a = PAD.aim or ((p.scale_x == -1) and math.pi or 0)
     game.g.mouse.x = math.floor(p.x + 8 + math.cos(a) * 16 - cam.draw_x)
     game.g.mouse.y = math.floor(p.y + 16 + math.sin(a) * 16 - cam.draw_y)
-  elseif pushed then
-    local o = aimTarget(p.x + 8, p.y + 8, rx / mag, ry / mag)
+  elseif PAD.aim then
+    local o = aimTarget(p.x + 8, p.y + 8, math.cos(PAD.aim), math.sin(PAD.aim))
     if o then
       game.g.highlighted_obj = o
       game.g.mouse.x = math.floor(o.x - cam.draw_x)
@@ -417,7 +417,9 @@ function PAD.patch()
       -- (the game polls them in this same function) so trigger binds still work
       local real = game.g.joystick
       if real then game.g.joystick = PAD.noTriggers(real) end
+      PAD.in_pick = true   -- the game's own trigger events from in here read 0: ignored
       local ok, res = pcall(pick, ...)
+      PAD.in_pick = false
       game.g.joystick = real
       if not ok then error(res, 0) end
       if real then
@@ -454,6 +456,9 @@ function PAD.patch()
   end
   local orig = game.event.gamepad
   game.event.gamepad = function(gtype, joystick, button, ...)
+    -- the game polls the triggers inside setHighlighted, which runs with them
+    -- hidden: those events are wrong (Core sends the real ones right after)
+    if PAD.in_pick and (button == 'triggerleft' or button == 'triggerright') then return nil end
     -- a real button (the stick only makes presses once gamepad mode is on)
     if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
     -- binding a job in the Gamepad tab: the next button press is the new bind;

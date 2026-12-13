@@ -86,6 +86,8 @@ game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick 
   -- the game's picker: on a pad only stones count
   setHighlighted = function()
     _NUDGE_SEEN = G.joystick and G.joystick:getGamepadAxis('triggerleft')
+    -- the game polls the triggers in here (reads 0 while Core hides them)
+    if G.joystick then game.event.gamepad('released', G.joystick, 'triggerright') end
     local best = nil
     for _, o in ipairs(_TARGETS or {}) do
       local ok = not o.disabled
@@ -414,6 +416,11 @@ stick.triggerright = 1
 _PAD_SENT = {}
 game.gamepad.setHighlighted()
 assert(table.concat(_PAD_SENT, ','):find('p:x'), 'Eat on RT did not fire: ' .. table.concat(_PAD_SENT, ','))
+-- held: the game's own (wrong) release from inside setHighlighted is ignored,
+-- so Eat fires once, not every step
+_PAD_SENT = {}
+game.gamepad.setHighlighted(); game.gamepad.setHighlighted()
+assert(not table.concat(_PAD_SENT, ','):find('p:x'), 'held trigger fired again: ' .. table.concat(_PAD_SENT, ','))
 stick.triggerright = 0
 game.gamepad.setHighlighted()
 Q.setPadBind('eat', nil)
@@ -435,6 +442,9 @@ game.gamepad.setHighlighted()
 assert(G.highlighted_obj == tree, 'right stick did not target the thing to the right')
 stick.rightx = 0
 game.gamepad.setHighlighted()
-assert(G.highlighted_obj == rock, 'letting go did not go back to the automatic target')
+assert(G.highlighted_obj == tree, 'the target direction was not remembered after letting go')
+objs = { rock }   -- nothing that way: the game's own pick
+game.gamepad.setHighlighted()
+assert(G.highlighted_obj == rock, 'nothing in the direction: no fallback to the automatic target')
 G.gamepad = false; G.joystick = nil
 print('right stick ok')
