@@ -209,7 +209,8 @@ PAD.JOBS = {
     ctx = function() return inGame() and game.g.highlighted_menu == nil end },
   { id = 'trade', vb = 'x', label = 'Shop Trade', tip = 'Trades in the shop you have open.',
     ctx = function() local m = game.g.highlighted_menu return m ~= nil and m.inst ~= nil and m.inst.oid:find('npc') ~= nil and m.props.trade ~= nil end },
-  { id = 'inventory', vb = 'start', label = 'Inventory', tip = 'Opens and closes your inventory.', ctx = inGame },
+  { id = 'inventory', vb = 'start', label = 'Inventory', tip = 'Opens and closes your inventory.',
+    ctx = function() return inGame() and not game.g.paused end },
   { id = 'hotbarl', vb = 'leftshoulder', label = 'Hotbar Left', tip = 'Selects the hotbar slot to the left.', ctx = inGame },
   { id = 'hotbarr', vb = 'rightshoulder', label = 'Hotbar Right', tip = 'Selects the hotbar slot to the right.', ctx = inGame },
   { id = 'snap', def = 'leftshoulder', label = 'Snap/Transfer', tip = 'Hold to snap placing to the grid, or to move whole stacks between windows.' },
@@ -3315,8 +3316,8 @@ local function makeSettingsTabs()
         return true
       end
     end
-    -- B backs out; the Back/View button (which opens the pause menu) closes it
-    if button == 'b' or (button == 'back' and kind == 'pause') then
+    -- B backs out; the Pause button (wherever it's bound) closes the pause menu
+    if button == 'b' or (kind == 'pause' and button == PAD.bindOf('pause')) then
       game.g.audio:call('play', 'click')
       if kind == 'pause' then resumeGame() else leaveSettings() end
       return true
