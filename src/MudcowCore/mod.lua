@@ -361,6 +361,9 @@ end
 -- 2026-12-12): 250 wide (the key columns end at 247) and 202 tall (the General tab)
 local MENU_W = 250           -- vanilla panel is 185 wide
 local STD_H = 202
+-- the Settings tab column sits inside the panel, on its left: the panel is
+-- drawn TABW wider to the left, the contents stay where they were
+local TABW = 26
 local COL2 = 60              -- second column sits this far right of the first
 local MENU_SLOTS = {
   { 'UP', 134, 5, 's' }, { 'DOWN', 147, 5, 's' }, { 'LEFT', 160, 5, 's' }, { 'RIGHT', 173, 5, 's' },
@@ -454,7 +457,8 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.sprite('sp_button_name', 1, mx + titlex, my - 18)
   local banner = (L['mudcow_set_controls'] or 'Controls') .. ' ' .. (L['ui_menu_settings'] or 'Settings')
   tn.draw.text(banner, mx + titlex - 5, my - 17, nil, nil, 150, 'center')
-  tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, STD_H)
+  tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, MENU_W + TABW, STD_H)
+  tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, STD_H - 8)
   local rows = {
     { 'ui_control_label1', 6 }, { 'ui_control_label2', 30 }, { 'ui_control_label3', 48 },
     { 'ui_control_label4', 66 }, { 'ui_control_label5', 90 }, { 'ui_control_label6', 108 },
@@ -538,7 +542,7 @@ local function layoutControlsMenu()
   if cm.mb_ribbit then cm.mb_ribbit.visible = want == 'wide' end
   local by = baseMenuY()
   if want == 'wide' then
-    local rx = centredX(MENU_W)
+    local rx = centredX(MENU_W + TABW) + TABW
     local ry = by or math.floor((game.g.game_height - (200 + EXTRA_H)) / 2)
     if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
   elseif menu_layout == 'vanilla' and by and cm.rel_y ~= by then
@@ -2074,7 +2078,7 @@ local function makeSettingsTabs()
   local SET_ROW = 21
   local SET_HEAD = 16
   local SET_HELP_X, SET_A_X, SET_B_X = 180, 204, 226
-  local TAB_X, TAB_Y, TAB_STEP = -21, 3, 19
+  local TAB_X, TAB_Y, TAB_STEP = 5 - TABW, 4, 22
 
   local function L(key, fallback)
     return (game.g.locale and game.g.locale[key]) or fallback or key
@@ -2269,10 +2273,15 @@ local function makeSettingsTabs()
   -- tab buttons down the left of a window (ours or the Controls window)
   local function addTabs(menu, list)
     for i, t in ipairs(allTabs()) do
-      local ui = game.class.ui_button:new(TAB_X, TAB_Y + (i - 1) * TAB_STEP, 'sp_shop_slot', menu, 'mudcow_set_tab')
+      local ui = game.class.ui_button:new(TAB_X, TAB_Y + (i - 1) * TAB_STEP, 'sp_menu_slot', menu, 'mudcow_set_tab')
       ui.scripts.draw = function(self, x, y)
         local cur = (set_menu and set_menu.is_open) and set_tab or 'controls'
-        iconDraw(t.icon, cur == t.id, tn.highlighted.ui == self.id, x, y)
+        -- an inventory slot (with its border), yellow frame when chosen
+      tn.draw.sprite('sp_menu_slot', tn.highlighted.ui == self.id and 4 or 3, x, y)
+      if cur == t.id then tn.draw.sprite('sp_hotslot', 1, x, y) end
+      local spr = t.icon
+      if spr and not tn.internals.sprites[spr] then spr = 'sp_' .. spr .. '_item' end
+      if spr and tn.internals.sprites[spr] then tn.draw.sprite(spr, 1, x + 2, y + 2) end
       end
       ui.scripts.click = function()
         game.g.audio:call('play', 'click')
@@ -2368,7 +2377,8 @@ local function makeSettingsTabs()
     local t = tabById(set_tab) or SET_TABS[1]
     local name = t.custom and t.title or L(t.title, SET_TEXT[t.title])
     tn.draw.text(name .. ' ' .. L('ui_menu_settings', 'Settings'), tx - 5, my - 17, nil, nil, 150, 'center')
-    tn.draw.slice('sp_tooltip', 2, mx + 1, my, SET_W, set_h)
+    tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, SET_W + TABW, set_h)
+    tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, set_h - 8)
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
     for i, e in ipairs(set_rows) do
       local r, ry = e.row, my + e.y
@@ -2402,7 +2412,7 @@ local function makeSettingsTabs()
   local function placeSettings()
     local by = baseMenuY()
     if not set_menu or not by then return end
-    local rx = centredX(SET_W)
+    local rx = centredX(SET_W + TABW) + TABW
     if set_menu.rel_x ~= rx or set_menu.rel_y ~= by then set_menu:relative(rx, by) end
     if set_menu.back then
       local bx = buttonOff(set_menu.rel_x, SET_W)
@@ -2487,6 +2497,12 @@ local function makeSettingsTabs()
     local ty = game.g.camera.h - th - 8
     tn.draw.slice('sp_tooltip', game.g.settings.a11y.hc_tooltips and 3 or 1, math.floor(tx), math.floor(ty), tw + 2, th + 3)
     love.graphics.draw(game.g.tooltip.text, tx + 5, ty + 3)
+    for _, ic in ipairs(game.g.tooltip.icons or {}) do
+      if ic[1]:find('sp_key_') == nil and ic[1]:find('sp_gp') == nil then
+        tn.draw.sprite('sp_tooltip_icon', 1, math.floor(tx + ic[2]) + 4, math.floor(ty + ic[3]) + 4)
+      end
+      tn.draw.sprite(ic[1], 1, math.floor(tx + ic[2]) + 4, math.floor(ty + ic[3]) + (ic[1]:find('sp_gp') and 6 or 4))
+    end
   end
 
   stepSettings = function()
