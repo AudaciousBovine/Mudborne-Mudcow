@@ -1730,9 +1730,10 @@ function KEYS.markPrompt(ui, kind)
     local w, h = GLYPH.box(gkind, token)
     local gap = text and 4 or 0
     local left = x + math.floor((bw - ((w - 2) + gap + tw)) / 2)
-    -- her art's own top in its box: keycaps and mouse glyphs sit one pixel lower
+    -- her art's own top in its box: keycaps and mouse glyphs sit one pixel
+    -- lower. The button art has an empty top row: centred on the rest (her check)
     local art_top = (gkind == 'key') and 2 or 1
-    GLYPH.draw(gkind, token, left - 1, y + math.floor((bh - 13) / 2) - art_top)
+    GLYPH.draw(gkind, token, left - 1, y + 1 + math.floor((bh - 1 - 13) / 2) - art_top)
     if text then
       local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
       tn.draw.text(text, left + (w - 2) + gap, y + math.floor(bh / 2) - 6, colour)
