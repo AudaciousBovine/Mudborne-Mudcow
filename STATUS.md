@@ -1,6 +1,6 @@
 # Mudcow status
 
-Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-12 (Code, later).
+Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-12 (Code, end of day).
 
 ## Released (Steam Workshop)
 
@@ -9,7 +9,14 @@ Current state of the suite and what's next. Update this whenever a piece of work
 
 ## In the repo, not released yet
 
-- **MudcowCore** ("Mudcow Core", formerly MudcowQoL): second keybinds, mod settings registry, shop foundation (tabs, Craft/Buy/Sell modes, shop API, `shops/*.json`), Crafting Bench, restart note, Modding-menu fixes (list hover clip, nothing hovers under a settings window, settings Back full hitbox, wrapping setting labels). Dead code removed 2026-12-11.
+- **MudcowCore** ("Mudcow Core", formerly MudcowQoL). Everything below is in CLAUDE.md with the details:
+  - Keyboard: second keybinds, Ribbit/Tongue/Photo Mode/Quickstack rows, mouse glyphs; Keybinds window (was Controls) with General / Gameplay / Inventory subtabs.
+  - Settings: one tabbed Settings window (General, Gameplay, Interface, Keybinds, Gamepad, Accessibility) replacing the game's Settings and Accessibility; (?) help on every row; mod API for rows and tabs; each mod's wrench opens the same window. Core's own settings: Hopert Sells Crafting Bench, Hide Non-Workshop Mod Alert, Inventory Fill Priority, Hotbar Auto-Refill.
+  - Menus: pause menu (Resume / Settings / Achievements / Modding / Save & Quit), menus centred at Settings' top edge, no world hover/clicks while paused, Modding-menu fixes, restart note.
+  - Gamepad: automatic switching on the last press; d-pad/A/B in Core's menus, LB/RB tabs, LT/RT subtabs; Gamepad tab with every job rebindable (several per button), her glyphs; hold B cancels a bind, Start unbinds; right stick aims placement and targets by direction; lily pad stones on the d-pad.
+  - Inventory: inventory-first pickups, hotbar auto refill; items with no category show "Unknown".
+  - Shops: tabs, Craft/Buy/Sell modes, shop API, `shops/*.json`, Crafting Bench.
+  - Art (hers): mudcow_icons.png, mudcow_glyphs.png, mudcow_ui.png, mudcow_bench.png.
 - **MudcowRenovation**: prop-pickup tools, restore-on-sleep toggle, shop recipes through the shop API.
 
 ## Next: Core v1 release
@@ -17,7 +24,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 1. [x] Presets cleanup in code: mod.lua reads `shops/`, `tools/gen_shops.py` exists.
 2. [x] Old `src/MudcowQoL/presets/` and `tools/gen_shop_presets.py` are gone (removal is in commit 6cd81f0).
 3. [x] Renamed MudcowQoL to **MudcowCore** (title "Mudcow Core"): folder, comments, `qol_id` -> `core_id`, gen_shops.py, README, tests, CLAUDE.md. The install script needed no change. By hand: delete the game's `mods\MudcowQoL\` folder and the stale `mods\data\mudcow_settings_MudcowQoL.json`, then enable MudcowCore in the in-game mod list.
-4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-11). Modding menu + settings windows checked in game; shops, bench and keybinds still to check.
+4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-12). Checked in game: everything built on 2026-12-12 (settings, keybinds, pause menu, inventory, gamepad). Still to check: shops and the Crafting Bench; retest the possible "two presses" with Pause and Inventory swapped on the gamepad; Snap/Transfer on RT (crash fixed, d15c054).
 4b. [x] Workshop text: she wrote `readme.txt` for all four mods (in `src/<Mod>/`, ships with each mod) and made new 16×16 icons for all four.
 5. [ ] Release Core v1 on the Workshop alongside Renovation, then tag the commit: `core-v1.0` and `renovation-v1.0` (Claude Code pushes the tags).
 
@@ -55,3 +62,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-12 (Code, later): Keybinds (was Controls) + new Gamepad tab: every gamepad job rebindable on its own, several jobs per button allowed. Placeholder Gamepad tab icon in mudcow_icons.png row 1 col 6 for her to draw. Tests pass; needs an in-game check with a controller.
 - 2026-12-12 (Code, later): Gamepad right stick: placement swings around the frog (1 tile, stays), targeting by direction while pushed; LT/RT nudge removed. Rebound Pause now closes the pause menu. Tests pass; needs an in-game check with a controller (she saw a possible 'two presses' with Pause/Inventory swapped: retest).
 - 2026-12-12 (Code, later): She checked in game: gamepad tab + binds, glyphs, rebind mode (hold B, Start unbinds), Keybinds on gamepad, right stick placement/targeting (direction stays), held triggers act once, holding Interact repeats.
+- 2026-12-12 (Code, end of day): Fixed a crash with Snap/Transfer bound to RT (the game's held() asked isGamepadDown for a trigger; Core reads triggers as axes). STATUS summary of Core rewritten. Next: her checks in item 4, then the Core + Renovation release and tags.
