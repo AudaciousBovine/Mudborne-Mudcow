@@ -484,3 +484,15 @@ do
   G.gamepad = false; G.joystick = nil
 end
 print('hold interact ok')
+
+-- Snap/Transfer on a trigger: the game's held('SHIFT') reads the axis (it crashed
+-- asking isGamepadDown for a trigger)
+G.joystick = { getGamepadAxis = function(self, a) return a == 'triggerright' and 1 or 0 end,
+  isGamepadDown = function(self, b) error('Invalid gamepad button: ' .. b) end }
+G.input.mode = 2
+G.input.config.SHIFT = { 'lshift', 'triggerright' }
+assert(G.input:held('SHIFT') == true, 'snap on RT not held')
+G.input.config.SHIFT = { 'lshift', 'leftshoulder' }
+G.input.mode = 1
+G.joystick = nil
+print('snap on trigger ok')

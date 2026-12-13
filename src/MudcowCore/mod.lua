@@ -730,6 +730,14 @@ local orig_held = nil
 local function patchInput()
   orig_held = tn.class.input.held
   tn.class.input.held = function(self, key)
+    -- a gamepad action on a trigger (e.g. Snap/Transfer bound to RT): the game
+    -- asks isGamepadDown, which only takes buttons (crashed); triggers are axes
+    if self.mode == 2 and self.config[key] then
+      local map = self.config[key][2]
+      if map == 'triggerleft' or map == 'triggerright' then
+        return game.g.joystick ~= nil and game.g.joystick:getGamepadAxis(map) > 0.3
+      end
+    end
     if orig_held(self, key) then return true end
     if self.mode == 1 and self == game.g.input then
       local k = binds[key]
