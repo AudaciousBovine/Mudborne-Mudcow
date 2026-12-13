@@ -1874,7 +1874,14 @@ local function makeSettingsTabs()
   local SET_W = MENU_W         -- the standard panel width (same as Controls)
   local SET_ROW = 21
   local SET_HEAD = 16
-  local SET_HELP_X, SET_A_X, SET_B_X = 180, 204, 226
+  -- the (?) sits at the right edge; each row's control is right-aligned just
+  -- left of it, so controls can grow leftward and labels get the rest
+  local SET_HELP_X = SET_W - 16
+  local CTRL_R = SET_HELP_X - 4          -- right edge of the controls
+  local SET_B_X = CTRL_R - 20            -- cross / second scroll button
+  local SET_A_X = SET_B_X - 22           -- tick / first scroll button
+  local ARROW_W, VALUE_W = 12, 24        -- number rows: < value >
+  local KEY_W = 53                       -- sp_button_controls_l
   local TAB_X, TAB_Y, TAB_STEP = 5 - TABW, 4, 22
 
   local function L(key, fallback)
@@ -1953,7 +1960,6 @@ local function makeSettingsTabs()
   local controls_tabs = {}     -- tab UI added to the Controls window
   local controls_sig = nil
   local set_mod = nil          -- { entry, title } while showing one mod's settings (its wrench)
-  local LABEL_W = SET_HELP_X - 12   -- a label wraps before the (?) column
 
   -- a mod's own settings have no tab column
   local function tabw() return set_mod and 0 or TABW end
@@ -2061,6 +2067,38 @@ local function makeSettingsTabs()
     table.insert(list, h)
   end
 
+  -- the game's key button (sp_button_controls_l) stretched to w: its ends as
+  -- drawn, the middle column repeated
+  local wide_quads = {}
+  local function wideButton(frame, x, y, w)
+    local spr = tn.internals.sprites['sp_button_controls_l']
+    local q = spr and spr.frames and spr.frames[frame]
+    if not q or not q.getViewport or w <= KEY_W then
+      tn.draw.sprite('sp_button_controls_l', frame, x, y)
+      return
+    end
+    local key = frame
+    if not wide_quads[key] then
+      local qx, qy, qw, qh = q:getViewport()
+      wide_quads[key] = {
+        left = love.graphics.newQuad(qx, qy, 4, qh, spr.texture),
+        fill = love.graphics.newQuad(qx + 4, qy, 1, qh, spr.texture),
+        right = love.graphics.newQuad(qx + qw - 4, qy, 4, qh, spr.texture),
+      }
+    end
+    local wq = wide_quads[key]
+    love.graphics.draw(spr.texture, wq.left, x, y)
+    love.graphics.draw(spr.texture, wq.fill, x + 4, y, 0, w - 8, 1)
+    love.graphics.draw(spr.texture, wq.right, x + w - 4, y)
+  end
+  -- a stretched button's hover / click box
+  local function widen(ui, w)
+    if ui.bbox then
+      ui.bbox.r = (ui.bbox.l or 0) + w - 1
+      ui.bbox.w = w
+    end
+  end
+
   local function button(menu, list, x, y, spr, fn)
     local b = game.class.ui_button:new(x, y, spr, menu, 'mudcow_set_btn')
     b.scripts.click = function()
@@ -2118,19 +2156,39 @@ local function makeSettingsTabs()
       addTabs(m, set_ui)
       rows = tabRows(tabById(set_tab) or SET_TABS[1])
     end
-    -- a long label wraps (as the game's printf does) and its row grows
+    -- a long label wraps (as the game's printf does) before its row's control,
+    -- and the row grows
     local font = tn.internals.font_char_active
     local lh = 0
     if font and font.getHeight then lh = font:getHeight() * (font.getLineHeight and font:getLineHeight() or 1) end
+    local function textW(t)
+      if font and font.getWidth then return font:getWidth(t) end
+      return #t * 6
+    end
     local y = 5
     for _, r in ipairs(rows) do
+      local mtype = r.kind == 'mod' and r.item.type or nil
+      -- the control's width decides where the label has to stop
+      local cw = 0
+      local opts = (mtype == 'choice') and (r.item.options or {}) or nil
+      if r.kind == 'number' or mtype == 'number' then
+        cw = ARROW_W * 2 + VALUE_W
+      elseif mtype == 'key' then
+        cw = KEY_W
+      elseif opts then
+        cw = KEY_W
+        for _, o in ipairs(opts) do cw = math.max(cw, textW(o.label or '') + 10) end
+      elseif r.kind ~= 'header' and r.kind ~= 'language' then
+        cw = CTRL_R - SET_A_X
+      end
+      local lw = CTRL_R - cw - 8 - 6
       local lines = 1
-      if r.label and font and font.getWrap and lh > 0 then
-        local _, wrapped = font:getWrap(L(r.label, r.label), LABEL_W)
+      if r.label and r.kind ~= 'header' and font and font.getWrap and lh > 0 then
+        local _, wrapped = font:getWrap(L(r.label, r.label), lw)
         lines = math.max(1, #wrapped)
       end
       local rh = SET_ROW + math.floor((lines - 1) * lh + 0.5)
-      table.insert(set_rows, { row = r, y = y, h = rh })
+      table.insert(set_rows, { row = r, y = y, h = rh, lw = lw, cw = cw })
       if r.kind == 'header' then
         y = y + SET_HEAD
       elseif r.kind == 'language' then
@@ -2141,41 +2199,41 @@ local function makeSettingsTabs()
       else
         local by = y + 2 + math.floor((rh - SET_ROW) / 2)
         addHelp(m, set_ui, r, by)
-        if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
+        if r.kind == 'number' or mtype == 'number' then
           local step = (r.kind == 'mod' and r.item.step) or 1
           local lo = (r.kind == 'mod' and r.item.min) or -math.huge
           local hi = (r.kind == 'mod' and r.item.max) or math.huge
-          button(m, set_ui, SET_A_X - 14, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
-          button(m, set_ui, SET_B_X, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
+          button(m, set_ui, CTRL_R - cw, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
+          button(m, set_ui, CTRL_R - ARROW_W, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
         elseif r.kind == 'pair' then
           local a = button(m, set_ui, SET_A_X, by, r.spr_a, function() setRow(r, r.a) end)
           local b = button(m, set_ui, SET_B_X, by, r.spr_b, function() setRow(r, r.b) end)
           a.mudcow_on = function() return rowValue(r) == r.a end
           b.mudcow_on = function() return rowValue(r) == r.b end
-        elseif r.kind == 'mod' and r.item.type == 'choice' then
+        elseif opts then
           -- one button showing the current option; a click moves to the next
-          local opts = r.item.options or {}
           local function cur()
             for i, o in ipairs(opts) do if o.value == rowValue(r) then return i end end
             return 1
           end
-          local c = button(m, set_ui, SET_B_X + 20 - 53, by, 'sp_button_controls_l', function()
+          local c = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function()
             local o = opts[cur() % #opts + 1]
             if o then setRow(r, o.value) end
           end)
+          widen(c, cw)
           c.scripts.draw = function(self, x, yy)
-            tn.draw.sprite('sp_button_controls_l', tn.highlighted.ui == self.id and 2 or 1, x, yy)
+            wideButton(tn.highlighted.ui == self.id and 2 or 1, x, yy, cw)
             local o = opts[cur()]
-            tn.draw.text(o and o.label or '', x, yy + 1, nil, nil, 53, 'center')
+            tn.draw.text(o and o.label or '', x, yy + 1, nil, nil, cw, 'center')
           end
-        elseif r.kind == 'mod' and r.item.type == 'key' then
-          local k = button(m, set_ui, SET_B_X + 20 - 53, by, 'sp_button_controls_l', function() set_key_wait = r end)
+        elseif mtype == 'key' then
+          local k = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function() set_key_wait = r end)
           k.scripts.draw = function(self, x, yy)
             local hov = tn.highlighted.ui == self.id
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
-            tn.draw.sprite('sp_button_controls_l', frame, x, yy)
+            wideButton(frame, x, yy, cw)
             if set_key_wait ~= r then
-              tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, 53, 'center')
+              tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
           end
         else   -- toggles: window, a11y, mod toggle
@@ -2231,10 +2289,10 @@ local function makeSettingsTabs()
         if r.right then tn.draw.text(L(r.right, ''), mx, ry, grey, nil, SET_W - 6, 'right') end
         tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + 12, 0, SET_W - 10, 1)
       elseif r.kind ~= 'language' then
-        tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, LABEL_W, 'left')
+        tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
           local cy = ry + 2 + math.floor((e.h - SET_ROW) / 2)
-          tn.draw.text(tostring(rowValue(r)), mx + SET_A_X - 2, cy, white, nil, 24, 'center')
+          tn.draw.text(tostring(rowValue(r)), mx + CTRL_R - ARROW_W - VALUE_W, cy, white, nil, VALUE_W, 'center')
         end
         local nxt = set_rows[i + 1]
         if nxt and nxt.row.kind ~= 'header' then
@@ -2441,7 +2499,7 @@ M.load = function(id)
     title = 'Mudcow Core', cfg = core_cfg, file = CORE_SETTINGS_FILE,
     items = {
       { key = 'sell_bench', label = 'Hopert Sells Crafting Bench', type = 'toggle',
-        tip = 'Hopert sells the Crafting Bench (Machines tab) once a mod has put recipes on it. Benches you have already placed always work.' },
+        tip = 'Hopert sells the Crafting Bench in his Machines tab. Benches you have already placed always work.' },
       { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
         tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
       { key = 'hud_key', label = 'Photo Mode', type = 'key',
