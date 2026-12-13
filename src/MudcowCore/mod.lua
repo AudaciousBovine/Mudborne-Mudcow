@@ -402,9 +402,13 @@ local function keyboardMode()
 end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
--- the game's mouse icons for left / middle / right click (keycap-sized, 9 x 13:
--- they take the small one-letter slot)
-local MOUSE_ICON = { mouse1 = 'sp_key_mouseleft', mouse2 = 'sp_key_mouseright', mouse3 = 'sp_key_mousemiddle' }
+-- mouse buttons show as icons (16 x 16 frames from mudcow_mouse.png, art in
+-- the middle so it fits the small one-letter slot; middle click is the game's
+-- own icon). Buttons 6 and up: a general mouse icon with the number beside it,
+-- in a long slot.
+local MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_key_mousemiddle',
+  mouse4 = 'sp_mudcow_mouse_4', mouse5 = 'sp_mudcow_mouse_5' }
+local MOUSE_ANY = 'sp_mudcow_mouse_any'
 
 -- like the game's own buttons: 'd' slots are small (right-aligned) for a single
 -- character or arrow key, and long for anything else; empty ones match column one
@@ -436,10 +440,23 @@ local function slotAt(mx, my)
 end
 
 local function drawMouseIcon(k, x, y, w, h)
-  local spr = MOUSE_ICON[k or '']
+  k = k or ''
+  local spr = MOUSE_ICON[k]
   local sp = spr and tn.internals.sprites[spr]
-  if not sp then return false end
-  tn.draw.sprite(spr, 1, x + math.floor((w - (sp.width or 9)) / 2), y + math.floor((h - (sp.height or 11)) / 2))
+  if sp then
+    local sw, sh = sp.width or 16, sp.height or 16
+    tn.draw.sprite(spr, 1, x + math.ceil((w - sw) / 2), y + math.ceil((h - sh) / 2))
+    return true
+  end
+  local n = k:match('^mouse(%d+)$')
+  local any = tn.internals.sprites[MOUSE_ANY]
+  if not n or not any then return false end
+  -- icon art is 9 wide (x 3..11 of its frame), then the number
+  local font = tn.internals.font_char_active
+  local tw = (font and font.getWidth) and font:getWidth(n) or #n * 6
+  local start = x + math.floor((w - (9 + 2 + tw)) / 2)
+  tn.draw.sprite(MOUSE_ANY, 1, start - 3, y + math.ceil((h - 16) / 2))
+  tn.draw.text(n, start + 11, y + 1)
   return true
 end
 
@@ -2261,13 +2278,16 @@ local function makeSettingsTabs()
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
             local v = rowValue(r)
             if set_key_wait ~= r and MOUSE_ICON[v or ''] then
-              -- a mouse button: the small one-letter key slot with its icon
+              -- left / right / middle / 4 / 5: the small one-letter key slot with its icon
               local sx = x + cw - 13
               tn.draw.sprite('sp_button_controls_s', frame, sx, yy)
               drawMouseIcon(v, sx, yy, 13, 15)
               return
             end
             wideButton(frame, x, yy, cw)
+            if set_key_wait ~= r and drawMouseIcon(v, x, yy, cw, 15) then
+              return
+            end
             if set_key_wait ~= r then
               tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
@@ -2564,6 +2584,10 @@ M.load = function(id)
     end,
   }
   defineBench(id)
+  tn.class.texture:new('mudcow_mouse', id .. '/mudcow_mouse.png')
+  for i, name in ipairs({ 'left', 'right', '4', '5', 'any' }) do
+    tn.class.sprite:new('sp_mudcow_mouse_' .. name, 'mudcow_mouse', (i - 1) * 16, 0, 16, 16, 1)
+  end
   tn.class.texture:new('mudcow_settings_tabs', id .. '/mudcow_settings_tabs.png')
   for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility' }) do
     tn.class.sprite:new('sp_mudcow_settab_' .. name, 'mudcow_settings_tabs', (i - 1) * 16, 0, 16, 16, 1)

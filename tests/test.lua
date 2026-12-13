@@ -118,6 +118,35 @@ assert(H.store['dual_binds.json'].SHIFT == nil)
 G.mouse.x, G.mouse.y = 100+173+3, 50+179+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
+-- mouse buttons show as icons: left / right / 4 / 5 in the small slot,
+-- 6 and up as the general mouse icon with the number beside it
+do
+  local drawn_spr, drawn_txt = {}, {}
+  local os_, ot_ = tn.draw.sprite, tn.draw.text
+  local function capture(fn)
+    drawn_spr, drawn_txt = {}, {}
+    tn.draw.sprite = function(id) drawn_spr[id] = true end
+    tn.draw.text = function(t) if t then drawn_txt[tostring(t)] = true end end
+    fn()
+    tn.draw.sprite, tn.draw.text = os_, ot_
+  end
+  -- bind the Tongue's second slot to mouse 7 (an extra button while binding);
+  -- empty, it takes the first column's shape (F: small)
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3
+  game.event.mouse('pressed',0,0,1)
+  game.event.mouse('pressed',0,0,7)
+  assert(H.store['dual_binds.json'].TONGUE == 'mouse7', 'mouse 7 not bound')
+  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
+  assert(drawn_spr['sp_mudcow_mouse_any'] and drawn_txt['7'], 'mouse 7 not drawn as icon + number')
+  -- mouse 4 gets its own icon
+  G.mouse.x, G.mouse.y = 100+134+60+3, 50+179+3
+  game.event.mouse('pressed',0,0,1)
+  game.event.mouse('pressed',0,0,4)
+  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
+  assert(drawn_spr['sp_mudcow_mouse_4'], 'mouse 4 icon not drawn')
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+179+3
+  game.event.mouse('pressed',0,0,2)     -- right click clears it
+end
 -- Photo Mode (Core's setting) has its own row under Tongue, first column
 G.mouse.x, G.mouse.y = 100+134+3, 50+197+3
 game.event.mouse('pressed',0,0,1); game.event.key('p')
