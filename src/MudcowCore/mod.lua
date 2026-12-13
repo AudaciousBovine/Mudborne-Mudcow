@@ -802,8 +802,10 @@ end
 
 settingsMouse = function(mtype, btnn)
   if not panel then return false end
+  -- releases always reach the game: in game it clears its "mouse held" flag
+  -- on release, and swallowing it left the left button stuck down
+  if mtype ~= 'pressed' then return false end
   blockEngineClick()
-  if mtype ~= 'pressed' then return true end
   panelLayout()
   local mx, my = game.g.mouse.x, game.g.mouse.y
   if panel_key then

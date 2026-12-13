@@ -1,7 +1,7 @@
 local G = game.g
 local H = _H
 game.event.key = function(k) end
-game.event.mouse = function() end
+game.event.mouse = function(mtype) _MOUSE = _MOUSE or {}; _MOUSE[mtype] = (_MOUSE[mtype] or 0) + 1 end
 game.world.resetGame=function() end; game.world.saveSettings=function() end
 game.world.pauseGame=function() G.paused = true; G.controller.props.settings.back.props.label = 'ui_menu_savequit'; G.controller.props.settings:open() end
 game.world.setWorld=function() end; game.world.loadFromSave=function() end
@@ -324,5 +324,18 @@ assert(vanilla_back == 1, 'title-screen Back changed')
 Q.step(0.01)
 love.keyboard.isDown = orig_isdown
 G.paused = false; G.game_savequit = false
+-- a mod settings window open in game: button releases still reach the game
+-- (it clears its "mouse held" flag on release)
+G.game_state = 'GAME'
+menu:call('refresh')
+for _,row in ipairs(menu.mods) do for _,bt in ipairs(row.props.buttons) do if bt.type=='mudcow_settings' and row.props.mod.id=='MudcowPersistentNature' then bt.scripts.click() end end end
+_MOUSE = {}
+G.mouse.x, G.mouse.y = 0, 0
+game.event.mouse('pressed', 0, 0, 1)
+game.event.mouse('released', 0, 0, 1)
+assert((_MOUSE.pressed or 0) == 0, 'press went through the settings window')
+assert(_MOUSE.released == 1, 'release swallowed by the settings window (mouse stays held)')
+game.event.key('escape')
+G.game_state = 'HOME'
 print('pause menu ok')
 print('settings ok')
