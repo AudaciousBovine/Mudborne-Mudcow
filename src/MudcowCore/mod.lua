@@ -2096,6 +2096,20 @@ local function patchTooltip()
       -- the game's own checks skip the world when a menu is highlighted
       if not game.g.highlighted_menu then game.g.highlighted_menu = pause_menu end
     end
+    -- an item with no category (e.g. props Renovation picked up, left in a save
+    -- after Renovation was turned off) crashed the game's slot tooltip: such
+    -- items show the category "Unknown"
+    local ui = game.g.highlighted_ui
+    if ui and ui.type == 'slot' and ui.props and ui.props.item and ui.props.item ~= '' then
+      local def = game.g.dictionary[ui.props.item]
+      if def and def.tooltip_oid then def = game.g.dictionary[def.tooltip_oid] end
+      if def and def.category == nil then
+        def.category = 'mudcow_unknown'
+        if game.g.locale and not game.g.locale.category_mudcow_unknown then
+          game.g.locale.category_mudcow_unknown = 'Unknown'
+        end
+      end
+    end
     return orig(...)
   end
 end

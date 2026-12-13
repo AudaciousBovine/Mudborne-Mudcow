@@ -461,5 +461,12 @@ back2.scripts.click()
 assert(not SM.is_open and C.home.is_open, 'Back did not leave Settings')
 tn.internals.font_char_active = nil
 print('mod settings window ok')
+-- an item with no category (a prop left over from Renovation) gets "Unknown"
+-- before the game builds its slot tooltip (it crashed on nil)
+G.dictionary.decor149 = { oid = 'decor149', decor = true }
+G.highlighted_ui = { type = 'slot', props = { item = 'decor149' } }
+game.ui.getTooltip()
+assert(G.dictionary.decor149.category == 'mudcow_unknown' and G.locale.category_mudcow_unknown == 'Unknown', 'uncategorised item not given Unknown')
+G.highlighted_ui = nil
 print('pause menu ok')
 print('settings ok')
