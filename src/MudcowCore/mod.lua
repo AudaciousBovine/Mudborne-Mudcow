@@ -86,9 +86,88 @@ function PAD.gamepad(joystick)
   PAD.want, PAD.guid = 'pad', guid
   PAD.apply()
 end
+-- lily pad stepping stones on a gamepad (her call, 2026-12-12): each of the
+-- (up to 4) stones the game offers gets the d-pad direction it lies in, seen
+-- from the pad you're on, and its prompt is that d-pad arrow (the game used
+-- A / X / Y / B). A still hops to the central pad.
+PAD.STONE_DIRS = { up = { 0, -1, 'sp_gp_dptop' }, down = { 0, 1, 'sp_gp_dpdown' },
+  left = { -1, 0, 'sp_gp_dpleft' }, right = { 1, 0, 'sp_gp_dpright' } }
+PAD.stone_dir = {}   -- [stone] = 'up' | 'down' | 'left' | 'right'
+local function centre(o) return o.x + o.bbox.l + o.bbox.w / 2, o.y + o.bbox.t + o.bbox.h / 2 end
+function PAD.assignStones()
+  PAD.stone_dir = {}
+  local from = game.g.player and game.g.player.props.hopping_target
+  if not from or not from.bbox then return end
+  local fx, fy = centre(from)
+  local pairs_ = {}
+  for _, o in pairs(game.g.stepstone_options or {}) do
+    if o and o.bbox then
+      local ox, oy = centre(o)
+      local dx, dy = ox - fx, oy - fy
+      local len = math.sqrt(dx * dx + dy * dy)
+      if len > 0 then
+        for dir, d in pairs(PAD.STONE_DIRS) do
+          table.insert(pairs_, { o = o, dir = dir, score = (dx * d[1] + dy * d[2]) / len })
+        end
+      end
+    end
+  end
+  -- best fits first; each stone and each direction used once
+  table.sort(pairs_, function(a, b) return a.score > b.score end)
+  local used = {}
+  for _, p in ipairs(pairs_) do
+    if not PAD.stone_dir[p.o] and not used[p.dir] then
+      PAD.stone_dir[p.o] = p.dir
+      used[p.dir] = p.o
+    end
+  end
+  -- prompts: the stone's own draw runs without the game's button prompt, then ours
+  for o in pairs(PAD.stone_dir) do
+    if o.scripts and o.scripts.draw and not o.mudcow_dpad then
+      o.mudcow_dpad = true
+      local orig = o.scripts.draw
+      o.scripts.draw = function(self, ...)
+        local opts = game.g.stepstone_options
+        game.g.stepstone_options = {}
+        local ok, res = pcall(orig, self, ...)
+        game.g.stepstone_options = opts
+        if not ok then error(res, 0) end
+        local dir = PAD.stone_dir[self]
+        if dir and game.g.gamepad and game.g.player and game.g.player.props.onpad ~= nil
+          and not game.g.cutscene and not game.g.credits then
+          local sx = math.floor(self.x - game.g.camera.draw_x)
+          local sy = math.floor(self.y - game.g.camera.draw_y)
+          tn.draw.sprite(PAD.STONE_DIRS[dir][3], 1, sx + self.bbox.l + (self.bbox.w / 2) - 5, sy + self.bbox.t - 10)
+        end
+        return res
+      end
+    end
+  end
+end
+-- a d-pad press on a pad hops to the stone in that direction
+function PAD.stonePress(gtype, button)
+  local p = game.g.player
+  if gtype ~= 'pressed' or not p or p.props.onpad == nil or game.g.book ~= nil or game.g.paused then return false end
+  if p.props.curve ~= nil then return false end
+  local dir = ({ dpup = 'up', dpdown = 'down', dpleft = 'left', dpright = 'right' })[button]
+  if not dir or not next(PAD.stone_dir) then return false end
+  for o, d in pairs(PAD.stone_dir) do
+    if d == dir and game.collision.useStepstone then game.collision.useStepstone(o) end
+  end
+  return true
+end
+
 function PAD.patch()
   if PAD.patched or not (game.gamepad and game.gamepad.findJoysticks and game.event.gamepad) then return end
   PAD.patched = true
+  if game.collision and game.collision.setStepstones then
+    local set = game.collision.setStepstones
+    game.collision.setStepstones = function(...)
+      local res = set(...)
+      PAD.assignStones()
+      return res
+    end
+  end
   local find = game.gamepad.findJoysticks
   game.gamepad.findJoysticks = function(...)
     local s = game.g.settings
@@ -110,10 +189,19 @@ function PAD.patch()
     if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
     -- Core's own menus handle the d-pad and B themselves
     if PAD.nav and PAD.nav(gtype, button) then return nil end
+    -- on a lily pad the d-pad picks the stones
+    if PAD.stonePress(gtype, button) then return nil end
     -- anything the game does for this press (the A button fakes a left click)
-    -- is not a keyboard / mouse press
+    -- is not a keyboard / mouse press; on a pad X / Y / B no longer pick stones
+    -- (the game's own hop to the central pad on A stays)
     PAD.busy = true
+    local opts = game.g.stepstone_options
+    local on_pad = game.g.player and game.g.player.props.onpad ~= nil and opts and next(opts) ~= nil
+    local none = {}
+    if on_pad then game.g.stepstone_options = none end
     local ok, res = pcall(orig, gtype, joystick, button, ...)
+    -- put the stones back unless the game set new ones meanwhile
+    if on_pad and game.g.stepstone_options == none then game.g.stepstone_options = opts end
     PAD.busy = false
     if not ok then error(res, 0) end
     return res

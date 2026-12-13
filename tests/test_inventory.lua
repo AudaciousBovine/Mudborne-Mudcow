@@ -83,9 +83,26 @@ end
 G.settings.joystick = 'OLD'
 local seen_joystick = 'unset'
 game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick end }
+-- lily pad stones (the game's own picker: options sorted by distance)
+local hopped_to = nil
+local stone_up, stone_right = nil, nil
+local function stone(x, y)
+  local o = { x = x, y = y, bbox = { l = 0, t = 0, w = 16, h = 16 }, props = {}, scripts = {} }
+  o.scripts.draw = function(self) _STONE_PROMPTS = (_STONE_PROMPTS or 0) + #(G.stepstone_options or {}) end
+  return o
+end
+game.collision = {
+  setStepstones = function()
+    stone_up, stone_right = stone(100, 40), stone(160, 100)
+    G.stepstone_options = { stone_right, stone_up }
+  end,
+  useStepstone = function(o) hopped_to = o end,
+}
+local game_stone_pick = 0
 local pad_presses = 0
 game.event.gamepad = function(gtype, joystick, button)
   pad_presses = pad_presses + 1
+  if button == 'x' and G.stepstone_options and G.stepstone_options[2] then game_stone_pick = game_stone_pick + 1 end
   if button == 'a' then game.event.mouse('pressed', 0, 0, 1) end   -- the game fakes a click for A
 end
 local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
@@ -211,3 +228,31 @@ assert(seen_joystick == nil, 'mouse button did not switch to keyboard mode')
 game.event.mouse('released', 0, 0, 1)
 assert(G.settings.joystick == 'PAD1', 'chosen controller not kept')
 print('input switching ok')
+
+-- on a lily pad the d-pad picks the stone in that direction; X no longer does;
+-- the stones' prompts are drawn by Core (the game's own prompt is skipped)
+G.camera = { draw_x = 0, draw_y = 0 }
+G.gamepad = true
+G.player.props.onpad = true
+G.player.props.hopping_target = stone(100, 100)
+game.collision.setStepstones()
+game.event.gamepad('pressed', pad, 'dpup')
+assert(hopped_to == stone_up, 'd-pad up did not hop to the stone above')
+game.event.gamepad('released', pad, 'dpup')
+hopped_to = nil
+game.event.gamepad('pressed', pad, 'dpright')
+assert(hopped_to == stone_right, 'd-pad right did not hop to the stone on the right')
+game.event.gamepad('released', pad, 'dpright')
+game.event.gamepad('pressed', pad, 'x')
+assert(game_stone_pick == 0, 'X still picked a stone')
+assert(G.stepstone_options[1] == stone_right, 'stone options not put back')
+game.event.gamepad('released', pad, 'x')
+_STONE_PROMPTS = 0
+local drawn = {}
+local os2 = tn.draw.sprite
+tn.draw.sprite = function(id) drawn[id] = true end
+stone_up.scripts.draw(stone_up)
+tn.draw.sprite = os2
+assert(_STONE_PROMPTS == 0 and drawn['sp_gp_dptop'], 'stone prompt not the d-pad arrow')
+G.player.props.onpad = nil; G.gamepad = false
+print('lily pad stones ok')
