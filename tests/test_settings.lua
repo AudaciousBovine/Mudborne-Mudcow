@@ -396,6 +396,8 @@ assert(SM, 'settings menu not opened')
 assert(not C.settings.is_open and SM.is_open, 'vanilla Settings not replaced')
 assert(#live('mudcow_set_tab', SM) == 5, 'tabs: ' .. #live('mudcow_set_tab', SM))
 assert(live('mudcow_set_tab', SM)[1].scripts.tooltip().title == 'General', 'tab tooltip')
+local tk = {}
+for _, t in ipairs(live('mudcow_set_tab', SM)) do local k = t.scripts.tooltip().key; assert(k and not tk[k], 'tab tooltips share a cache key'); tk[k] = true end
 -- General: music arrows, help tooltips, display toggles, language flags
 local helps = live('mudcow_set_help', SM)
 assert(#helps == 6 and helps[1].scripts.tooltip().desc ~= '', 'General help buttons: ' .. #helps)

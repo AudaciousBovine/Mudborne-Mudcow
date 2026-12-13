@@ -1446,7 +1446,9 @@ local function patchShop(inst)
       local data = shop_data[inst.oid]
       local t = data and data.tabs[i]
       if not t then return nil end
-      return { title = t.name or TAB_NAME[t.id] or tostring(t.id or ''), desc = '' }
+      -- key: the game caches a tooltip by type + desc, so tabs with no desc
+      -- would all show the first one hovered
+      return { title = t.name or TAB_NAME[t.id] or tostring(t.id or ''), desc = '', key = tostring(i) .. tostring(t.id) }
     end
     m.mb_tabs[i] = ui
   end
@@ -1470,7 +1472,7 @@ local function patchShop(inst)
     ui.scripts.tooltip = function(self)
       local mode = self.props.mode
       if not mode then return nil end
-      return { title = MODE_NAME[mode], desc = MODE_DESC[mode] }
+      return { title = MODE_NAME[mode], desc = MODE_DESC[mode], key = mode }
     end
     m.mb_modes[i] = ui
   end
@@ -2246,7 +2248,7 @@ local function makeSettingsTabs()
   local function helpTip(r)
     local title = L(r.label, r.label)
     local desc = r.tip and L(r.tip, r.tip) or ''
-    return { title = title, desc = desc }
+    return { title = title, desc = desc, key = r.label }
   end
 
   -- the hover help button: the game's own (?) with a tooltip
@@ -2288,7 +2290,8 @@ local function makeSettingsTabs()
         openSettings(t.id)
       end
       ui.scripts.tooltip = function()
-        return { title = t.custom and t.title or L(t.title, SET_TEXT[t.title]), desc = '' }
+        -- key: the game caches a tooltip by type + desc (all '' here)
+        return { title = t.custom and t.title or L(t.title, SET_TEXT[t.title]), desc = '', key = t.id }
       end
       table.insert(list, ui)
     end

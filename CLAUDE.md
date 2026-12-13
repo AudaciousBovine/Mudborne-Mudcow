@@ -150,6 +150,7 @@ end
 - **Patching:** `extend` copies class methods into `obj.scripts` when an object is created. So class methods are not on the object itself: e.g. `createButton` is `game.class.controller.createButton(game.class.controller, ...)`, not `game.g.controller:createButton`. Objects made before mods load (NPCs) must be patched per instance, and re-patched when a save reloads (Core does this every step).
 - **Game source:** `D:\Steam\steamapps\common\Mudborne\Mudborne\` (`game/`, engine in `tngine/`). Read it there for vanilla behaviour.
 - **UI hover picking** (`tngine/tn_core.lua`): new UI is inserted at the front of `menu.ui`. If the mouse is over a menu's bbox, the last match in that list wins; otherwise (e.g. the Modding menu, whose bbox is 0×0) the first match across open menus wins, so newer UI beats older. Only `ui.visible` and `ui.bbox` are checked; drawing ignores the bbox.
+- **Tooltip cache:** `getTooltip` only rebuilds a UI tooltip when `game.g.tooltip_key` changes, and that key is `'ui_' .. type .. desc` (+ `tooltip.key` if given). Buttons of one type with the same (or empty) desc must return a unique `key`, or every one shows whichever was hovered first.
 - **UI:** menus are `tn.class.menu` and UI elements are `tn.class.ui`. The hover frame is sprite_frame + 1. The engine calls `ui.scripts.click(ui, button)` for any mouse button.
 - **NPC shop layout:**
   - 24 `ui_shop` slots at (8 + col×19, 78 + row×19).
