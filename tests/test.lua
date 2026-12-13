@@ -130,7 +130,7 @@ assert(mode_seen == 1 and G.input.mode == 2, 'Keybinds drew gamepad values in ga
 G.gamepad = true
 local tabs_drawn = 0
 local os3 = tn.draw.sprite
-tn.draw.sprite = function(id) if id == 'sp_mudcow_tab' or id == 'sp_mudcow_tab_on' then tabs_drawn = tabs_drawn + 1 end end
+tn.draw.sprite = function(id) if id == 'sp_mudcow_tab' or id == 'sp_mudcow_tab_on' or id == 'sp_mudcow_tab_dark' then tabs_drawn = tabs_drawn + 1 end end
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 tn.draw.sprite = os3
 G.gamepad = false
