@@ -272,28 +272,39 @@ local TINT = {
   wait_dream = { rgb('6C4991'), rgb('533B78') },
   error = { rgb('B65A70'), rgb('8C3B52') },
 }
-local tint_shader = nil
-local function withTint(state, fn)
-  local colours = state and TINT[(state == 'wait' and game.g.world == 'dream') and 'wait_dream' or state]
-  if not colours or not love.graphics.newShader then return fn() end
-  if tint_shader == nil then
+-- draw with up to three colours swapped (a palette swap: her keycaps' waiting
+-- / error colours, the buttons' styles). from / to: { c1, c2, c3 } (rgb 0-1)
+local swap_shader = nil
+function GLYPH.recolour(from, to, fn)
+  if not love.graphics.newShader then return fn() end
+  if swap_shader == nil then
     local ok, sh = pcall(love.graphics.newShader, [[
-      extern vec3 body; extern vec3 shade; extern vec3 to_body; extern vec3 to_shade;
+      extern vec3 from1; extern vec3 from2; extern vec3 from3;
+      extern vec3 to1; extern vec3 to2; extern vec3 to3;
       vec4 effect(vec4 colour, Image tex, vec2 tc, vec2 sc) {
         vec4 p = Texel(tex, tc);
-        if (distance(p.rgb, body) < 0.02) p.rgb = to_body;
-        else if (distance(p.rgb, shade) < 0.02) p.rgb = to_shade;
+        if (distance(p.rgb, from1) < 0.02) p.rgb = to1;
+        else if (distance(p.rgb, from2) < 0.02) p.rgb = to2;
+        else if (distance(p.rgb, from3) < 0.02) p.rgb = to3;
         return p * colour;
       }]])
-    tint_shader = ok and sh or false
-    if tint_shader then tint_shader:send('body', KEY_BODY); tint_shader:send('shade', KEY_SHADE) end
+    swap_shader = ok and sh or false
   end
-  if not tint_shader then return fn() end
-  tint_shader:send('to_body', colours[1])
-  tint_shader:send('to_shade', colours[2])
+  if not swap_shader then return fn() end
+  for i = 1, 3 do
+    swap_shader:send('from' .. i, from[i] or from[1])
+    swap_shader:send('to' .. i, to[i] or to[1])
+  end
   local before = love.graphics.getShader and love.graphics.getShader()
-  love.graphics.setShader(tint_shader)
+  love.graphics.setShader(swap_shader)
   return U.with(function() love.graphics.setShader(before) end, fn)
+end
+GLYPH.rgb = rgb
+
+local function withTint(state, fn)
+  local colours = state and TINT[(state == 'wait' and game.g.world == 'dream') and 'wait_dream' or state]
+  if not colours then return fn() end
+  return GLYPH.recolour({ KEY_BODY, KEY_SHADE }, { colours[1], colours[2] }, fn)
 end
 
 -- a sprite with its art box's top-left at (x, y), and its outline when hovered
@@ -1673,77 +1684,127 @@ local function promptToken(kind)
   return 'key', (kind == 'proceed') and proceedMain() or primaryOf('ESCAPE')
 end
 
--- a sprite drawn one pixel taller: its middle row twice (quads made once)
-local tall_quads = {}
-local function drawTaller(id, frame, x, y)
-  local spr = tn.internals.sprites[id]
+-- Buttons (her system, 2026-12-13): every button Core draws is one 9-slice
+-- base (3 x 3 corners, a 1 x 1 middle; a clear ring round it where the hover
+-- frame's white outline goes) in three colours: border, body, corner shade.
+-- A style is just those colours (taken from the game's own buttons); an
+-- invalid button is red. The base is the game's own sp_button for now (her
+-- art can replace it: BUTTON.BASE).
+local BUTTON = {}
+KEYS.BUTTON = BUTTON
+local C = GLYPH.rgb
+BUTTON.BASE = { sprite = 'sp_button', corner = 3,
+  -- the base's own colours, per sheet (the game swaps sheets in the dream)
+  colours = { awake = { C('203036'), C('375761'), C('30454D') }, dream = { C('101F2B'), C('30454D'), C('263940') } } }
+BUTTON.STYLE = {
+  slate = { awake = { C('203036'), C('375761'), C('30454D') }, dream = { C('101F2B'), C('30454D'), C('263940') } },
+  teal = { awake = { C('203036'), C('5297A3'), C('426880') }, dream = { C('101F2B'), C('5297A3'), C('426880') } },
+  green = { awake = { C('203036'), C('65A179'), C('4B8072') }, dream = { C('101F2B'), C('6C4991'), C('5D4187') } },
+  invalid = { awake = { C('203036'), C('B65A70'), C('8C3B52') }, dream = { C('101F2B'), C('B65A70'), C('8C3B52') } },
+}
+BUTTON.PROMPT_H = 19     -- a button with a prompt: 13-tall keycap, a row of body above and below
+
+local slice_quads = {}
+local function sliceQuads(frame)
+  local base = BUTTON.BASE
+  local spr = tn.internals.sprites[base.sprite]
   local q = spr and spr.frames and spr.frames[frame]
-  if not q or not q.getViewport then return false end
-  local key = id .. '#' .. tostring(frame)
-  local t = tall_quads[key]
-  if not t then
-    local qx, qy, qw, qh = q:getViewport()
-    local mid = math.floor(qh / 2)
-    t = { top = love.graphics.newQuad(qx, qy, qw, mid, spr.texture),
-      row = love.graphics.newQuad(qx, qy + mid, qw, 1, spr.texture),
-      bottom = love.graphics.newQuad(qx, qy + mid, qw, qh - mid, spr.texture), mid = mid }
-    tall_quads[key] = t
+  if not q or not q.getViewport then return nil end
+  local key = base.sprite .. '#' .. frame
+  if slice_quads[key] then return slice_quads[key], spr.texture end
+  local qx, qy, qw, qh = q:getViewport()
+  local c = base.corner
+  local mw, mh = qw - 2 * c, qh - 2 * c
+  local t = {}
+  for row, ry in ipairs({ { 0, c }, { c, mh }, { c + mh, c } }) do
+    for col, cx in ipairs({ { 0, c }, { c, mw }, { c + mw, c } }) do
+      t[row * 3 + col - 3] = love.graphics.newQuad(qx + cx[1], qy + ry[1], cx[2], ry[2], spr.texture)
+    end
   end
-  love.graphics.draw(spr.texture, t.top, x, y)
-  love.graphics.draw(spr.texture, t.row, x, y + t.mid)
-  love.graphics.draw(spr.texture, t.bottom, x, y + t.mid + 1)
-  return true
+  t.mw, t.mh = mw, mh
+  slice_quads[key] = t
+  return t, spr.texture
 end
 
--- a sprite button (Trade, Next / Claim) is one pixel taller, its hover box
--- too (her call: the keycap sits in its middle); a sliced one (Back) already
--- fits it. The prompt and the label are centred together
-function KEYS.markPrompt(ui, kind)
-  if not ui or not ui.scripts then return end
-  ui.mudcow_prompt = kind
-  if ui.mudcow_prompt_draw then return end
-  ui.mudcow_prompt_draw = true
-  local sliced = ui.props and ui.props.slice ~= nil
-  if not sliced and ui.bbox and ui.bbox.b then
-    ui.bbox.b = ui.bbox.b + 1
-    if ui.bbox.h then ui.bbox.h = ui.bbox.h + 1 end
-  end
-  local draw = ui.scripts.draw
-  ui.scripts.draw = function(self, x, y, ...)
-    local gkind, token = promptToken(self.mudcow_prompt)
-    local label = self.props.label
-    self.props.label = nil
-    -- the button's own art one pixel taller; a sliced button's left decal
-    -- gives way to the prompt
-    local spr, slice, skipped = tn.draw.sprite, tn.draw.slice, false
-    tn.draw.sprite = function(id, f, sx, sy, ...)
-      if id == 'sp_button_decal' and not skipped then skipped = true; return end
-      if id == self.sprite_id and select('#', ...) == 0 and drawTaller(id, f, sx, sy) then return end
-      return spr(id, f, sx, sy, ...)
+-- the base 9-sliced to w x h (the clear ring included) at x, y
+local function drawSlice(frame, x, y, w, h)
+  local t, tex = sliceQuads(frame)
+  if not t then return end
+  local c = BUTTON.BASE.corner
+  local iw, ih = w - 2 * c, h - 2 * c
+  local xs = { x, x + c, x + c + iw }
+  local ys = { y, y + c, y + c + ih }
+  local sx = { 1, iw / t.mw, 1 }
+  local sy = { 1, ih / t.mh, 1 }
+  for row = 1, 3 do
+    for col = 1, 3 do
+      love.graphics.draw(tex, t[row * 3 + col - 3], xs[col], ys[row], 0, sx[col], sy[row])
     end
-    U.with(function() tn.draw.sprite = spr; self.props.label = label end, draw, self, x, y, ...)
-    local bh = (self.height or 18) + (sliced and 0 or 1)
-    local bw = self.width or 0
-    -- prompt and label centred together on the button
+  end
+end
+
+-- a button: style ('slate', 'teal', 'green'), hovered, valid (false: red)
+function BUTTON.draw(style, x, y, w, h, hover, valid)
+  local world = (game.g.world == 'dream') and 'dream' or 'awake'
+  local to = BUTTON.STYLE[(valid == false) and 'invalid' or style] or BUTTON.STYLE.slate
+  GLYPH.recolour(BUTTON.BASE.colours[world], to[world], function() drawSlice(hover and 2 or 1, x, y, w, h) end)
+end
+
+-- a game / mod button drawn as one of ours: style, and a prompt ('proceed',
+-- 'back' or nil) centred with its label. Prompt buttons are PROMPT_H tall
+-- (her call: the keycap sits in the middle); the hover box matches.
+function KEYS.adoptButton(ui, style, prompt)
+  if not ui or not ui.scripts then return end
+  ui.mudcow_prompt = prompt
+  ui.mudcow_style = style or ui.mudcow_style or 'slate'
+  if ui.mudcow_adopted then return end
+  ui.mudcow_adopted = true
+  local slice = ui.props and ui.props.slice
+  local w = slice and (slice.width + 5) or ui.width or 68
+  local h = slice and (slice.height + 5) or ui.height or 18
+  ui.scripts.draw = function(self, x, y)
+    local bh = self.mudcow_prompt and math.max(h, BUTTON.PROMPT_H) or h
+    if self.bbox then
+      self.bbox.l, self.bbox.t, self.bbox.r, self.bbox.b, self.bbox.w, self.bbox.h = 0, 0, w - 1, bh - 1, w, bh
+    end
+    local hover = tn.highlighted.ui == self.id or game.g.highlighted_ui == self
+    BUTTON.draw(self.mudcow_style, x, y, w, bh, hover, not (self.props and self.props.valid == false))
+    -- the game's little decals on its menu buttons
+    if self.type and self.type:find('home_') then
+      local dy = y + math.ceil((bh - 11) / 2)   -- y + 4 on the game's 18-tall buttons
+      tn.draw.sprite('sp_button_decal', hover and 2 or 1, x + 4, dy)
+      tn.draw.sprite('sp_button_decal', hover and 4 or 3, x + w - 9, dy)
+    end
+    -- prompt and label centred together
+    local label = self.props and self.props.label
     local text = label and game.g.locale and game.g.locale[label]
     local font = tn.internals.font_char_active
     local tw = (text and font and font.getWidth) and font:getWidth(text) or (text and #text * 6) or 0
-    local w, h = GLYPH.box(gkind, token)
-    local gap = text and 4 or 0
-    local left = x + math.floor((bw - ((w - 2) + gap + tw)) / 2)
-    -- her art's own top in its box: keycaps and mouse glyphs sit one pixel
-    -- lower. A sprite button's inside starts 3 rows down (empty row, border)
-    -- and is bh - 4 tall: the 13-tall art centred in it. A sliced one: one
-    -- pixel below centring on bh - 2 rows from row 1 (her check in game)
-    local art_top = (gkind == 'key') and 2 or 1
-    local art_y = y + 3 + math.floor((bh - 4 - 13) / 2)
-    if sliced then art_y = y + 1 + math.floor((bh - 2 - 13) / 2) + 1 end
-    GLYPH.draw(gkind, token, left - 1, art_y - art_top)
+    local gkind, token, gw, gh = nil, nil, 0, 0
+    if self.mudcow_prompt then
+      gkind, token = promptToken(self.mudcow_prompt)
+      gw, gh = GLYPH.box(gkind, token)
+    end
+    local gap = (gw > 0 and text) and 4 or 0
+    local left = x + math.floor((w - ((gw > 0 and gw - 2 or 0) + gap + tw)) / 2)
+    if gkind then
+      -- 13-tall art centred in the inside (ring + border each side); her
+      -- keycaps and mouse glyphs sit one pixel lower in their box
+      local art_top = (gkind == 'key') and 2 or 1
+      GLYPH.draw(gkind, token, left - 1, y + 2 + math.floor((bh - 4 - 13) / 2) - art_top)
+    end
     if text then
-      local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
-      tn.draw.text(text, left + (w - 2) + gap, y + math.floor(bh / 2) - 6, colour)
+      local colour = hover and game.g.colors.font_white or (self.props.color or game.g.colors.font_lgrey)
+      tn.draw.text(text, left + (gw > 0 and gw - 2 or 0) + gap, y + math.floor(bh / 2) - 6, colour)
     end
   end
+end
+
+-- the prompt on a button (other mods use this): its style stays the game's
+-- look for its kind (sprite buttons teal, sliced slate) unless given
+function KEYS.markPrompt(ui, kind, style)
+  if not ui then return end
+  KEYS.adoptButton(ui, style or ui.mudcow_style or ((ui.props and ui.props.slice) and 'slate' or 'teal'), kind)
 end
 
 -- the open window's Proceed button: the quest book's, or any open menu's
@@ -1779,7 +1840,7 @@ local function patchBook()
   local book = game.g.book
   if not book or book.props.oid ~= 'book1' or not book.button_next or book.mudcow_proceed then return end
   book.mudcow_proceed = true
-  KEYS.markPrompt(book.button_next, 'proceed')
+  KEYS.markPrompt(book.button_next, 'proceed', 'green')
   local function keyboardVisibility(self)
     local cp = self.props.current_progress
     local vis = (not cp) or (not cp.complete)
@@ -1813,6 +1874,7 @@ local function markBacks()
     local m = c[name]
     if m and m.back and not m.back.mudcow_prompt then KEYS.markPrompt(m.back, 'back') end
   end
+  if c.controls and c.controls.reset then KEYS.adoptButton(c.controls.reset, 'slate') end
 end
 
 function KEYS.load()
@@ -3042,6 +3104,7 @@ local function makePauseMenu()
   end
   local function button(y, label, fn)
     local b = cls.createButton(cls, 0, y, m, { label = label, type = 'mudcow_pause' })
+    KEYS.adoptButton(b, 'slate')
     b.scripts.click = function()
       game.g.audio:call('play', 'click')
       fn()
@@ -3660,6 +3723,7 @@ do
         PAD.binds = {}
         mod.save(PAD.binds, PAD.FILE)
       end
+      KEYS.adoptButton(reset, 'slate')
       m.pad_reset = reset
       table.insert(set_ui, reset)
       back_y = set_h + 28
