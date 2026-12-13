@@ -60,6 +60,7 @@ local binding = nil       -- action currently waiting for a key
 local menuMouse           -- defined with the Controls menu code below
 local settingsMouse, settingsKey   -- defined with the mod settings code below
 local pauseEscape                  -- defined with the pause menu code below
+local worldBlocked                 -- defined with the pause menu code below
 local flash = {}          -- [ACTION] = time left showing the error state
 local block_rclick_eat = false    -- set while a right click goes through the game
 
@@ -307,6 +308,12 @@ local function patchEvents()
   game.event.mouse = function(mtype, x, y, btn, ...)
     if settingsMouse(mtype, btn) then return nil end
     if menuMouse(mtype, btn) then return nil end
+    -- paused (pause menu and its windows): no clicks on the world; the
+    -- engine still clicks the menus' buttons after this
+    if mtype == 'pressed' and worldBlocked() then
+      tn.highlighted.obj = nil
+      return nil
+    end
     -- Tongue on a mouse button
     if btn and btn >= 2 and mtype == 'pressed' and game.g.game_state == 'GAME' then
       local token = 'mouse' .. tostring(btn)
@@ -2001,6 +2008,29 @@ pauseEscape = function()
   return false
 end
 
+-- while paused the world under the menus can't be pointed at: no object or
+-- floor highlight, no "too far away" or placement hints
+worldBlocked = function()
+  return game.g.game_state == 'GAME' and game.g.paused == true
+end
+
+local function patchTooltip()
+  local orig = game.ui and game.ui.getTooltip
+  if not orig or game.ui.mudcow_paused_tooltip then return end
+  game.ui.mudcow_paused_tooltip = true
+  game.ui.getTooltip = function(...)
+    if worldBlocked() then
+      tn.highlighted.obj = nil
+      game.g.highlighted_obj = nil
+      game.g.highlighted_floor = nil
+      game.g.highlighted_ice = nil
+      -- the game's own checks skip the world when a menu is highlighted
+      if not game.g.highlighted_menu then game.g.highlighted_menu = pause_menu end
+    end
+    return orig(...)
+  end
+end
+
 local function stepPause()
   -- the game reloads its locale on a language change
   if game.g.locale and not game.g.locale.mudcow_menu_resume then game.g.locale.mudcow_menu_resume = 'Resume' end
@@ -2079,6 +2109,7 @@ M.load = function(id)
   loadShops()
   patchShops()
   patchAddSlot()
+  patchTooltip()
   return true
 end
 

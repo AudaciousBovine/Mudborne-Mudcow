@@ -3,6 +3,7 @@ local H = _H
 game.event.key = function(k) end
 game.event.mouse = function(mtype) _MOUSE = _MOUSE or {}; _MOUSE[mtype] = (_MOUSE[mtype] or 0) + 1 end
 game.world.resetGame=function() end; game.world.saveSettings=function() end
+game.ui.getTooltip=function() _TT_OBJ = game.g.highlighted_obj end
 game.world.pauseGame=function() G.paused = true; G.controller.props.settings.back.props.label = 'ui_menu_savequit'; G.controller.props.settings:open() end
 game.world.setWorld=function() end; game.world.loadFromSave=function() end
 game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() end
@@ -288,6 +289,15 @@ game.world.pauseGame()
 local pm = nil
 for _, b in ipairs(made_btns) do if b.type == 'mudcow_pause' then pm = true end end
 assert(G.paused and not C.settings.is_open, 'Settings opened instead of the pause menu')
+-- paused: the world can't be pointed at or clicked
+G.highlighted_obj = { oid = 'tree1' }; tn.highlighted.obj = 7
+game.ui.getTooltip()
+assert(_TT_OBJ == nil and G.highlighted_obj == nil, 'world still highlighted under the pause menu')
+_MOUSE = {}; tn.highlighted.obj = 7
+game.event.mouse('pressed', 0, 0, 1)
+assert((_MOUSE.pressed or 0) == 0 and tn.highlighted.obj == nil, 'world click went through the pause menu')
+game.event.mouse('released', 0, 0, 1)
+assert(_MOUSE.released == 1, 'release blocked while paused')
 -- Settings from the pause menu, Back returns to the pause menu
 pbtn('ui_menu_settings').scripts.click()
 assert(C.settings.is_open and C.settings.back.props.label == 'ui_menu_back', 'Settings not opened with Back')
@@ -321,6 +331,15 @@ assert(G.game_savequit == true and saved_file == G.settings.file, 'Save & Quit d
 G.game_state = 'HOME'
 C.settings.back.scripts.click(C.settings.back)
 assert(vanilla_back == 1, 'title-screen Back changed')
+-- unpaused: the world works again
+G.game_state = 'GAME'; G.paused = false
+G.highlighted_obj = { oid = 'tree1' }
+game.ui.getTooltip()
+assert(_TT_OBJ ~= nil, 'world blocked while not paused')
+_MOUSE = {}
+game.event.mouse('pressed', 0, 0, 1)
+assert(_MOUSE.pressed == 1, 'world click blocked while not paused')
+G.highlighted_obj = nil; G.game_state = 'HOME'
 Q.step(0.01)
 love.keyboard.isDown = orig_isdown
 G.paused = false; G.game_savequit = false
