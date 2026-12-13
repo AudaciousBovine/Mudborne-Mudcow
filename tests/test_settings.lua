@@ -264,6 +264,21 @@ assert(not C.modding.is_open, 'Modding Back did not return')
 G.player.menu.open_ = false
 esc()
 assert(not G.paused and G.player.menu.open_, 'Escape did not resume')
+-- Back is its own action (her call): moved to Backspace, Escape (Close
+-- Menu/s) no longer resumes, Backspace does
+Q.setKeyBind('BACK_MAIN', 'backspace')
+game.world.pauseGame()
+esc()
+assert(G.paused, 'Escape still Back after Back moved')
+game.event.key('backspace')
+assert(not G.paused, 'Backspace (Back) did not resume')
+Q.setKeyBind('BACK_MAIN', nil)
+-- the game's own column takes a key already in use (any key may do several things)
+G.input.config.INVENTORY = G.input.config.INVENTORY or { 'e', 'start' }
+G.input.config.TARGET = G.input.config.TARGET or { 'q', '' }
+assert(G.input:remap('TARGET', 1, G.input.config.INVENTORY[1]) == true and G.input.config.TARGET[1] == G.input.config.INVENTORY[1], 'game column refused a key in use')
+G.input.config.TARGET[1] = 'q'
+print('back + duplicates ok')
 -- Resume button
 game.world.pauseGame()
 pbtn('mudcow_menu_resume').scripts.click()

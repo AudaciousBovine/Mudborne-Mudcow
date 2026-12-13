@@ -963,6 +963,7 @@ local ACTIONS = { 'UP', 'DOWN', 'LEFT', 'RIGHT', 'INVENTORY', 'TARGET', 'RESPAWN
 local DATA_FILE = 'dual_binds.json'
 local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
 local PROCEED_DEFAULT = 'e'       -- Proceed (her default; Inventory's default becomes B)
+local BACK_DEFAULT = 'escape'     -- Back (its own action, apart from Close Menu/s: her call)
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -989,6 +990,12 @@ end
 local function proceedMain()
   return binds.PROCEED_MAIN or PROCEED_DEFAULT
 end
+-- Back's main bind (binds.BACK is its second one)
+local function backMain()
+  return binds.BACK_MAIN or BACK_DEFAULT
+end
+local function isBackKey(k) return k ~= nil and (k == backMain() or k == binds.BACK) end
+local function isProceedKey(k) return k ~= nil and (k == proceedMain() or k == binds.PROCEED) end
 
 -- Quickstack's main bind: until set, it follows Set Target Menu's key (the
 -- game does both on that key)
@@ -1000,26 +1007,15 @@ local function bindOf(act)
   if act == 'TONGUE_MAIN' then return tongueMain() end
   if act == 'QSTACK_MAIN' then return qstackMain() end
   if act == 'PROCEED_MAIN' then return proceedMain() end
+  if act == 'BACK_MAIN' then return backMain() end
   if act == 'PHOTO' then return core_cfg.hud_key end   -- Photo Mode is Core's setting
   return binds[act]
 end
 
--- Set Target Menu and Quickstack may share keys (the game's own default);
--- so may Inventory and Proceed (Proceed only acts with a Proceed button in
--- an open window; until players' Inventory moves off E, they share E)
-local SHARE = { TARGET = { QSTACK = true, QSTACK_MAIN = true }, QSTACK = { TARGET = true }, QSTACK_MAIN = { TARGET = true },
-  INVENTORY = { PROCEED = true, PROCEED_MAIN = true }, PROCEED = { INVENTORY = true }, PROCEED_MAIN = { INVENTORY = true } }
-local function inUse(k, except)
-  local ok = SHARE[except or ''] or {}
-  for _, act in ipairs(ACTIONS) do
-    if primaryOf(act) == k and not ok[act] then return act end
-    if act ~= except and binds[act] == k and not ok[act] then return act end
-  end
-  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO', 'QSTACK_MAIN', 'QSTACK', 'PROCEED_MAIN', 'PROCEED' }) do
-    if act ~= except and bindOf(act) == k and not ok[act] then return act end
-  end
-  return nil
-end
+-- any key may be bound to several actions (her call, 2026-12-13): a press
+-- does all of them, except that the menu actions come first: Back, then
+-- Proceed, then Close Menu/s with a game window open; one that acts takes the
+-- press. Only / (the console) and Escape while binding stay reserved.
 
 local function isTongueKey(k)
   return k ~= nil and (k == tongueMain() or k == binds.TONGUE)
@@ -1048,17 +1044,13 @@ local function wrapEat()
   sc.mb_eat_wrapped = true
 end
 
--- Core's own binds (Photo Mode, Proceed, Quickstack, Tongue) on a key or
--- mouse button. True when the press is used up; a key also bound to
--- Quickstack still goes on to the game (Set Target Menu may share it), and
--- Proceed only takes the press with a Proceed button in an open window
+-- Core's own binds (Photo Mode, Quickstack, Tongue) on a key or mouse
+-- button. True when the press is used up; a key also bound to Quickstack
+-- still goes on to the game (Set Target Menu may share it)
 local function coreAction(token, is_key)
   if core_cfg.hud_key ~= '' and token == core_cfg.hud_key and not game.g.paused then
     PAD.togglePhoto()
     return true
-  end
-  if token == proceedMain() or token == binds.PROCEED then
-    if KEYS.proceed() then return true end
   end
   if CTRL.isQuickstack(token) then
     CTRL.quickstack()
@@ -1088,11 +1080,6 @@ local function tryBind(token)
   if not act then return end
   if act == 'PHOTO' then
     -- Core's setting, saved with Core's other settings ('' = no key)
-    if token ~= nil and inUse(token, act) then
-      flash[act] = 0.6
-      binding = nil
-      return
-    end
     MODMENU.setValue(U.core_entry, 'hud_key', token or '')
     binding = nil
     return
@@ -1100,13 +1087,6 @@ local function tryBind(token)
   if token == nil then
     binds[act] = nil         -- TONGUE_MAIN: back to right click; QSTACK_MAIN: follows Set Target Menu again
   else
-    local used = inUse(token, act)
-    if used then
-      flash[act] = 0.6
-      if used ~= act then flash[used] = 0.6 end
-      binding = nil
-      return
-    end
     binds[act] = token
   end
   binding = nil
@@ -1122,6 +1102,10 @@ local orig_held = nil
 local function patchInput()
   orig_held = tn.class.input.held
   tn.class.input.held = function(self, key)
+    -- while Core passes one key on for some actions only (KEYS.only / except)
+    if self == game.g.input and ((KEYS.only and not KEYS.only[key]) or (KEYS.except and KEYS.except[key])) then
+      return false
+    end
     -- a gamepad action on a trigger (e.g. Snap/Transfer bound to RT): the game
     -- asks isGamepadDown, which only takes buttons (crashed); triggers are axes
     if self.mode == 2 and self.config[key] then
@@ -1143,6 +1127,23 @@ local function patchInput()
     end
     return false
   end
+  -- any key on several actions (the game refused a key already in use)
+  tn.class.input.remap = function(self, key, mode, val)
+    self.config[key][mode] = val
+    return true
+  end
+end
+
+-- a game window is open in the world (inventory, a book, a shop, ...): Close
+-- Menu/s is a menu action there
+local function gameWindowOpen()
+  return game.g.game_state == 'GAME' and not game.g.paused and PAD.menuCtx()
+end
+
+-- call the game's key handler with only some actions' keys counting as held
+local function gameKeyFor(fn, only, except, ...)
+  KEYS.only, KEYS.except = only, except
+  return U.with(function() KEYS.only, KEYS.except = nil, nil end, CTRL.gameKey, fn, ...)
 end
 
 local function patchEvents()
@@ -1163,34 +1164,36 @@ local function patchEvents()
       end
       return nil
     end
-    if SET.escape(k) then return nil end
-    -- some game code compares the pressed key against the main bind directly
-    -- (the books do), so a second bind is passed on as that action's main key.
-    -- Never while rebinding keys, typing, or on the title screen.
+    -- a key for a row of the Settings window (a mod's key, the Gamepad tab)
+    if SET.keyWait(k) then return nil end
+    -- the menu actions first: Back (system menus), then Proceed
+    if isBackKey(k) and game.g.remap == nil and KEYS.back() then return nil end
     local typing = (game.g.console or '') ~= '' or game.g.remap ~= nil or game.g.game_state ~= 'GAME'
       or (game.g.highlighted_menu and game.g.highlighted_menu.inst
           and (game.g.highlighted_menu.inst.oid == 'sign2' or game.g.highlighted_menu.inst.oid == 'postit'))
-    if not typing then
-      -- Esc also leaves photo mode
-      if game.g.dev_photo_mode and k == 'escape' then
-        U.setPhotoMode(false)
-        return nil
-      end
-      if PAUSE.escape() then return nil end
-      if coreAction(k, true) then return nil end
-      -- (not when the key is also some action's main key: the game has it)
-      local is_primary = false
-      for _, act in ipairs(ACTIONS) do
-        if primaryOf(act) == k then is_primary = true; break end
-      end
-      if not is_primary then
-        for _, act in ipairs(ACTIONS) do
-          local p = primaryOf(act)
-          if binds[act] == k and p ~= '' then return CTRL.gameKey(orig_key, p, s, r) end
-        end
-      end
+    if typing then return CTRL.gameKey(orig_key, k, s, r) end
+    if isProceedKey(k) and KEYS.proceed() then return nil end
+    -- Esc also leaves photo mode
+    if game.g.dev_photo_mode and k == 'escape' then
+      U.setPhotoMode(false)
+      return nil
     end
-    return CTRL.gameKey(orig_key, k, s, r)
+    -- Close Menu/s with a game window open: only it
+    if (k == primaryOf('ESCAPE') or k == binds.ESCAPE) and gameWindowOpen() then
+      return gameKeyFor(orig_key, { ESCAPE = true }, nil, k, s, r)
+    end
+    if coreAction(k, true) then return nil end
+    -- every action on this key. The game reads most as held (second binds
+    -- count); code that compares the pressed key itself (the books) gets each
+    -- action whose second bind this is as its main key, once each
+    local forward, except = {}, {}
+    for _, act in ipairs(ACTIONS) do
+      local p = primaryOf(act)
+      if binds[act] == k and p ~= '' and p ~= k then table.insert(forward, act); except[act] = true end
+    end
+    local res = gameKeyFor(orig_key, nil, next(except) and except or nil, k, s, r)
+    for _, act in ipairs(forward) do gameKeyFor(orig_key, { [act] = true }, nil, primaryOf(act), s, r) end
+    return res
   end
 
   -- mouse
@@ -1207,7 +1210,10 @@ local function patchEvents()
     -- Core's own binds on an extra mouse button; right click eats only while
     -- Tongue is still bound to it
     if btn and btn >= 2 and mtype == 'pressed' and game.g.game_state == 'GAME' then
-      if btn >= 3 and coreAction('mouse' .. tostring(btn), false) then return nil end
+      local token = 'mouse' .. tostring(btn)
+      if btn >= 3 and isBackKey(token) and KEYS.back() then return nil end
+      if btn >= 3 and isProceedKey(token) and KEYS.proceed() then return nil end
+      if btn >= 3 and coreAction(token, false) then return nil end
       if btn == 2 and not isTongueKey('mouse2') then
         wrapEat()
         block_rclick_eat = true
@@ -1217,15 +1223,15 @@ local function patchEvents()
     -- extra mouse buttons bound to an action behave like that action's key
     if btn and btn >= 3 then
       local token = 'mouse' .. tostring(btn)
+      local used = false
       for _, act in ipairs(ACTIONS) do
         if binds[act] == token then
-          if mtype == 'pressed' then
-            local p = primaryOf(act)
-            if p ~= '' then game.event.key(p, p, false) end
-          end
-          return nil
+          used = true
+          local p = primaryOf(act)
+          if mtype == 'pressed' and p ~= '' then gameKeyFor(orig_key, { [act] = true }, nil, p, p, false) end
         end
       end
+      if used then return nil end
     end
     return orig_mouse(mtype, x, y, btn, ...)
   end
@@ -1248,6 +1254,7 @@ local MENU_SLOTS = {
   slot('PHOTO', 134, 'd', true),
   slot('QSTACK', 134, 'd'), slot('QSTACK_MAIN', 134, 'd', true),
   slot('PROCEED', 134, 'd'), slot('PROCEED_MAIN', 134, 'd', true),
+  slot('BACK', 134, 'd'), slot('BACK_MAIN', 134, 'd', true),
 }
 
 -- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
@@ -1269,9 +1276,10 @@ CTRL = {
     tongue = { label = 'Tongue', acts = { 'TONGUE', 'TONGUE_MAIN' } },
     photo = { label = 'mudcow_photo_label', acts = { 'PHOTO' } },
     proceed = { label = 'mudcow_proceed_label', acts = { 'PROCEED', 'PROCEED_MAIN' } },
+    back = { label = 'mudcow_back_label', acts = { 'BACK', 'BACK_MAIN' } },
   },
   TABS = {
-    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'proceed', 'photo' } },
+    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'back', 'proceed', 'photo' } },
     { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'ribbit', 'tongue', 'respawn' } },
     { id = 'inventory', title = 'Inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { 'inventory', 'target', 'quickstack', 'shift', 'trash' } },
   },
@@ -1445,6 +1453,7 @@ local function patchControlsMenu()
       binds.TONGUE_MAIN = nil          -- Tongue back to right click too
       binds.QSTACK_MAIN = nil          -- Quickstack follows Set Target Menu again
       binds.PROCEED_MAIN = nil         -- Proceed back to E
+      binds.BACK_MAIN = nil            -- Back back to Escape
       save()
       return res
     end
@@ -1548,6 +1557,8 @@ end
 
 -- is a key slot waiting for a key
 function KEYS.waiting() return binding ~= nil end
+-- set one of Core's key binds (the tests; nil = its default)
+function KEYS.setBind(act, key) binds[act] = key end
 
 ----------------------------------------------------------------------------
 -- the game's own glyphs drawn as hers (GLYPH), showing the current binds:
@@ -1704,7 +1715,7 @@ local function promptToken(kind)
   if game.g.gamepad then
     return 'pad', (kind == 'proceed') and PAD.bindOf('proceed') or 'b'
   end
-  return 'key', (kind == 'proceed') and proceedMain() or primaryOf('ESCAPE')
+  return 'key', (kind == 'proceed') and proceedMain() or backMain()
 end
 
 -- Buttons (her system, 2026-12-13): every button Core draws is one 9-slice
@@ -1889,11 +1900,36 @@ local function patchBook()
   if game.g.gamepad then keyboardVisibility(book) end
 end
 
+-- Back (keyboard; B on a gamepad, fixed): presses the open system menu's
+-- Back button (Core's Settings window, Keybinds, Achievements, Modding, the
+-- save slots, New Game), or resumes from the pause menu. True when it did
+local BACK_MENUS = { 'controls', 'achievements', 'modding', 'files', 'new' }
+function KEYS.back()
+  if game.g.remap ~= nil or binding then return false end
+  local function press(b)
+    if not b or b.visible == false or not (b.scripts and b.scripts.click) then return false end
+    b.scripts.click(b, 1)
+    return true
+  end
+  if SET.backButton and press(SET.backButton()) then return true end
+  local c = game.g.controller and game.g.controller.props
+  for _, name in ipairs(BACK_MENUS) do
+    local m = c and c[name]
+    if m and m.is_open and press(m.back) then return true end
+  end
+  if PAUSE.menu and PAUSE.menu.is_open then
+    game.g.audio:call('play', 'click')
+    PAUSE.resume()
+    return true
+  end
+  return false
+end
+
 -- the Back buttons of the game's menus (Core's own Settings marks its own)
 local function markBacks()
   local c = game.g.controller and game.g.controller.props
   if not c then return end
-  for _, name in ipairs({ 'controls', 'achievements', 'modding', 'a11y', 'settings' }) do
+  for _, name in ipairs({ 'controls', 'achievements', 'modding', 'a11y', 'settings', 'files', 'new' }) do
     local m = c[name]
     if m and m.back and not m.back.mudcow_prompt then KEYS.markPrompt(m.back, 'back') end
   end
@@ -3162,28 +3198,6 @@ local function makePauseMenu()
   for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do backToPause(c.props[name]) end
 end
 
--- Escape while paused: the pause menu resumes; Settings, Achievements and
--- Modding go back to it (Controls and Accessibility still go back to Settings)
-function PAUSE.escape()
-  if not PAUSE.menu or game.g.game_state ~= 'GAME' or not game.g.paused then return false end
-  if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
-  local c = game.g.controller.props
-  if PAUSE.menu.is_open then
-    game.g.audio:call('play', 'click')
-    PAUSE.resume()
-    return true
-  end
-  if c.controls.is_open or c.a11y.is_open then return false end
-  for _, name in ipairs({ 'settings', 'achievements', 'modding' }) do
-    if c[name].is_open then
-      c[name]:close()
-      PAUSE.open()
-      return true
-    end
-  end
-  return false
-end
-
 -- while paused the world under the menus can't be pointed at: no object or
 -- floor highlight, no "too far away" or placement hints
 function PAUSE.worldBlocked()
@@ -3320,7 +3334,7 @@ do
     mudcow_set_controls = 'Keybinds', mudcow_set_gamepad = 'Gamepad', mudcow_set_a11y = 'Accessibility',
     mudcow_pad_reset = 'Reset Mappings',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
-    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed',
+    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed', mudcow_back_label = 'Back',
     mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
   }
 
@@ -3898,10 +3912,10 @@ do
   end
 
   -- Escape on any tab leaves Settings (not while a key is being bound)
-  SET.escape = function(k)
-    if not set_menu then return false end
-    local c = game.g.controller.props
-    -- Escape cancels waiting for a gamepad button (Gamepad tab)
+  -- a key while a row of the window waits for one: Escape cancels waiting
+  -- for a gamepad button (Gamepad tab); a mod's key row takes the key
+  -- (Delete / Backspace clear it, Escape cancels)
+  SET.keyWait = function(k)
     if PAD.wait and k == 'escape' then
       PAD.wait = nil
       return true
@@ -3913,12 +3927,12 @@ do
       elseif k ~= 'escape' then MODMENU.setValue(r.entry, r.item.key, k) end
       return true
     end
-    if not (set_menu.is_open or c.controls.is_open) then return false end
-    if game.g.remap ~= nil or KEYS.waiting() then return false end
-    if not (game.g.input and game.g.input:held('ESCAPE')) then return false end
-    game.g.audio:call('play', 'click')
-    leaveSettings()
-    return true
+    return false
+  end
+  -- the Back button of the open Settings window (a tab or a mod's settings)
+  SET.backButton = function()
+    if set_menu and set_menu.is_open then return set_menu.back end
+    return nil
   end
 
   -- the game draws tooltips on the title screen only while its own
@@ -4201,6 +4215,7 @@ M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end
 M.setPadBind = function(id, button) PAD.setBind(id, button) end
+M.setKeyBind = function(act, key) KEYS.setBind(act, key) end
 M.markPrompt = function(ui, kind) KEYS.markPrompt(ui, kind) end
 M.glyphKey = function(k) local t = GLYPH.keyText(k) return t, GLYPH.keySize(t) end
 M.glyphSlot = function(kind, token, opts) return GLYPH.slot(kind, token, 100, 0, opts) end

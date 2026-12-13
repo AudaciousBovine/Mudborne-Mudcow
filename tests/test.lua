@@ -89,7 +89,7 @@ game.world.saveSettings = function() end
 local D = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 G.game_state='HOME'
 -- Controls subtabs (y of each row's keys): General: Books 30, Close Menu/s 54,
--- Proceed 72, Photo Mode 90. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
+-- Back 72, Proceed 90, Photo Mode 108. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
 -- Inventory: Inventory 30, Set Target Menu 48, Quickstack 66, Snap/Transfer 84, Trash 102.
 D.setControlsTab('gameplay')
 D.step(0.01); cm.scripts.draw(cm, 100, 50, false)
@@ -154,10 +154,10 @@ game.event.mouse('pressed',0,0,1); game.event.key('q')
 assert(H.store['dual_binds.json'].QSTACK_MAIN == 'q', 'quickstack could not share Q with Set Target Menu')
 G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3    -- second column
 game.event.mouse('pressed',0,0,1); game.event.key('e')
-assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack took the Inventory key')
+assert(H.store['dual_binds.json'].QSTACK == 'e', 'a key in use (Inventory) not accepted: any key may do several things')
 G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3
-game.event.mouse('pressed',0,0,1); game.event.key('x')
-assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack took a key in use (UP second bind is x)')
+game.event.mouse('pressed',0,0,2)      -- right click clears it
+assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack second bind not cleared')
 D.setControlsTab('gameplay')
 -- Tongue: rebind the main bind (first column) to F; right click shows as the
 -- mouse icon in the small one-letter slot
@@ -218,14 +218,15 @@ do
 end
 -- Photo Mode (Core's setting) has its own row on the General subtab, first column
 D.setControlsTab('general')
-G.mouse.x, G.mouse.y = 100+183, 50+90+3     -- F1: the medium keycap
+G.mouse.x, G.mouse.y = 100+183, 50+108+3    -- F1: the medium keycap
 game.event.mouse('pressed',0,0,1); game.event.key('p')
 assert(H.store['mudcow_settings_MudcowCore.json'] and H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key not bound')
--- a key already in use is refused (the slot is small now: one letter)
-G.mouse.x, G.mouse.y = 100+173+3, 50+90+3
+-- a key in use is fine too (the slot is small now: one letter); then back to P
+G.mouse.x, G.mouse.y = 100+173+3, 50+108+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
-assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key took a key in use')
-game.event.key('escape')
+assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'f', 'photo key in use not accepted')
+G.mouse.x, G.mouse.y = 100+173+3, 50+108+3
+game.event.mouse('pressed',0,0,1); game.event.key('p')
 D.setControlsTab('gameplay')
 -- keycaps: her abbreviations (left / right the same), one character small,
 -- up to four medium, longer large; an empty slot is the large keycap; waiting
