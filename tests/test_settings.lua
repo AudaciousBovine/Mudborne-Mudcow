@@ -4,6 +4,8 @@ game.event.key = function(k) end
 game.event.mouse = function(mtype) _MOUSE = _MOUSE or {}; _MOUSE[mtype] = (_MOUSE[mtype] or 0) + 1 end
 game.world.resetGame=function() end; game.world.saveSettings=function() end
 game.ui.getTooltip=function() _TT_OBJ = game.g.highlighted_obj end
+game.gamepad = { findJoysticks = function() end }
+game.event.gamepad = function() _PAD_GAME = (_PAD_GAME or 0) + 1 end
 game.world.pauseGame=function() G.paused = true; G.controller.props.settings.back.props.label = 'ui_menu_savequit'; G.controller.props.settings:open() end
 game.world.setWorld=function() end; game.world.loadFromSave=function() end
 game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() end
@@ -164,7 +166,7 @@ tn.class.menu = { new = function() return omenu() end }
 local made_btns = {}
 game.class.controller = {}
 function game.class.controller:createButton(x, y, m, props)
-  local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type, reposition = function(self, nx, ny) self.ox, self.oy = nx, ny end }
+  local b = { ox = x, oy = y, props = { label = props.label }, scripts = {}, type = props.type, reposition = function(self, nx, ny) self.ox, self.oy = nx, ny end, getMenu = function() return m end }
   table.insert(made_btns, b)
   return b
 end
@@ -211,6 +213,29 @@ game.event.mouse('pressed', 0, 0, 1)
 assert((_MOUSE.pressed or 0) == 0 and tn.highlighted.obj == nil, 'world click went through the pause menu')
 game.event.mouse('released', 0, 0, 1)
 assert(_MOUSE.released == 1, 'release blocked while paused')
+-- gamepad: the pause menu highlights Resume; the d-pad moves (the game's
+-- findUI), B resumes; the game never sees those presses
+do
+  local pad = { getGUID = function() return 'PAD1' end }
+  local resume = pbtn('mudcow_menu_resume')
+  local settings_b = pbtn('ui_menu_settings')
+  game.ui.findUI = function(menu, dir) return dir == 'down' and settings_b or resume end
+  G.gamepad = true
+  G.highlighted_ui = nil
+  Q.step(0.01)
+  assert(G.highlighted_ui == resume, 'pause menu: Resume not highlighted on a gamepad')
+  _PAD_GAME = 0
+  game.event.gamepad('pressed', pad, 'dpdown')
+  assert(G.highlighted_ui == settings_b, 'd-pad did not move the highlight')
+  game.event.gamepad('pressed', pad, 'dpdown2')
+  game.event.gamepad('pressed', pad, 'dpdown2')   -- stick held: moves once
+  game.event.gamepad('released', pad, 'dpdown2')
+  game.event.gamepad('pressed', pad, 'b')
+  assert(not G.paused, 'B did not resume')
+  assert(_PAD_GAME == 0, 'the game handled presses meant for the pause menu')
+  G.gamepad = false
+  game.world.pauseGame()
+end
 -- Settings from the pause menu, Back returns to the pause menu
 pbtn('ui_menu_settings').scripts.click()
 assert(C.settings.is_open and C.settings.back.props.label == 'ui_menu_back', 'Settings not opened with Back')

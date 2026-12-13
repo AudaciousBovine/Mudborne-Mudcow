@@ -108,6 +108,8 @@ function PAD.patch()
   game.event.gamepad = function(gtype, joystick, button, ...)
     -- a real button (the stick only makes presses once gamepad mode is on)
     if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
+    -- Core's own menus handle the d-pad and B themselves
+    if PAD.nav and PAD.nav(gtype, button) then return nil end
     -- anything the game does for this press (the A button fakes a left click)
     -- is not a keyboard / mouse press
     PAD.busy = true
@@ -2387,6 +2389,7 @@ local function makeSettingsTabs()
         -- key: the game caches a tooltip by type + desc (all '' here)
         return { title = t.custom and t.title or L(t.title, SET_TEXT[t.title]), desc = '', key = t.id }
       end
+      ui.mudcow_tab_id = t.id
       table.insert(list, ui)
     end
   end
@@ -2694,6 +2697,70 @@ local function makeSettingsTabs()
     end
   end
 
+  -- gamepad: the d-pad / left stick move the highlight between the buttons of
+  -- Core's menus (the game's own findUI, as in its menus), B goes back; A is the
+  -- game's own (it clicks the highlighted button). Opening one of them on a
+  -- gamepad highlights a sensible first button.
+  local function ourMenu()
+    if set_menu and set_menu.is_open then return set_menu, 'settings' end
+    if pause_menu and pause_menu.is_open then return pause_menu, 'pause' end
+  end
+  local function firstButton(menu, kind)
+    if kind == 'pause' then return menu.resume end
+    local first = nil
+    for _, u in ipairs(menu.ui or {}) do
+      if u.visible ~= false then
+        if not set_mod and u.mudcow_tab_id == set_tab then return u end
+        if not first and (u.type == 'mudcow_set_btn' or u.type == 'mudcow_set_tab') then first = u end
+      end
+    end
+    return first or menu.back
+  end
+  local DIRS = { dpup = 'up', dpdown = 'down', dpleft = 'left', dpright = 'right',
+    dpup2 = 'up', dpdown2 = 'down', dpleft2 = 'left', dpright2 = 'right' }
+  local pad_held = {}
+  PAD.nav = function(gtype, button)
+    local menu, kind = ourMenu()
+    if not menu then return false end
+    local dir = DIRS[button]
+    if gtype == 'released' then
+      pad_held[button] = nil
+      return dir ~= nil
+    end
+    if dir then
+      -- the stick repeats 'pressed' every step while held: act once per push
+      if pad_held[button] then return true end
+      pad_held[button] = true
+      local cur = game.g.highlighted_ui
+      if not cur or not cur.getMenu or cur:getMenu() ~= menu then
+        game.g.highlighted_ui = firstButton(menu, kind)
+      else
+        local nxt = game.ui.findUI and game.ui.findUI(menu, dir)
+        if nxt then game.g.highlighted_ui = nxt end
+      end
+      game.g.highlighted_menu = menu
+      return true
+    end
+    -- B backs out; the Back/View button (which opens the pause menu) closes it
+    if button == 'b' or (button == 'back' and kind == 'pause') then
+      game.g.audio:call('play', 'click')
+      if kind == 'pause' then resumeGame() else leaveSettings() end
+      return true
+    end
+    return false
+  end
+  -- on a gamepad, keep the highlight inside the open Core menu
+  PAD.keepHighlight = function()
+    if not game.g.gamepad then return end
+    local menu, kind = ourMenu()
+    if not menu then return end
+    local cur = game.g.highlighted_ui
+    if not cur or not cur.getMenu or cur:getMenu() ~= menu or cur.visible == false or cur.destroyed then
+      game.g.highlighted_ui = firstButton(menu, kind)
+      game.g.highlighted_menu = menu
+    end
+  end
+
   stepSettings = function()
     for k, v in pairs(SET_TEXT) do if game.g.locale and not game.g.locale[k] then game.g.locale[k] = v end end
     for k, v in pairs(SET_TIPS) do if game.g.locale and not game.g.locale[k] then game.g.locale[k] = v end end
@@ -2874,6 +2941,7 @@ M.step = function(dt)
   layoutVanillaMenus()
   stepPause()
   stepSettings()
+  if PAD.keepHighlight then PAD.keepHighlight() end
   patchHotbar()           -- the player (and its slots) is made again when a save loads
   for k, v in pairs(flash) do
     flash[k] = v - dt
