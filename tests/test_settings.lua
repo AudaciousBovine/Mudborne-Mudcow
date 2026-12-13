@@ -327,8 +327,8 @@ G.mudcow.settings.TestMod = { title = 'T', cfg = { fast = false }, file = 'mudco
   items = { { key = 'fast', label = 'Fast thing', type = 'toggle', tab = 'gameplay', tip = 'Makes things fast.' } } }
 Q.step(0.01)
 local mb = live('mudcow_set_btn', SM)
-assert(#mb == 10, 'mod row not added: ' .. #mb)
-mb[9].scripts.click()
+assert(#mb == 13, 'mod row not added: ' .. #mb)   -- 4 scroll + 4 a11y + Core's fill priority (1) and refill (2) + this one (2)
+mb[12].scripts.click()
 assert(G.mudcow.settings.TestMod.cfg.fast == true and H.store['mudcow_settings_TestMod.json'].fast == true, 'mod row not saved')
 -- other mods add tabs
 G.mudcow.settings_tabs.TestTab = { title = 'Test Tab', icon = 'log' }
@@ -410,12 +410,20 @@ game.event.key('escape')
 love.keyboard.isDown = oid
 assert(not SM.is_open and menu.is_open, 'Escape did not return to the Modding menu')
 pn.items[1].label = old_label
--- Core's own settings: Inventory Fill Priority switches Hotbar / Inventory
+-- Core's wrench keeps only the settings without a tab
 gearOf('MudcowCore').scripts.click()
+assert(#live('mudcow_set_help', SM) == 2, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
+local back1 = nil
+for _, x in ipairs(made_btns) do if x.type == 'mudcow_set_back' then back1 = x end end
+back1.scripts.click()
+-- Inventory Fill Priority (Gameplay tab) switches Hotbar / Inventory
+C.settings.is_open = true
+Q.step(0.01)
+live('mudcow_set_tab', SM)[2].scripts.click()
 local core_set = G.mudcow.settings.MudcowCore
 local choices = {}
 for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.sprite_id == 'sp_button_controls_l' then table.insert(choices, b) end end
-local choice = choices[2]   -- [1] is the Photo Mode key, [2] the fill priority
+local choice = choices[1]
 assert(choice, 'no choice button')
 local before = core_set.cfg.inv_first
 choice.scripts.click()
@@ -425,7 +433,7 @@ assert(core_set.cfg.inv_first == before, 'choice did not switch back')
 local back2 = nil
 for _, x in ipairs(made_btns) do if x.type == 'mudcow_set_back' then back2 = x end end
 back2.scripts.click()
-assert(menu.is_open and not SM.is_open, 'Back did not return to the Modding menu')
+assert(not SM.is_open and C.home.is_open, 'Back did not leave Settings')
 tn.internals.font_char_active = nil
 print('mod settings window ok')
 print('pause menu ok')

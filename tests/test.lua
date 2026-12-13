@@ -102,9 +102,9 @@ D.step(1)
 assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 161, 'ribbit remap missing')
 assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
 assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
--- the menu is the standard Settings size (202 tall): bottom buttons 7 below it
+-- the menu is the standard Settings size (218 tall): bottom buttons 7 below it
 G.game_state='HOME'; D.step(0.01)
-assert(cm.input.oy == 209 and cm.reset.oy == 230 and cm.back.oy == 251, 'buttons not moved: '..tostring(cm.input.oy))
+assert(cm.input.oy == 225 and cm.reset.oy == 246 and cm.back.oy == 267, 'buttons not moved: '..tostring(cm.input.oy))
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
 G.mouse.x, G.mouse.y = 100+134+60+3, 50+107+3
@@ -117,6 +117,15 @@ assert(H.store['dual_binds.json'].SHIFT == nil)
 G.mouse.x, G.mouse.y = 100+134+3, 50+179+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
+-- Photo Mode (Core's setting) has its own row under Tongue, first column
+G.mouse.x, G.mouse.y = 100+134+3, 50+197+3
+game.event.mouse('pressed',0,0,1); game.event.key('p')
+assert(H.store['mudcow_settings_MudcowCore.json'] and H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key not bound')
+-- a key already in use is refused (the slot is small now: one letter)
+G.mouse.x, G.mouse.y = 100+173+3, 50+197+3
+game.event.mouse('pressed',0,0,1); game.event.key('f')
+assert(H.store['mudcow_settings_MudcowCore.json'].hud_key == 'p', 'photo key took a key in use')
+game.event.key('escape')
 -- pressing F in game eats; right click no longer does
 cm.is_open=false; G.game_state='GAME'
 local eats = 0

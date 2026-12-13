@@ -149,6 +149,7 @@ end
 
 local function bindOf(act)
   if act == 'TONGUE_MAIN' then return tongueMain() end
+  if act == 'PHOTO' then return core_cfg.hud_key end   -- Photo Mode is Core's setting
   return binds[act]
 end
 
@@ -158,7 +159,7 @@ local function inUse(k, except)
     if primaryOf(act) == k then return act end
     if act ~= except and binds[act] == k then return act end
   end
-  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE' }) do
+  for _, act in ipairs({ 'TONGUE_MAIN', 'TONGUE', 'PHOTO' }) do
     if act ~= except and bindOf(act) == k then return act end
   end
   return nil
@@ -206,6 +207,20 @@ end
 local function tryBind(token)
   local act = binding
   if not act then return end
+  if act == 'PHOTO' then
+    -- Core's setting, saved with Core's other settings ('' = no key)
+    if token ~= nil and inUse(token, act) then
+      flash[act] = 0.6
+      binding = nil
+      return
+    end
+    core_cfg.hud_key = token or ''
+    local out = {}
+    for k, v in pairs(core_cfg) do out[k] = v end
+    mod.save(out, CORE_SETTINGS_FILE)
+    binding = nil
+    return
+  end
   if token == nil then
     binds[act] = nil         -- for TONGUE_MAIN this means back to right click
   else
@@ -357,7 +372,7 @@ end
 -- every Settings tab and the Controls window share one panel size (her rule,
 -- 2026-12-12): 250 wide (the key columns end at 247) and 202 tall (the General tab)
 local MENU_W = 250           -- vanilla panel is 185 wide
-local STD_H = 202
+local STD_H = 218            -- was 202; grew one row for Photo Mode in Controls
 -- the Settings tab column sits inside the panel, on its left: the panel is
 -- drawn TABW wider to the left, the contents stay where they were
 local TABW = 26
@@ -370,6 +385,8 @@ local MENU_SLOTS = {
   { 'SPACE', 134, 161, 'd' }, { 'TONGUE', 134, 179, 'd' },
   -- the Tongue's main bind lives in the first column (5th field: first column)
   { 'TONGUE_MAIN', 134, 179, 'd', true },
+  -- Core's Photo Mode key: first column only
+  { 'PHOTO', 134, 197, 'd', true },
 }
 local EXTRA_H = 36           -- two new rows: Ribbit + Tongue
 local VANILLA_BTN_Y = { input = 165, reset = 186, back = 207 }
@@ -415,6 +432,16 @@ local function slotAt(mx, my)
   return nil
 end
 
+-- the game's mouse icons for left / middle / right click
+local MOUSE_ICON = { mouse1 = 'sp_key_mouseleft', mouse2 = 'sp_key_mouseright', mouse3 = 'sp_key_mousemiddle' }
+local function drawMouseIcon(k, x, y, w, h)
+  local spr = MOUSE_ICON[k or '']
+  local sp = spr and tn.internals.sprites[spr]
+  if not sp then return false end
+  tn.draw.sprite(spr, 1, x + math.floor((w - (sp.width or 9)) / 2), y + math.floor((h - (sp.height or 11)) / 2))
+  return true
+end
+
 local function shortLabel(k)
   if k == nil or k == '' then return '' end
   if k:find('mouse') == 1 then return 'M' .. k:sub(6) end
@@ -438,6 +465,8 @@ local function drawSecondColumn()
       local k = bindOf(act)
       if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
         tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
+      elseif k and drawMouseIcon(k, x, y, w + 1, 15) then
+        -- drawn
       elseif k then
         local txt = size == 's' and shortLabel(k) or keyLabel(k)
         tn.draw.text(txt, x, y + 1, nil, nil, w + 1, 'center')
@@ -463,6 +492,7 @@ local function drawWideBackground(menu, mx, my)
   }
   table.insert(rows, { 'Ribbit', 162 })
   table.insert(rows, { 'Tongue', 180 })
+  table.insert(rows, { 'mudcow_photo_label', 198 })
   for i, r in ipairs(rows) do
     tn.draw.text(L[r[1]] or r[1], mx + 8, my + r[2], grey)
     if i > 1 then
@@ -1908,6 +1938,7 @@ local function makeSettingsTabs()
     mudcow_set_general = 'General', mudcow_set_gameplay = 'Gameplay', mudcow_set_interface = 'Interface',
     mudcow_set_controls = 'Controls', mudcow_set_a11y = 'Accessibility',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
+    mudcow_photo_label = 'Photo Mode',
   }
 
   local SET_TABS = {
@@ -2228,7 +2259,7 @@ local function makeSettingsTabs()
             local hov = tn.highlighted.ui == self.id
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
             wideButton(frame, x, yy, cw)
-            if set_key_wait ~= r then
+            if set_key_wait ~= r and not drawMouseIcon(rowValue(r), x, yy, cw, 15) then
               tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
           end
@@ -2448,7 +2479,19 @@ local function makeSettingsTabs()
         addTabs(cm, controls_tabs)
         controls_sig = sig
       end
-      if cm.back and not cm.back.mudcow_set_back then
+      -- the Photo Mode row's (?) (in the empty second-column spot)
+    if not cm.mudcow_photo_help and game.class.ui_button then
+      local h = game.class.ui_button:new(134 + COL2, 198, 'sp_button_helpa11y', cm, 'mudcow_set_help')
+      h.scripts.click = function() end
+      h.scripts.tooltip = function()
+        local it = nil
+        for _, x in ipairs(registry().MudcowCore and registry().MudcowCore.items or {}) do if x.key == 'hud_key' then it = x end end
+        return { title = L('mudcow_photo_label', 'Photo Mode'), desc = it and it.tip or '', key = 'photo' }
+      end
+      cm.mudcow_photo_help = h
+    end
+    if cm.mudcow_photo_help then cm.mudcow_photo_help.visible = keyboardMode() end
+    if cm.back and not cm.back.mudcow_set_back then
         cm.back.mudcow_set_back = true
         cm.back.scripts.click = function()
           game.g.audio:call('play', 'click')
@@ -2498,12 +2541,13 @@ M.load = function(id)
         tip = 'Hopert sells the Crafting Bench in his Machines tab. Benches you have already placed always work.' },
       { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
         tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
-      { key = 'hud_key', label = 'Photo Mode', type = 'key',
-        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or Escape, to bring them back.' },
-      { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice',
+      -- shown as a row in the Controls window (tab = 'controls' keeps it off the wrench)
+      { key = 'hud_key', label = 'Photo Mode', type = 'key', tab = 'controls',
+        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or <sp_key_escape>, to bring them back.' },
+      { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice', tab = 'gameplay',
         options = { { value = false, label = 'Hotbar' }, { value = true, label = 'Inventory' } },
         tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
-      { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle',
+      { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle', tab = 'gameplay',
         tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
     },
     changed = function(key)
