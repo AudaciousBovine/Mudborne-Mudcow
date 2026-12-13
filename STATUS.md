@@ -1,15 +1,16 @@
 # Mudcow status
 
-Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-12 (Code, end of day).
+Current state of the suite and what's next. Update this whenever a piece of work is finished, and leave a dated line under "Handoff notes" for the other Claude session (chat or Code tab). Last updated: 2026-12-13 (Code).
 
 ## Released (Steam Workshop)
 
+- MudcowCore v1.0 (v1.1 in progress)
 - MudcowDreamAppearance
 - MudcowPersistentNature
 
 ## In the repo, not released yet
 
-- **MudcowCore** ("Mudcow Core", formerly MudcowQoL). Everything below is in CLAUDE.md with the details:
+- **MudcowCore v1.1** ("Mudcow Core"; v1.0 is on the Workshop, changelog in its readme.txt). Everything below is in CLAUDE.md with the details:
   - Keyboard: second keybinds, Ribbit/Tongue/Photo Mode/Quickstack rows, mouse glyphs; Keybinds window (was Controls) with General / Gameplay / Inventory subtabs.
   - Settings: one tabbed Settings window (General, Gameplay, Interface, Keybinds, Gamepad, Accessibility) replacing the game's Settings and Accessibility; (?) help on every row; mod API for rows and tabs; each mod's wrench opens the same window. Core's own settings: Hopert Sells Crafting Bench, Hide Non-Workshop Mod Alert, Inventory Fill Priority, Hotbar Auto-Refill.
   - Menus: pause menu (Resume / Settings / Achievements / Modding / Save & Quit), menus centred at Settings' top edge, no world hover/clicks while paused, Modding-menu fixes, restart note.
@@ -19,14 +20,11 @@ Current state of the suite and what's next. Update this whenever a piece of work
   - Art (hers): mudcow_icons.png, mudcow_glyphs.png, mudcow_ui.png, mudcow_bench.png.
 - **MudcowRenovation**: prop-pickup tools, restore-on-sleep toggle, shop recipes through the shop API.
 
-## Next: Core v1 release
+## Next: Core v1.1 release
 
-1. [x] Presets cleanup in code: mod.lua reads `shops/`, `tools/gen_shops.py` exists.
-2. [x] Old `src/MudcowQoL/presets/` and `tools/gen_shop_presets.py` are gone (removal is in commit 6cd81f0).
-3. [x] Renamed MudcowQoL to **MudcowCore** (title "Mudcow Core"): folder, comments, `qol_id` -> `core_id`, gen_shops.py, README, tests, CLAUDE.md. The install script needed no change. By hand: delete the game's `mods\MudcowQoL\` folder and the stale `mods\data\mudcow_settings_MudcowQoL.json`, then enable MudcowCore in the in-game mod list.
-4. [ ] Run the tests (`python3 tests/run_tests.py`) and test in game. Tests pass (2026-12-12). Checked in game: everything built on 2026-12-12 (settings, keybinds, pause menu, inventory, gamepad). Still to check: shops and the Crafting Bench; retest the possible "two presses" with Pause and Inventory swapped on the gamepad; Snap/Transfer on RT (crash fixed, d15c054).
-4b. [x] Workshop text: she wrote `readme.txt` for all four mods (in `src/<Mod>/`, ships with each mod) and made new 16×16 icons for all four.
-5. [ ] Release Core v1 on the Workshop alongside Renovation, then tag the commit: `core-v1.0` and `renovation-v1.0` (Claude Code pushes the tags).
+1. [x] Built and checked in game (everything in the readme's v1.1.0 changelog), plus the code audit (2026-12-13, checked in game).
+2. [ ] She uploads v1.1 to the Workshop; Claude Code then tags that commit `core-v1.1`. v1.0 has no tag (released before tagging started).
+3. [ ] Renovation's first release (`renovation-v1.0`) whenever she decides.
 
 ## After that (one small update at a time)
 
