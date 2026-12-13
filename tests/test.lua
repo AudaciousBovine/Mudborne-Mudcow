@@ -102,9 +102,9 @@ D.step(1)
 assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 161, 'ribbit remap missing')
 assert(respawn.sprite_id == 'sp_button_controls_s' and respawn.ox == 173, 'respawn not resized to its key')
 assert(remaps_made[1].sprite_id == 'sp_button_controls_l' and remaps_made[1].ox == 134, 'space should stay long')
--- the menu grew: bottom buttons moved down 36
+-- the menu is the standard Settings size (202 tall): bottom buttons 7 below it
 G.game_state='HOME'; D.step(0.01)
-assert(cm.input.oy == 201 and cm.reset.oy == 222 and cm.back.oy == 243, 'buttons not moved: '..tostring(cm.input.oy))
+assert(cm.input.oy == 209 and cm.reset.oy == 230 and cm.back.oy == 251, 'buttons not moved: '..tostring(cm.input.oy))
 cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
 G.mouse.x, G.mouse.y = 100+134+60+3, 50+107+3

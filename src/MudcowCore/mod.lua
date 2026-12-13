@@ -357,7 +357,10 @@ end
 -- second column in the game's Controls menu
 ----------------------------------------------------------------------------
 
-local MENU_W = 262           -- vanilla panel is 185 wide
+-- every Settings tab and the Controls window share one panel size (her rule,
+-- 2026-12-12): 250 wide (the key columns end at 247) and 202 tall (the General tab)
+local MENU_W = 250           -- vanilla panel is 185 wide
+local STD_H = 202
 local COL2 = 60              -- second column sits this far right of the first
 local MENU_SLOTS = {
   { 'UP', 134, 5, 's' }, { 'DOWN', 147, 5, 's' }, { 'LEFT', 160, 5, 's' }, { 'RIGHT', 173, 5, 's' },
@@ -449,8 +452,9 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
   local titlex = bannerOff(menu.rel_x, MENU_W)
   tn.draw.sprite('sp_button_name', 1, mx + titlex, my - 18)
-  tn.draw.text(L['ui_menu_controls'], mx + titlex - 5, my - 17, nil, nil, 150, 'center')
-  tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, 158 + EXTRA_H)
+  local banner = (L['mudcow_set_controls'] or 'Controls') .. ' ' .. (L['ui_menu_settings'] or 'Settings')
+  tn.draw.text(banner, mx + titlex - 5, my - 17, nil, nil, 150, 'center')
+  tn.draw.slice('sp_tooltip', 2, mx + 1, my, MENU_W, STD_H)
   local rows = {
     { 'ui_control_label1', 6 }, { 'ui_control_label2', 30 }, { 'ui_control_label3', 48 },
     { 'ui_control_label4', 66 }, { 'ui_control_label5', 90 }, { 'ui_control_label6', 108 },
@@ -469,7 +473,7 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.sprite('sp_controls_key', 1, mx + 135 + COL2, my + 19)
   tn.draw.sprite('sp_controls_key', 2, mx + 135 + COL2, my + 79)
   -- faint line between the two columns
-  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + 4, 0, 1, 150 + EXTRA_H)
+  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + 4, 0, 1, STD_H - 8)
 end
 
 -- size a game rebind button to its key: small for one character or an arrow
@@ -554,7 +558,7 @@ local function layoutControlsMenu()
   local bx = want == 'wide' and buttonOff(cm.rel_x, MENU_W) or 20
   for _, name in ipairs({ 'input', 'reset', 'back' }) do
     local b = cm[name]
-    local y = VANILLA_BTN_Y[name] + (want == 'wide' and EXTRA_H or 0)
+    local y = VANILLA_BTN_Y[name] + (want == 'wide' and (STD_H - 158) or 0)
     if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
   end
 end
@@ -2066,10 +2070,10 @@ end
 local stepSettings
 local function makeSettingsTabs()
 
-  local SET_W = 242            -- panel slice width (like Accessibility)
+  local SET_W = MENU_W         -- the standard panel width (same as Controls)
   local SET_ROW = 21
   local SET_HEAD = 16
-  local SET_HELP_X, SET_A_X, SET_B_X = 172, 196, 218
+  local SET_HELP_X, SET_A_X, SET_B_X = 180, 204, 226
   local TAB_X, TAB_Y, TAB_STEP = -21, 3, 19
 
   local function L(key, fallback)
@@ -2336,9 +2340,9 @@ local function makeSettingsTabs()
         y = y + SET_ROW
       end
     end
-    set_h = y + 2
+    set_h = math.max(STD_H, y + 2)   -- one size for every tab
     -- Back under the panel, on Settings' own button x
-    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 10, m,
+    local back = game.class.controller.createButton(game.class.controller, buttonOff(m.rel_x, SET_W), set_h + 7, m,
       { label = 'ui_menu_back', type = 'mudcow_set_back' })
     back.scripts.click = function()
       game.g.audio:call('play', 'click')
@@ -2361,7 +2365,9 @@ local function makeSettingsTabs()
     tn.draw.sprite('sp_book_overlay', tn.util.ternary(game.g.game_state == 'HOME', 2, 1), 0, 0, 0, game.g.game_width + 2, game.g.game_height + 2)
     local tx = mx + bannerOff(menu.rel_x, SET_W)
     tn.draw.sprite('sp_button_name', 1, tx, my - 18)
-    tn.draw.text(L('ui_menu_settings', 'Settings'), tx - 5, my - 17, nil, nil, 150, 'center')
+    local t = tabById(set_tab) or SET_TABS[1]
+    local name = t.custom and t.title or L(t.title, SET_TEXT[t.title])
+    tn.draw.text(name .. ' ' .. L('ui_menu_settings', 'Settings'), tx - 5, my - 17, nil, nil, 150, 'center')
     tn.draw.slice('sp_tooltip', 2, mx + 1, my, SET_W, set_h)
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
     for i, e in ipairs(set_rows) do
@@ -2467,6 +2473,20 @@ local function makeSettingsTabs()
     game.g.audio:call('play', 'click')
     leaveSettings()
     return true
+  end
+
+  -- the game draws tooltips on the title screen only while its own
+  -- Accessibility or Achievements window is open; draw them for ours
+  M.drawSettingsTooltip = function()
+    local c = game.g.controller and game.g.controller.props
+    if game.g.game_state ~= 'HOME' or not c or not game.g.tooltip or not game.g.tooltip.visible then return end
+    if not ((set_menu and set_menu.is_open) or (c.controls and c.controls.is_open)) then return end
+    if c.a11y.is_open or c.achievements.is_open then return end
+    local tw, th = game.g.tooltip:dimensions()
+    local tx = game.g.camera.w - tw - 8
+    local ty = game.g.camera.h - th - 8
+    tn.draw.slice('sp_tooltip', game.g.settings.a11y.hc_tooltips and 3 or 1, math.floor(tx), math.floor(ty), tw + 2, th + 3)
+    love.graphics.draw(game.g.tooltip.text, tx + 5, ty + 3)
   end
 
   stepSettings = function()
@@ -2615,6 +2635,12 @@ M.step = function(dt)
 end
 
 M.draw = function(kind)
+  if kind == 'ui' and M.drawSettingsTooltip then
+    love.graphics.push('all')
+    love.graphics.setShader()
+    M.drawSettingsTooltip()
+    love.graphics.pop()
+  end
   if kind == 'ui' and panel then
     love.graphics.push('all')
     love.graphics.setShader()
