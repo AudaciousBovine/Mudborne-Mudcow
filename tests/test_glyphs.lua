@@ -78,7 +78,7 @@ print('help list ok')
 do
   local clicked = 0
   local trade = { id = 'trade', visible = true, props = { valid = true, label = 'ui_npc_trade' }, width = 68, height = 18,
-    scripts = { draw = function() end } }
+    bbox = { l = 0, t = 0, r = 67, b = 17, w = 68, h = 18 }, scripts = { draw = function() end } }
   function trade:call(name, ...) if name == 'click' then clicked = clicked + 1 end end
   local shop = { is_open = true, ui = { trade } }
   local owm = tn.util.withMenus
@@ -105,6 +105,11 @@ do
   local key = has(d, 'sp_mudcow_key_s')
   assert(key and has(d, 'E') and has(d, 'TRADE'), 'Proceed prompt not drawn')
   assert(has(d, 'TRADE').x > has(d, 'E').x, 'label not after the prompt')
+  -- one pixel taller (hover box too); prompt + label centred together:
+  -- E's art (11) + 4 + TRADE (5 x 6 in the stubs) = 45 on 68: starts at 10 + 11
+  assert(trade.bbox.b == 18 and trade.bbox.h == 19, 'hover box not one pixel taller')
+  local keycap = has(d, 'sp_mudcow_key_s')
+  assert(keycap.x == 10 + 11 - 3, 'prompt not centred with its label: ' .. keycap.x)   -- art at 21, cell 3 left of it
   -- on a gamepad: the Proceed job's button (X)
   G.gamepad = true; G.gamepad_type = 1
   d = draws(function() trade.scripts.draw(trade, 10, 10) end)

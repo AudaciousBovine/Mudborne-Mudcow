@@ -1673,31 +1673,69 @@ local function promptToken(kind)
   return 'key', (kind == 'proceed') and proceedMain() or primaryOf('ESCAPE')
 end
 
+-- a sprite drawn one pixel taller: its middle row twice (quads made once)
+local tall_quads = {}
+local function drawTaller(id, frame, x, y)
+  local spr = tn.internals.sprites[id]
+  local q = spr and spr.frames and spr.frames[frame]
+  if not q or not q.getViewport then return false end
+  local key = id .. '#' .. tostring(frame)
+  local t = tall_quads[key]
+  if not t then
+    local qx, qy, qw, qh = q:getViewport()
+    local mid = math.floor(qh / 2)
+    t = { top = love.graphics.newQuad(qx, qy, qw, mid, spr.texture),
+      row = love.graphics.newQuad(qx, qy + mid, qw, 1, spr.texture),
+      bottom = love.graphics.newQuad(qx, qy + mid, qw, qh - mid, spr.texture), mid = mid }
+    tall_quads[key] = t
+  end
+  love.graphics.draw(spr.texture, t.top, x, y)
+  love.graphics.draw(spr.texture, t.row, x, y + t.mid)
+  love.graphics.draw(spr.texture, t.bottom, x, y + t.mid + 1)
+  return true
+end
+
+-- the button is one pixel taller (her call: the keycap sits in its middle),
+-- its hover box too; the prompt and the label are centred together
 function KEYS.markPrompt(ui, kind)
   if not ui or not ui.scripts then return end
   ui.mudcow_prompt = kind
   if ui.mudcow_prompt_draw then return end
   ui.mudcow_prompt_draw = true
+  if ui.bbox and ui.bbox.b then
+    ui.bbox.b = ui.bbox.b + 1
+    if ui.bbox.h then ui.bbox.h = ui.bbox.h + 1 end
+  end
   local draw = ui.scripts.draw
   ui.scripts.draw = function(self, x, y, ...)
     local gkind, token = promptToken(self.mudcow_prompt)
-    local w, h = GLYPH.box(gkind, token)
     local label = self.props.label
     self.props.label = nil
-    -- a sliced button's left decal gives way to the prompt
-    local spr, skipped = tn.draw.sprite, false
-    tn.draw.sprite = function(id, ...)
+    -- the button's own art one pixel taller; a sliced button's left decal
+    -- gives way to the prompt
+    local spr, slice, skipped = tn.draw.sprite, tn.draw.slice, false
+    tn.draw.sprite = function(id, f, sx, sy, ...)
       if id == 'sp_button_decal' and not skipped then skipped = true; return end
-      return spr(id, ...)
+      if id == self.sprite_id and select('#', ...) == 0 and drawTaller(id, f, sx, sy) then return end
+      return spr(id, f, sx, sy, ...)
     end
-    U.with(function() tn.draw.sprite = spr; self.props.label = label end, draw, self, x, y, ...)
-    local bh = self.height or h
-    GLYPH.draw(gkind, token, x + 2, y + math.floor((bh - h) / 2))
+    tn.draw.slice = function(id, f, sx, sy, w, h, ...) return slice(id, f, sx, sy, w, h and h + 1, ...) end
+    U.with(function() tn.draw.sprite, tn.draw.slice = spr, slice; self.props.label = label end, draw, self, x, y, ...)
+    local bh = (self.height or 18) + 1
+    local bw = self.width or 0
+    -- prompt and label centred together on the button
     local text = label and game.g.locale and game.g.locale[label]
+    local font = tn.internals.font_char_active
+    local tw = (text and font and font.getWidth) and font:getWidth(text) or (text and #text * 6) or 0
+    local w, h = GLYPH.box(gkind, token)
+    local gap = text and 4 or 0
+    local left = x + math.floor((bw - ((w - 2) + gap + tw)) / 2)
+    -- her art's own top in its box: keycaps and mouse glyphs sit one pixel lower
+    local art_top = (gkind == 'key') and 2 or 1
+    GLYPH.draw(gkind, token, left - 1, y + math.floor((bh - 13) / 2) - art_top)
     if text then
-      local tx = x + 2 + w
       local colour = (tn.highlighted.ui == self.id) and game.g.colors.font_white or self.props.color
-      tn.draw.text(text, tx, y + math.floor(bh / 2) - 6, colour, nil, (self.width or w) - (tx - x), 'center')
+      tn.draw.text(text, left + (w - 2) + gap, y + math.floor(bh / 2) - 6, colour)
     end
   end
 end
