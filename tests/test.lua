@@ -125,6 +125,15 @@ first_remap.draw = function() mode_seen = G.input.mode end
 cm.scripts.draw(cm, 100, 50, true); first_remap.draw(); cm.scripts.draw(cm, 100, 50, false)
 first_remap.draw = od
 assert(mode_seen == 1 and G.input.mode == 2, 'Keybinds drew gamepad values in gamepad mode')
+-- on a gamepad the Settings tab column is still drawn (hidden from the d-pad)
+G.gamepad = true
+local tabs_drawn = 0
+local os3 = tn.draw.sprite
+tn.draw.sprite = function(id) if id == 'sp_mudcow_maintab' then tabs_drawn = tabs_drawn + 1 end end
+cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
+tn.draw.sprite = os3
+G.gamepad = false
+assert(tabs_drawn == 6, 'tab column not drawn on a gamepad: ' .. tabs_drawn)
 G.input.mode = 1
 -- empty second slots match the first column: LSHIFT is long, so its empty slot is too
 D.setControlsTab('inventory')

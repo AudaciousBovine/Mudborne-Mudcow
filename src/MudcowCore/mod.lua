@@ -969,7 +969,17 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.text(banner, mx + titlex - 5, my - 17, nil, nil, 150, 'center')
   tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, MENU_W + TABW, STD_H)
   tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, STD_H - 8)
-  -- on a gamepad the subtab buttons are hidden from the d-pad: draw them here
+  -- on a gamepad the Settings tabs and the subtab buttons are hidden from the
+  -- d-pad (bumpers / triggers switch them): draw them here
+  if game.g.gamepad and CTRL.allTabs then
+    for i, t in ipairs(CTRL.allTabs()) do
+      local x, y = mx + 5 - TABW, my + 4 + (i - 1) * 22
+      tn.draw.sprite('sp_mudcow_maintab', t.id == 'controls' and 3 or 1, x, y)
+      local spr = t.icon
+      if spr and not tn.internals.sprites[spr] then spr = 'sp_' .. spr .. '_item' end
+      if spr and tn.internals.sprites[spr] then tn.draw.sprite(spr, 1, x + 2, y + 2) end
+    end
+  end
   if game.g.gamepad then
     for i, t in ipairs(CTRL.TABS) do
       local x, y = mx + 8 + (i - 1) * 22, my + CTRL.TAB_Y
@@ -2602,6 +2612,7 @@ local function makeSettingsTabs()
   local function tabById(id)
     for _, t in ipairs(allTabs()) do if t.id == id then return t end end
   end
+  CTRL.allTabs = allTabs   -- the Keybinds window draws the tab column on a gamepad
 
   -- other mods' rows for a tab, from the settings registry (items with tab =)
   local function modRows(tab_id)
