@@ -160,6 +160,29 @@ end
 function PAD.patch()
   if PAD.patched or not (game.gamepad and game.gamepad.findJoysticks and game.event.gamepad) then return end
   PAD.patched = true
+  -- on a lily pad the game's gamepad target is only ever a stepping stone (they
+  -- were picked with A/X/Y/B); with the stones on the d-pad, target the usual
+  -- things (bugs for the net, ...) instead. The central pad still comes first.
+  if game.gamepad.setHighlighted then
+    local pick = game.gamepad.setHighlighted
+    game.gamepad.setHighlighted = function(...)
+      local res = pick(...)
+      local p = game.g.player
+      local h = game.g.highlighted_obj
+      if not p or p.props.onpad == nil or (h and (h.oid == 'centralpad' or h.oid == 'centralpool')) then return res end
+      local onpad = p.props.onpad
+      local off = {}
+      for _, st in ipairs(game.g.stepstones or {}) do
+        if not st.disabled then st.disabled = true; table.insert(off, st) end
+      end
+      p.props.onpad = nil
+      local ok, err = pcall(pick, ...)
+      p.props.onpad = onpad
+      for _, st in ipairs(off) do st.disabled = false end
+      if not ok then error(err, 0) end
+      return res
+    end
+  end
   if game.collision and game.collision.setStepstones then
     local set = game.collision.setStepstones
     game.collision.setStepstones = function(...)

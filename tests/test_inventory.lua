@@ -82,7 +82,17 @@ end
 -- the game's gamepad switch: gamepad mode while settings.joystick is connected
 G.settings.joystick = 'OLD'
 local seen_joystick = 'unset'
-game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick end }
+game.gamepad = { findJoysticks = function() seen_joystick = G.settings.joystick end,
+  -- the game's picker: on a pad only stones count
+  setHighlighted = function()
+    local best = nil
+    for _, o in ipairs(_TARGETS or {}) do
+      local ok = not o.disabled
+      if G.player.props.onpad and not o.oid:find('stepstone') then ok = false end
+      if ok and not best then best = o end
+    end
+    G.highlighted_obj = best
+  end }
 -- lily pad stones (the game's own picker: options sorted by distance)
 local hopped_to = nil
 local stone_up, stone_right = nil, nil
@@ -254,5 +264,19 @@ tn.draw.sprite = function(id) drawn[id] = true end
 stone_up.scripts.draw(stone_up)
 tn.draw.sprite = os2
 assert(_STONE_PROMPTS == 0 and drawn['sp_gp_dptop'], 'stone prompt not the d-pad arrow')
+-- on a pad the gamepad targets the usual things (a bug for the net), not stones
+local bug = { oid = 'critter3', props = {} }
+G.stepstones = { stone_up, stone_right }
+stone_up.oid, stone_right.oid = 'stepstone1', 'stepstone1'
+_TARGETS = { stone_up, bug }
+game.gamepad.setHighlighted()
+assert(G.highlighted_obj == bug, 'on a pad the gamepad still only targets stones')
+assert(G.player.props.onpad == true and not stone_up.disabled, 'pad state not put back')
+local cp = { oid = 'centralpad', props = {} }
+_TARGETS = { cp, bug }
+local pick0 = game.gamepad.setHighlighted
+G.player.props.onpad = true
+-- the central pad keeps priority (the game picks it even on a pad)
+G.highlighted_obj = nil
 G.player.props.onpad = nil; G.gamepad = false
 print('lily pad stones ok')
