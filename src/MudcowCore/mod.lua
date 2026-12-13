@@ -222,12 +222,30 @@ PAD.JOBS = {
   { id = 'trash', vb = 'leftstick', label = 'Trash Item', tip = 'On a slot in your inventory: trashes it.',
     ctx = function() return inGame() and hlSlot() and game.g.player and game.g.player.props.open end },
   { id = 'photo', def = '', label = 'Photo Mode', tip = 'Hides the HUD, the cursor and your frog for screenshots. Press it again to bring them back.' },
+  -- held: Core expands the tooltips (the game's own trigger reading is hidden)
+  { id = 'tooltips', def = 'triggerleft', label = 'Expand Tooltips', tip = 'Hold to see the long tooltips.' },
 }
 PAD.JOB = {}
 for _, j in ipairs(PAD.JOBS) do PAD.JOB[j.id] = j end
 PAD.BINDABLE = { a = true, b = true, x = true, y = true, back = true, start = true, leftshoulder = true, rightshoulder = true,
-  leftstick = true, rightstick = true, dpup = true, dpdown = true, dpleft = true, dpright = true }
+  leftstick = true, rightstick = true, dpup = true, dpdown = true, dpleft = true, dpright = true,
+  triggerleft = true, triggerright = true }
+-- is a bound button held right now (triggers are axes)
+function PAD.isDown(b)
+  local j = game.g.joystick
+  if not j or not b or b == '' then return false end
+  if b == 'triggerleft' or b == 'triggerright' then return j:getGamepadAxis(b) > 0.3 end
+  local ok, down = pcall(j.isGamepadDown, j, b)
+  return ok and down
+end
 PAD.FILE = 'gamepad_binds.json'
+PAD.HOLD_B = 0.5     -- seconds of holding B that back out of a bind
+function PAD.stepWait()
+  if PAD.b_down and PAD.wait and love.timer.getTime() - PAD.b_down >= PAD.HOLD_B then
+    PAD.wait = nil
+    game.g.audio:call('play', 'click')
+  end
+end
 PAD.binds = {}       -- [job id] = button, only where changed from the default
 PAD.sent = {}        -- [pressed button] = the game's buttons it was handed as
 function PAD.bindOf(id)
@@ -255,13 +273,16 @@ function PAD.menuCtx()
   end)
   return open
 end
-PAD.NAV = { a = true, b = true, dpup = true, dpdown = true, dpleft = true, dpright = true }
+PAD.NAV = { a = true, b = true, dpup = true, dpdown = true, dpleft = true, dpright = true,
+  triggerleft = true, triggerright = true }   -- the game's own in menus (e.g. the New Game colours)
 -- hand a press / release to the game as the buttons of its jobs
 function PAD.translate(orig, gtype, joystick, button, ...)
-  -- the stick's d-pad and the triggers are the game's own (polled every step)
-  if button:sub(-1) == '2' or button == 'triggerleft' or button == 'triggerright' or not PAD.BINDABLE[button] then
+  -- the stick's d-pad is the game's own (polled every step)
+  if button:sub(-1) == '2' or not PAD.BINDABLE[button] then
     return orig(gtype, joystick, button, ...)
   end
+  -- the triggers repeat 'pressed' every step while held: hand them on once
+  if gtype == 'pressed' and PAD.sent[button] then return nil end
   if gtype == 'released' then
     local sent = PAD.sent[button]
     if not sent then return orig(gtype, joystick, button, ...) end
@@ -339,17 +360,34 @@ function PAD.patch()
   game.event.gamepad = function(gtype, joystick, button, ...)
     -- a real button (the stick only makes presses once gamepad mode is on)
     if gtype == 'pressed' and not PAD.busy then PAD.gamepad(joystick) end
-    -- binding a job in the Gamepad tab: the next button press is the new bind
+    -- binding a job in the Gamepad tab: the next button press is the new bind;
+    -- B binds on release, held (PAD.HOLD_B) it backs out instead
+    PAD.swallow = PAD.swallow or {}
+    if PAD.wait and gtype == 'pressed' and button == 'b' then
+      PAD.b_down = love.timer.getTime()
+      PAD.swallow.b = true
+      return nil
+    end
+    if gtype == 'released' and button == 'b' and PAD.b_down then
+      PAD.b_down = nil
+      PAD.swallow.b = nil
+      if PAD.wait then
+        PAD.setBind(PAD.wait, 'b')
+        PAD.wait = nil
+        game.g.audio:call('play', 'click')
+      end
+      return nil
+    end
     if PAD.wait and gtype == 'pressed' and PAD.BINDABLE[button] then
       PAD.setBind(PAD.wait, button)
       PAD.wait = nil
-      PAD.swallow = PAD.swallow or {}
       PAD.swallow[button] = true
       game.g.audio:call('play', 'click')
       return nil
     end
-    if gtype == 'released' and PAD.swallow and PAD.swallow[button] then
-      PAD.swallow[button] = nil
+    -- a press used for a bind: nothing until it's let go (triggers repeat)
+    if PAD.swallow[button] then
+      if gtype == 'released' then PAD.swallow[button] = nil end
       return nil
     end
     -- Core's own menus handle the d-pad and B themselves
@@ -805,8 +843,10 @@ local function controlsMenu()
   return game.g.controller and game.g.controller.props and game.g.controller.props.controls
 end
 
+-- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
+-- game showed its own gamepad picture)
 local function keyboardMode()
-  return game.g.gamepad ~= true and game.g.gamepad_select ~= true
+  return true
 end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
@@ -929,6 +969,14 @@ local function drawWideBackground(menu, mx, my)
   tn.draw.text(banner, mx + titlex - 5, my - 17, nil, nil, 150, 'center')
   tn.draw.slice('sp_tooltip', 2, mx + 1 - TABW, my, MENU_W + TABW, STD_H)
   tn.draw.sprite('sp_settings_divider', 1, mx + 2, my + 4, 0, 1, STD_H - 8)
+  -- on a gamepad the subtab buttons are hidden from the d-pad: draw them here
+  if game.g.gamepad then
+    for i, t in ipairs(CTRL.TABS) do
+      local x, y = mx + 8 + (i - 1) * 22, my + CTRL.TAB_Y
+      tn.draw.sprite('sp_mudcow_subslot', CTRL.tab == t.id and 3 or 1, x, y)
+      if tn.internals.sprites[t.icon] then tn.draw.sprite(t.icon, 1, x + 2, y + 2) end
+    end
+  end
   -- under the subtab buttons, then the current subtab's rows
   tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + CTRL.TOP - 4, 0, MENU_W - 5, 1)
   for i, e in ipairs(CTRL.layout) do
@@ -1025,7 +1073,10 @@ function CTRL.apply(cm, wide)
       table.insert(CTRL.buttons, b)
     end
   end
-  for _, b in ipairs(CTRL.buttons) do b.visible = wide end
+  -- on a gamepad the subtab buttons aren't d-pad targets (LT / RT switch them;
+  -- drawn by drawWideBackground instead)
+  for _, b in ipairs(CTRL.buttons) do b.visible = wide and not game.g.gamepad end
+  if wide and cm.reset then cm.reset.visible = true end
   if wide then
     CTRL.orig = CTRL.orig or {}
     for _, r in ipairs(game.g.remaps or {}) do
@@ -2360,6 +2411,25 @@ local function patchTooltip()
     -- an item with no category (e.g. props Renovation picked up, left in a save
     -- after Renovation was turned off) crashed the game's slot tooltip: such
     -- items show the category "Unknown"
+    -- Expand Tooltips on a gamepad: the game expands while LT or RT is pulled;
+    -- Core hides the triggers from it and expands while the bound button is held
+    local real = game.g.joystick
+    local a11y = game.g.settings and game.g.settings.a11y
+    local was_expand = a11y and a11y.expand_tooltips
+    if game.g.gamepad and real then
+      local expand = PAD.isDown(PAD.bindOf('tooltips'))   -- read before the triggers are hidden
+      game.g.joystick = setmetatable({
+        getGamepadAxis = function(_, axis)
+          if axis == 'triggerleft' or axis == 'triggerright' then return 0 end
+          return real:getGamepadAxis(axis)
+        end,
+      }, { __index = function(_, k)
+        local v = real[k]
+        if type(v) == 'function' then return function(_, ...) return v(real, ...) end end
+        return v
+      end })
+      if a11y and expand then a11y.expand_tooltips = true end
+    end
     local ui = game.g.highlighted_ui
     if ui and ui.type == 'slot' and ui.props and ui.props.item and ui.props.item ~= '' then
       local def = game.g.dictionary[ui.props.item]
@@ -2371,7 +2441,11 @@ local function patchTooltip()
         end
       end
     end
-    return orig(...)
+    local ok, res = pcall(orig, ...)
+    game.g.joystick = real
+    if a11y then a11y.expand_tooltips = was_expand end
+    if not ok then error(res, 0) end
+    return res
   end
 end
 
@@ -2540,7 +2614,7 @@ local function makeSettingsTabs()
   -- the Gamepad tab's subtabs (rows of PAD.JOBS ids; books is one row of 4)
   local PAD_SUBTABS = {
     { id = 'general', icon = 'sp_mudcow_ctrltab_general', rows = { { 'pause' }, { 'close' }, { 'book1', 'book2', 'book3', 'book4' },
-      { 'claim' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { fixed = 'tooltips' } } },
+      { 'claim' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { 'tooltips' } } },
     { id = 'gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { { fixed = 'movement' }, { 'interact' }, { 'eat' }, { 'ribbit' },
       { 'quickstore' }, { 'trade' } } },
     { id = 'inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { { 'inventory' }, { 'hotbarl' }, { 'hotbarr' }, { 'snap' },
@@ -2860,6 +2934,7 @@ local function makeSettingsTabs()
           for i, id in ipairs(r.jobs) do
             local x = CTRL_R - cw + (i - 1) * 24
             local b = game.class.ui_button:new(x, by, 'sp_button_controls_l', m, 'mudcow_set_btn')
+            b.mudcow_pad_job = id
             widen(b, sw)
             b.scripts.click = function(self, mbtn)
               game.g.audio:call('play', 'click')
@@ -3170,13 +3245,25 @@ local function makeSettingsTabs()
     local menu, kind = ourMenu()
     -- the Controls window opened from Settings: the bumpers move on from it
     local c = game.g.controller and game.g.controller.props
-    if not menu and c and c.controls and c.controls.is_open and TAB_STEP_BTN[button] then
-      if gtype == 'pressed' then cycleTab(TAB_STEP_BTN[button], 'controls') end
+    if not menu and c and c.controls and c.controls.is_open and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button]) then
+      if gtype == 'released' then pad_held[button] = nil return true end
+      if pad_held[button] then return true end
+      pad_held[button] = true
+      if TAB_STEP_BTN[button] then
+        cycleTab(TAB_STEP_BTN[button], 'controls')
+      else
+        local i = 1
+        for n, t in ipairs(CTRL.TABS) do if t.id == CTRL.tab then i = n end end
+        CTRL.tab = CTRL.TABS[(i - 1 + SUB_STEP_BTN[button]) % #CTRL.TABS + 1].id
+        CTRL.relayout()
+        game.g.audio:call('play', 'click')
+      end
       return true
     end
     if not menu then return false end
     local dir = DIRS[button]
-    local tabbing = kind == 'settings' and not set_mod and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button])
+    -- no tab switching while a bind waits for its button
+    local tabbing = kind == 'settings' and not set_mod and not PAD.wait and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button])
     if gtype == 'released' then
       pad_held[button] = nil
       return dir ~= nil or tabbing ~= nil
@@ -3201,6 +3288,15 @@ local function makeSettingsTabs()
       end
       game.g.highlighted_menu = menu
       return true
+    end
+    -- Start / Options on a bind slot unbinds that job
+    if button == 'start' and kind == 'settings' and not PAD.wait then
+      local u = game.g.highlighted_ui
+      if u and u.mudcow_pad_job then
+        game.g.audio:call('play', 'click')
+        PAD.setBind(u.mudcow_pad_job, '')
+        return true
+      end
     end
     -- B backs out; the Back/View button (which opens the pause menu) closes it
     if button == 'b' or (button == 'back' and kind == 'pause') then
@@ -3416,6 +3512,10 @@ M.load = function(id)
   return true
 end
 
+-- start waiting for a gamepad button for a job (used by the tests)
+M.padWait = function(id) PAD.wait = id end
+M.padBindOf = function(id) return PAD.bindOf(id) end
+
 -- a gamepad button's glyph sprite (used by the tests)
 M.padGlyph = function(b) return PAD.glyph(b) end
 
@@ -3450,6 +3550,7 @@ M.step = function(dt)
   stepPause()
   stepSettings()
   if PAD.keepHighlight then PAD.keepHighlight() end
+  PAD.stepWait()
   -- Snap/Transfer is the game's SHIFT action (held): its gamepad button
   local cfg = game.g.input and game.g.input.config and game.g.input.config.SHIFT
   if cfg and cfg[2] ~= PAD.bindOf('snap') then cfg[2] = PAD.bindOf('snap') end

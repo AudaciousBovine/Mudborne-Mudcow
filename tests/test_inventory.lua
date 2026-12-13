@@ -117,6 +117,10 @@ game.event.gamepad = function(gtype, joystick, button)
   if button == 'x' and G.stepstone_options and G.stepstone_options[2] then game_stone_pick = game_stone_pick + 1 end
   if button == 'a' then game.event.mouse('pressed', 0, 0, 1) end   -- the game fakes a click for A
 end
+game.ui.getTooltip = function()
+  _TT_EXP = G.settings.a11y.expand_tooltips
+  _TT_AXIS = G.joystick and G.joystick:getGamepadAxis('triggerright')
+end
 local Q = loadMod('' .. MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 Q.step(0.01)
 local function clearAll() for i = 1, 30 do S[i]:call('clear') end end
@@ -338,3 +342,44 @@ assert(select(2, Q.padGlyph('triggerleft')) == 32, 'triggers are 32 wide')
 assert(tn.internals.sprites['sp_mudcow_gp_a1'] and tn.internals.sprites['sp_mudcow_gp_a1_hover'], 'glyph sprites not made')
 G.gamepad_type = nil
 print('glyphs ok')
+
+-- binding: hold B backs out, a tap of B binds B; triggers hand on once per pull;
+-- Expand Tooltips is a job (LT): the game no longer sees the triggers there
+local now = 100
+love.timer.getTime = function() return now end
+Q.padWait('eat')
+game.event.gamepad('pressed', pad, 'b')
+now = now + 0.6
+Q.step(0.01)
+game.event.gamepad('released', pad, 'b')
+assert(Q.padBindOf('eat') == 'x', 'holding B did not back out of the bind')
+Q.padWait('eat')
+game.event.gamepad('pressed', pad, 'b')
+game.event.gamepad('released', pad, 'b')
+assert(Q.padBindOf('eat') == 'b', 'a tap of B did not bind B')
+Q.padWait('eat')
+game.event.gamepad('pressed', pad, 'triggerright')
+game.event.gamepad('pressed', pad, 'triggerright')   -- still pulled: ignored
+game.event.gamepad('released', pad, 'triggerright')
+assert(Q.padBindOf('eat') == 'triggerright', 'trigger not bindable')
+G.game_state = 'GAME'; G.paused = false; G.highlighted_ui = nil; G.highlighted_menu = nil
+_PAD_SENT = {}
+game.event.gamepad('pressed', pad, 'triggerright')
+game.event.gamepad('pressed', pad, 'triggerright')
+assert(table.concat(_PAD_SENT, ',') == 'p:x', 'trigger handed on more than once: ' .. table.concat(_PAD_SENT, ','))
+game.event.gamepad('released', pad, 'triggerright')
+Q.setPadBind('eat', nil)
+-- Expand Tooltips: LT pulled -> expanded; the game reads 0 from the triggers
+G.settings.a11y.expand_tooltips = false
+G.gamepad = true
+G.joystick = { getGamepadAxis = function(self, a) return (a == 'triggerleft' or a == 'triggerright') and 1 or 0 end,
+  isGamepadDown = function(self, b) return false end }
+game.ui.getTooltip()
+assert(_TT_EXP == true and _TT_AXIS == 0, 'LT did not expand / triggers still seen by the game')
+assert(G.settings.a11y.expand_tooltips == false and G.joystick.getGamepadAxis, 'tooltip state not put back')
+Q.setPadBind('tooltips', 'y')
+game.ui.getTooltip()
+assert(_TT_EXP == false, 'expanded with the triggers after moving Expand Tooltips to Y')
+Q.setPadBind('tooltips', nil)
+G.gamepad = false; G.joystick = nil
+print('rebind mode ok')
