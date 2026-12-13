@@ -402,7 +402,7 @@ local function keyboardMode()
 end
 
 local ARROWS = { up = true, down = true, left = true, right = true }
--- mouse buttons show as icons (16 x 16 frames from mudcow_mouse.png, art in
+-- mouse buttons show as icons (16 x 16 frames from mudcow_icons.png rows 3-4, art in
 -- the middle so it fits the small one-letter slot). Buttons 6 and up: a general mouse icon with the number beside it,
 -- in a long slot.
 local MOUSE_ICON = { mouse1 = 'sp_mudcow_mouse_left', mouse2 = 'sp_mudcow_mouse_right', mouse3 = 'sp_mudcow_mouse_middle',
@@ -439,7 +439,7 @@ local function slotAt(mx, my)
 end
 
 -- her art sits at x 3..13, y 1..13 of each 16 x 16 frame: in a 13 x 15 slot
--- the frame goes at (-2, 0). Hovered: the _hover sprite (mudcow_mouse_hover.png)
+-- the frame goes at (-2, 0). Hovered: the _hover sprite (row 4)
 local function mouseSprite(spr, hover)
   if hover and tn.internals.sprites[spr .. '_hover'] then return spr .. '_hover' end
   return spr
@@ -875,7 +875,7 @@ local BENCH = 'mudcow_bench'   -- the crafting bench object/item, its shop file 
 local BENCH_ENTRY = { item = BENCH, craft = { { 'log', 10 }, { 'crate1', 1 } } }
 local MODE_ICON = { craft = 'sp_mudcow_mode_craft', buy = 'sp_mudcow_mode_buy', sell = 'sp_mudcow_mode_sell' }
 local MODE_ORDER = { 'sell', 'buy', 'craft' }   -- bottom of the column upwards (Craft on top)
-local MODE_SPRITE_X = { craft = 0, buy = 16, sell = 32 }   -- left to right in mudcow_modes.png
+local MODE_SPRITE_X = { craft = 0, buy = 16, sell = 32 }   -- left to right in mudcow_icons.png, row 5
 local MODE_NAME = { buy = 'Buy', craft = 'Craft', sell = 'Sell' }
 local MODE_DESC = {
   buy = 'Trade bugs and goods for items.',
@@ -2587,19 +2587,25 @@ M.load = function(id)
     end,
   }
   defineBench(id)
-  tn.class.texture:new('mudcow_mouse', id .. '/mudcow_mouse.png')
-  tn.class.texture:new('mudcow_mouse_hover', id .. '/mudcow_mouse_hover.png')
-  for i, name in ipairs({ 'left', 'right', 'middle', '4', '5', 'any' }) do
-    tn.class.sprite:new('sp_mudcow_mouse_' .. name, 'mudcow_mouse', (i - 1) * 16, 0, 16, 16, 1)
-    tn.class.sprite:new('sp_mudcow_mouse_' .. name .. '_hover', 'mudcow_mouse_hover', (i - 1) * 16, 0, 16, 16, 1)
+  -- all of Core's 16 x 16 icons in one sheet, a row per group (her art):
+  -- 1 Settings tabs, 2 Controls subtabs, 3 mouse buttons, 4 mouse buttons
+  -- hovered, 5 shop modes
+  tn.class.texture:new('mudcow_icons', id .. '/mudcow_icons.png')
+  local function icon(name, col, row)
+    tn.class.sprite:new(name, 'mudcow_icons', col * 16, row * 16, 16, 16, 1)
   end
-  tn.class.texture:new('mudcow_settings_tabs', id .. '/mudcow_settings_tabs.png')
   for i, name in ipairs({ 'general', 'gameplay', 'interface', 'controls', 'accessibility' }) do
-    tn.class.sprite:new('sp_mudcow_settab_' .. name, 'mudcow_settings_tabs', (i - 1) * 16, 0, 16, 16, 1)
+    icon('sp_mudcow_settab_' .. name, i - 1, 0)
   end
-  tn.class.texture:new('mudcow_modes', id .. '/mudcow_modes.png')
+  for i, name in ipairs({ 'general', 'gameplay', 'inventory' }) do
+    icon('sp_mudcow_ctrltab_' .. name, i - 1, 1)
+  end
+  for i, name in ipairs({ 'left', 'right', 'middle', '4', '5', 'any' }) do
+    icon('sp_mudcow_mouse_' .. name, i - 1, 2)
+    icon('sp_mudcow_mouse_' .. name .. '_hover', i - 1, 3)
+  end
   for mode, x in pairs(MODE_SPRITE_X) do
-    tn.class.sprite:new(MODE_ICON[mode], 'mudcow_modes', x, 0, 16, 16, 1)
+    icon(MODE_ICON[mode], x / 16, 4)
   end
   -- Escape in game opens the pause menu instead of Settings
   local orig_pause = game.world.pauseGame
