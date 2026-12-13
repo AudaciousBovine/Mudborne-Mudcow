@@ -167,6 +167,25 @@ do
   G.mouse.x, G.mouse.y = 0, 0
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
   assert(drawn_spr['sp_mudcow_mouse_any'] and not drawn_spr['sp_mudcow_mouse_any_hover'], 'not-hovered icon wrong')
+  -- the glyph replaces its slot: one slot fewer than with the Tongue's second
+  -- bind empty
+  local function slots_drawn()
+    local n = 0
+    local o = tn.draw.sprite
+    tn.draw.sprite = function(id) if id == 'sp_button_controls_s' or id == 'sp_button_controls_l' then n = n + 1 end end
+    cm.scripts.draw(cm, 100, 50, false)
+    tn.draw.sprite = o
+    return n
+  end
+  local with_glyph = slots_drawn()
+  local saved7 = H.store['dual_binds.json'].TONGUE
+  G.mouse.x, G.mouse.y = 100+134+60+3, 50+72+3
+  game.event.mouse('pressed',0,0,1); game.event.key('delete')
+  local without = slots_drawn()
+  assert(without == with_glyph + 1, 'glyph drawn inside a slot (' .. with_glyph .. ' vs ' .. without .. ')')
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3   -- put mouse 7 back (empty slot is small now)
+  game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,7)
+  assert(H.store['dual_binds.json'].TONGUE == saved7, 'mouse 7 not put back')
   -- mouse 4 gets its own icon
   G.mouse.x, G.mouse.y = 100+134+60+3, 50+72+3
   game.event.mouse('pressed',0,0,1)

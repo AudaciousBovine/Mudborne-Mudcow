@@ -896,9 +896,16 @@ local function drawSecondColumn()
     if inside(mx, my, x, y, w, 15) then frame = 2 end
     if binding == act then frame = 3 end
     if flash[act] and flash[act] > 0 then frame = 4 end
-    tn.draw.sprite(spr, frame, x, y)
-    if binding ~= act then
-      local k = bindOf(act)
+    local k = bindOf(act)
+    -- a mouse button's glyph replaces the slot (her rule); waiting / error states
+    -- still show the slot
+    local glyph = binding ~= act and frame ~= 4 and k ~= nil and (MOUSE_ICON[k] or k:match('^mouse%d+$'))
+    if glyph then
+      drawMouseIcon(k, x, y, w, 15, frame == 2)
+    else
+      tn.draw.sprite(spr, frame, x, y)
+    end
+    if binding ~= act and not glyph then
       if k == 'up' or k == 'down' or k == 'left' or k == 'right' then
         tn.draw.sprite('sp_keybind_' .. k, 1, x + 4, y + 5)
       elseif k and drawMouseIcon(k, x, y, w, 15, frame == 2) then
@@ -2832,16 +2839,14 @@ local function makeSettingsTabs()
             local frame = (set_key_wait == r) and 3 or (hov and 2 or 1)
             local v = rowValue(r)
             if set_key_wait ~= r and MOUSE_ICON[v or ''] then
-              -- left / right / middle / 4 / 5: the small one-letter key slot with its icon
-              local sx = x + cw - 13
-              tn.draw.sprite('sp_button_controls_s', frame, sx, yy)
-              drawMouseIcon(v, sx, yy, 13, 15, hov)
+              -- left / right / middle / 4 / 5: the glyph replaces the slot (right-aligned)
+              drawMouseIcon(v, x + cw - 13, yy, 13, 15, hov)
               return
+            end
+            if set_key_wait ~= r and (v or ''):match('^mouse%d+$') and drawMouseIcon(v, x, yy, cw, 15, hov) then
+              return   -- mouse 6+: glyph + number, no slot
             end
             wideButton(frame, x, yy, cw)
-            if set_key_wait ~= r and drawMouseIcon(v, x, yy, cw, 15, hov) then
-              return
-            end
             if set_key_wait ~= r then
               tn.draw.text(keyLabel(rowValue(r)), x, yy + 1, nil, nil, cw, 'center')
             end
@@ -2865,9 +2870,15 @@ local function makeSettingsTabs()
               end
             end
             b.scripts.draw = function(self, bx, byy)
-              local frame = (PAD.wait == id) and 3 or (tn.highlighted.ui == self.id and 2 or 1)
-              wideButton(frame, bx, byy, sw)
-              if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, tn.highlighted.ui == self.id) end
+              local hov = tn.highlighted.ui == self.id
+              local spr = PAD.wait ~= id and PAD.glyph(PAD.bindOf(id))
+              if spr and tn.internals.sprites[spr] then
+                -- the glyph replaces the slot (her rule)
+                drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, hov)
+              else
+                wideButton((PAD.wait == id) and 3 or (hov and 2 or 1), bx, byy, sw)
+                if PAD.wait ~= id then drawPadIcon(PAD.bindOf(id), bx, byy, sw, 15, hov) end
+              end
             end
             table.insert(set_ui, b)
           end
@@ -2949,9 +2960,6 @@ local function makeSettingsTabs()
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
         if r.kind == 'padfixed' then
           local cx, cy = mx + CTRL_R - e.cw, ry + 2 + math.floor((e.h - SET_ROW) / 2)
-          tn.draw.alpha(0.6)
-          wideButton(1, cx, cy, e.cw)
-          tn.draw.alpha(1)
           local gx = cx + 2
           for _, ic in ipairs(r.icons) do
             local _, gw = PAD.glyph(ic)
