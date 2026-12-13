@@ -162,6 +162,9 @@ for n, xy in pairs({ dpleft = { 0, 0 }, dpright = { 8, 0 }, dpdown = { 0, 8 }, d
   table.insert(GLYPH.CELLS, { 'sp_mudcow_gp_' .. n .. '_mini', 160 + xy[1], 64 + xy[2], 8, 8 })
   GLYPH.ART['sp_mudcow_gp_' .. n .. '_mini'] = { 0, 0, 8, 8 }
 end
+-- rows 6-7 (mouse buttons, keycaps): her art sits one pixel lower in the
+-- cell than these boxes say (2026-12-13, so keycaps in a paragraph clear the
+-- letters that dip below the line); the text on them follows
 -- row 6: mouse buttons
 for i, n in ipairs({ 'left', 'right', 'middle' }) do cell('sp_mudcow_mouse_' .. n, i - 1, 5, 16, { 3, 1, 11, 13 }, 3) end
 for i, n in ipairs({ '4', '5', 'any' }) do cell('sp_mudcow_mouse_' .. n, 2 + i * 2, 5, 16, { 1, 1, 13, 13 }, 3 + i * 2) end
@@ -304,7 +307,7 @@ local function drawResolved(r, x, y, hover)
   if r.spr then return GLYPH.sprite(r.spr, x + 1, y + 1, hover) end
   if r.any then
     GLYPH.sprite('sp_mudcow_mouse_any', x + 1, y + 1, hover)
-    tn.draw.text(r.any, x + 16, y + 1)
+    tn.draw.text(r.any, x + 16, y + 2)
     return
   end
   local spr = KEYCAP[r.key]
@@ -312,7 +315,7 @@ local function drawResolved(r, x, y, hover)
   if r.arrow then
     tn.draw.sprite('sp_keybind_' .. r.arrow, 1, x + 4, y + 4)
   elseif r.text ~= '' then
-    tn.draw.text(r.text, x + 2, y + 1, nil, nil, GLYPH.ART[spr][3], 'center')
+    tn.draw.text(r.text, x + 2, y + 2, nil, nil, GLYPH.ART[spr][3], 'center')
   end
 end
 
