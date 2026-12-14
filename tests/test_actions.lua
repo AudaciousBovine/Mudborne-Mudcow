@@ -23,6 +23,8 @@ assert(keys('tongue') == 'f,mouse2' and A.pad('tongue') == 'x', 'Tongue defaults
 assert(keys('quickstack') == 'q,mouse3' and A.pad('quickstack') == 'y', 'Quickstack defaults')
 assert(keys('inventory') == 'b,' and A.pad('inventory') == 'start', 'Inventory defaults')
 assert(A.pad('focusbooks') == 'triggerright' and A.BY.focusbooks.hold, 'Focus Book Bar')
+assert(A.BY.back.sub == 'menu' and A.BY.pause.sub == 'menu', 'menu subtab')
+assert(keys('hotbarl') == 'wheel,' and keys('hotbarr') == 'wheel,', 'wheel')
 assert(keys('slot10') == '0,' and A.BY.slot10.locked, 'hotbar slot 10')
 for _, t in ipairs(A.LIST) do
   assert(t.group == 'menu' or t.group == 'gameplay' or t.group == 'interface', 'bad group ' .. t.id)

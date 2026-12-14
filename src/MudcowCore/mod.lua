@@ -386,7 +386,8 @@ end -- GLYPH
 --   key:   two keyboard / mouse binds ('' = none); pad: one gamepad button
 --   locked: never rebindable; hold: acts while held
 -- Tokens: keys by LÖVE name ('e', 'lshift'), mouse buttons 'mouse1'.., the
--- wheel 'wheelup' / 'wheeldown', gamepad buttons by LÖVE name ('a',
+-- wheel 'wheel' (one token: the game's Hotbar Scroll setting picks which
+-- way is left / right), gamepad buttons by LÖVE name ('a',
 -- 'leftshoulder', 'triggerleft'), the sticks 'leftstick' / 'rightstick'
 ----------------------------------------------------------------------------
 local ACT = {}
@@ -404,20 +405,20 @@ local LOCKED, HOLD = { locked = true }, { hold = true }
 
 ACT.LIST = {
   -- locked (shown, never rebound)
-  a('pause', 'menu', 'general', 'Pause / Close Menu', 'escape', '', 'back', LOCKED),
-  a('select', 'menu', 'general', 'Select', 'mouse1', '', 'a', LOCKED),
+  a('pause', 'menu', 'menu', 'Pause / Close Menu', 'escape', '', 'back', LOCKED),
+  a('select', 'menu', 'menu', 'Select', 'mouse1', '', 'a', LOCKED),
   a('up', 'gameplay', 'gameplay', 'Move Up', 'w', '', 'leftstick_up', LOCKED),
   a('down', 'gameplay', 'gameplay', 'Move Down', 's', '', 'leftstick_down', LOCKED),
   a('left', 'gameplay', 'gameplay', 'Move Left', 'a', '', 'leftstick_left', LOCKED),
   a('right', 'gameplay', 'gameplay', 'Move Right', 'd', '', 'leftstick_right', LOCKED),
   a('aim', 'gameplay', 'gameplay', 'Target Direction', 'mouse', '', 'rightstick_aim', LOCKED),
   -- menu
-  a('back', 'menu', 'general', 'Menu Back', 'q', '', 'b'),
-  a('proceed', 'menu', 'general', 'Menu Proceed', 'e', '', 'x'),
-  a('tabprev', 'menu', 'general', 'Previous Tab', '', '', 'leftshoulder'),
-  a('tabnext', 'menu', 'general', 'Next Tab', '', '', 'rightshoulder'),
-  a('subprev', 'menu', 'general', 'Previous Subtab', '', '', 'triggerleft'),
-  a('subnext', 'menu', 'general', 'Next Subtab', '', '', 'triggerright'),
+  a('back', 'menu', 'menu', 'Menu Back', 'q', '', 'b'),
+  a('proceed', 'menu', 'menu', 'Menu Proceed', 'e', '', 'x'),
+  a('tabprev', 'menu', 'menu', 'Previous Tab', '', '', 'leftshoulder'),
+  a('tabnext', 'menu', 'menu', 'Next Tab', '', '', 'rightshoulder'),
+  a('subprev', 'menu', 'menu', 'Previous Subtab', '', '', 'triggerleft'),
+  a('subnext', 'menu', 'menu', 'Next Subtab', '', '', 'triggerright'),
   -- gameplay
   a('interact', 'gameplay', 'gameplay', 'Interact / Use', 'e', '', 'a'),
   a('snap', 'gameplay', 'gameplay', 'Snap To Grid', 'lshift', '', 'triggerleft', HOLD),
@@ -435,8 +436,8 @@ ACT.LIST = {
   a('photo', 'gameplay', 'gameplay', 'Photo Mode', 'f1', '', ''),
   -- interface
   a('target', 'interface', 'interface', 'Set Target Menu', 't', '', ''),
-  a('hotbarl', 'interface', 'interface', 'Hotbar Left', 'wheelup', '', 'leftshoulder'),
-  a('hotbarr', 'interface', 'interface', 'Hotbar Right', 'wheeldown', '', 'rightshoulder'),
+  a('hotbarl', 'interface', 'interface', 'Hotbar Left', 'wheel', '', 'leftshoulder'),
+  a('hotbarr', 'interface', 'interface', 'Hotbar Right', 'wheel', '', 'rightshoulder'),
   a('quickmove', 'interface', 'interface', 'Quick Move', 'lshift', '', 'triggerleft', HOLD),
   a('quickmoveall', 'interface', 'interface', 'Quick Move All But One', 'lctrl', '', 'triggerright', HOLD),
   a('pickup', 'interface', 'interface', 'Pick Up Stack', 'mouse1', '', 'a', LOCKED),

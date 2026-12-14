@@ -165,6 +165,8 @@ Her whole new control scheme, planned action by action. Nothing here is built ye
 - **Old saved binds are reset to the new defaults** (her call, 2026-12-14).
 - **The first usable action in priority order swallows the press**; lower-priority actions on that key don't run (her call, 2026-12-14).
 - **Two keyboard binds per action, one gamepad button** (her call, 2026-12-14).
+- **Keybinds / Gamepad subtabs = the groups: Menu, Gameplay, Interface** (General renamed Menu, Inventory renamed Interface; her call, 2026-12-14).
+- **Mouse wheel:** one bind (`wheel`) for Hotbar Left / Right; the game's Hotbar Scroll setting keeps deciding which way is which.
 
 ### Locked (never rebindable)
 
