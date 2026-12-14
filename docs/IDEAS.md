@@ -163,6 +163,8 @@ Her whole new control scheme, planned action by action. Nothing here is built ye
 
 **Build approach (agreed 2026-12-14):** one action table (new `ACT` section: id, group, locked, defaults, hold/tap, `can()`, `run()`), one dispatcher for every key / mouse / gamepad token (sorted by the priority rule, first that acts swallows), the game's own key reading taken over (Core calls the game's functions; held checks via the `input.held` patch), slot mouse actions re-dispatched to the slot's click with the game's expected button, the gamepad on the same dispatcher (replaces `PAD.JOBS` / `translate`), Keybinds / Gamepad tabs built from the table (replaces `CTRL.ROWS`), one binds file replacing `dual_binds.json` / `gamepad_binds.json`. Steps: 1 table + binds file, 2 dispatcher + Core's actions, 3 the game's actions, 4 interface / slot actions, 5 gamepad + Swap Sticks + book bar, 6 Settings tabs from the table, 7 Hop.
 - **Old saved binds are reset to the new defaults** (her call, 2026-12-14).
+- **The first usable action in priority order swallows the press**; lower-priority actions on that key don't run (her call, 2026-12-14).
+- **Two keyboard binds per action, one gamepad button** (her call, 2026-12-14).
 
 ### Locked (never rebindable)
 
