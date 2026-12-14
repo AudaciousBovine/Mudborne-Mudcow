@@ -161,6 +161,9 @@ Her whole new control scheme, planned action by action. Nothing here is built ye
 
 **Priority rule: Menu > Gameplay > Interface, except that Interface comes before Gameplay while an interface is hovered / focused** (a menu or slot under the cursor or the gamepad highlight). Menu actions always come first, and they swallow the press **only when they act** (e.g. Proceed only when the window has a Proceed button). So one key can hold a menu action and a gameplay action (Q = Menu Back in a menu, Quickstack in the world).
 
+**Build approach (agreed 2026-12-14):** one action table (new `ACT` section: id, group, locked, defaults, hold/tap, `can()`, `run()`), one dispatcher for every key / mouse / gamepad token (sorted by the priority rule, first that acts swallows), the game's own key reading taken over (Core calls the game's functions; held checks via the `input.held` patch), slot mouse actions re-dispatched to the slot's click with the game's expected button, the gamepad on the same dispatcher (replaces `PAD.JOBS` / `translate`), Keybinds / Gamepad tabs built from the table (replaces `CTRL.ROWS`), one binds file replacing `dual_binds.json` / `gamepad_binds.json`. Steps: 1 table + binds file, 2 dispatcher + Core's actions, 3 the game's actions, 4 interface / slot actions, 5 gamepad + Swap Sticks + book bar, 6 Settings tabs from the table, 7 Hop.
+- **Old saved binds are reset to the new defaults** (her call, 2026-12-14).
+
 ### Locked (never rebindable)
 
 | Action | Keyboard / mouse | Gamepad |
