@@ -30,6 +30,8 @@ local books = {}
 game.ui.openBooks = function(oid, key) table.insert(books, oid or ('key:' .. tostring(key))) end
 local target = nil
 game.ui.setTarget = function(m) target = m end
+local find_calls = 0
+game.ui.findUI = function(menu, dir) find_calls = find_calls + 1; return nil end   -- (the bottom row: nothing below)
 G.player = _H.mkobj('player', 100, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
 G.player.props.nom = false; G.player.props.can_nom = true
 local eats = 0
@@ -263,3 +265,67 @@ A.setKey('hotbarr', 1, nil); A.setKey('hotbarl', 1, nil)
 game.event.scroll(0, 1)
 assert(G.player.props.highlighted == 5, 'the wheel did not move the hotbar')
 print('interface actions ok')
+
+-- step 5b: Swap Gamepad Sticks, the book bar on a gamepad
+local core = G.mudcow.settings.MudcowCore
+local axes = { leftx = 0.1, rightx = 0.9, triggerright = 0 }
+local JM = { __index = { getGamepadAxis = function(self, a) return axes[a] or 0 end,
+  isGamepadDown = function(self, b) return self.down[b] == true end, getGUID = function() return 'P' end } }
+local joy = setmetatable({ down = {} }, JM)
+G.joystick = joy; G.gamepad = true; G.input.mode = 2
+G.highlighted_ui, G.highlighted_menu = nil, nil
+Q.step(0.01)
+assert(joy:getGamepadAxis('leftx') == 0.1, 'sticks swapped while off')
+core.cfg.swap_sticks = true
+assert(joy:getGamepadAxis('leftx') == 0.9 and joy:getGamepadAxis('rightx') == 0.1, 'sticks not swapped')
+core.cfg.swap_sticks = false
+-- the book bar: hold RT, the d-pad moves along it, A opens a book
+local lib = { is_open = true, ui = {} }
+local opened_book = nil
+local function bookUi(n, x)
+  local u = { type = 'book' .. n, x = x, y = 200, visible = true, scripts = {} }
+  u.getMenu = function() return lib end
+  u.scripts.click = function() opened_book = n end
+  table.insert(lib.ui, 1, u)
+  return u
+end
+local b1, b2, b3, b4 = bookUi(1, 10), bookUi(2, 27), bookUi(3, 44), bookUi(4, 61)
+G.player.library = lib
+local function ptap(b) game.event.gamepad('pressed', joy, b); game.event.gamepad('released', joy, b) end
+axes.triggerright = 1
+game.event.gamepad('pressed', joy, 'triggerright')
+assert(G.highlighted_ui == b1, 'Focus Book Bar did not highlight the first book')
+ptap('dpright')
+assert(G.highlighted_ui == b2, 'd-pad did not move along the bar')
+ptap('dpleft'); ptap('dpleft')
+assert(G.highlighted_ui == b4, 'the bar does not wrap')
+books = {}
+ptap('a')
+assert(opened_book == 4 and #books == 0, 'A did not open the focused book')
+axes.triggerright = 0
+game.event.gamepad('released', joy, 'triggerright')
+Q.step(0.01)
+assert(G.highlighted_ui == nil, 'letting go of Focus Book Bar kept the highlight')
+-- Gamepad Book Navigation: Shortcut (the d-pad opens books), Book Bar (it doesn't)
+books = {}
+ptap('dpup')
+assert(books[1] == 'book1', 'Shortcut: d-pad did not open book 1')
+core.cfg.pad_books = 'bookbar'
+books = {}
+ptap('dpup')
+assert(#books == 0, 'Book Bar: the d-pad still opened a book')
+core.cfg.pad_books = 'shortcut'
+-- the inventory open: down from the bottom row reaches the bar, along it, up leaves it
+G.player.props.open = true
+G.player.menu = { is_open = true }
+local slotu = { type = 'slot', x = 30, y = 100, getMenu = function() return G.player.menu end }
+G.highlighted_ui = slotu
+assert(game.ui.findUI(G.player.menu, 'down') == b2, 'down from the inventory did not reach the nearest book')
+G.highlighted_ui = b2
+assert(game.ui.findUI(G.player.menu, 'right') == b3 and game.ui.findUI(G.player.menu, 'down') == nil, 'not along the bar')
+local n0 = find_calls
+game.ui.findUI(G.player.menu, 'up')
+assert(find_calls == n0 + 1, 'up from the bar not the game own search')
+G.player.props.open = false; G.highlighted_ui = nil
+G.gamepad = false; G.input.mode = 1; G.joystick = nil
+print('gamepad book bar ok')

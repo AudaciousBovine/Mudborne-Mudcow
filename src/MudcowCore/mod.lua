@@ -920,6 +920,15 @@ function PAD.translate(orig, gtype, joystick, button, ...)
   end
   -- the title screen and the pause menu's windows: the game's own buttons
   if not playing() then return orig(gtype, joystick, button, ...) end
+  -- Focus Book Bar held: the d-pad / A work the book bar
+  if button == ACT.pad('focusbooks') and not PAD.menuCtx() and not PAD.focus then
+    local books = PAD.libBooks()
+    if books[1] then PAD.focusBook(books[1]) end
+  end
+  if PAD.bookBarPress(button) then
+    PAD.sent[button] = {}
+    return nil
+  end
   -- an open window: the d-pad navigates (fixed)
   local nav = PAD.menuCtx()
   if nav and DPAD[button] then return orig(gtype, joystick, button, ...) end
@@ -1001,6 +1010,16 @@ function PAD.patch()
       return U.with(function() game.g.joystick = real end, tock, ...)
     end
   end
+  -- (Focus Book Bar) the game's own pick each step keeps the focused book
+  if game.gamepad.setHighlighted then
+    local sh = game.gamepad.setHighlighted
+    game.gamepad.setHighlighted = function(...)
+      if PAD.focus then PAD.focusBook(PAD.focus) end
+      local res = sh(...)
+      if PAD.focus then PAD.focusBook(PAD.focus) end
+      return res
+    end
+  end
   local find = game.gamepad.findJoysticks
   game.gamepad.findJoysticks = function(...)
     local s = game.g.settings
@@ -1076,6 +1095,96 @@ function PAD.patch()
   end
 end
 
+-- (step 5b) Swap Gamepad Sticks (setting): the game and Core read the
+-- sticks through the joystick's getGamepadAxis, so swapping there swaps
+-- them everywhere (movement on the right stick, aiming on the left). The
+-- stick presses stay as bound. Patched once on LÖVE's Joystick methods
+local SWAP = { leftx = 'rightx', lefty = 'righty', rightx = 'leftx', righty = 'lefty' }
+function PAD.swapPatch(j)
+  if not j or PAD.swap_done then return end
+  local mt = getmetatable(j)
+  local idx = mt and mt.__index
+  if type(idx) ~= 'table' or type(idx.getGamepadAxis) ~= 'function' then return end
+  PAD.swap_done = true
+  local get = idx.getGamepadAxis
+  idx.getGamepadAxis = function(self, axis, ...)
+    if U.core_cfg and U.core_cfg.swap_sticks and SWAP[axis] then axis = SWAP[axis] end
+    return get(self, axis, ...)
+  end
+end
+
+-- (step 5b) the book bar on a gamepad. Holding Focus Book Bar (out in the
+-- world) highlights a book on the bar: the d-pad moves along it, A opens it.
+-- With the inventory open the d-pad moves down from its bottom row onto the
+-- bar, along it, and back up (vanilla never reached the bar)
+function PAD.libBooks()
+  local p = game.g.player
+  local lib = p and p.library
+  local out = {}
+  if not lib or not lib.is_open then return out end
+  for _, u in ipairs(lib.ui or {}) do
+    if type(u.type) == 'string' and u.type:find('^book%d') and u.visible ~= false then table.insert(out, u) end
+  end
+  table.sort(out, function(a, b) return a.x < b.x end)
+  return out
+end
+function PAD.focusBook(u)
+  PAD.focus = u
+  if u then game.g.highlighted_ui, game.g.highlighted_menu = u, u:getMenu() end
+end
+function PAD.focusHeld() return PAD.isDown(ACT.pad('focusbooks')) end
+-- a press while Focus Book Bar is held: true when used
+function PAD.bookBarPress(button)
+  if not playing() or PAD.menuCtx() or not PAD.focusHeld() then return false end
+  local books = PAD.libBooks()
+  if #books == 0 then return false end
+  if not PAD.focus then PAD.focusBook(books[1]) end
+  local i = 1
+  for k, u in ipairs(books) do if u == PAD.focus then i = k end end
+  if button == 'a' then
+    local u = books[i]
+    if u.scripts and u.scripts.click then u.scripts.click(u) end
+    return true
+  end
+  if button == 'dpleft' or button == 'dpup' then i = i - 1
+  elseif button == 'dpright' or button == 'dpdown' then i = i + 1
+  else return false end
+  if i < 1 then i = #books elseif i > #books then i = 1 end
+  PAD.focusBook(books[i])
+  return true
+end
+-- the d-pad from the open inventory to the book bar and along it
+function PAD.patchFindUI()
+  if PAD.find_patched or not (game.ui and game.ui.findUI) then return end
+  PAD.find_patched = true
+  local find = game.ui.findUI
+  game.ui.findUI = function(menu, direction, additional)
+    local p = game.g.player
+    local cur = game.g.highlighted_ui
+    if not (game.g.gamepad and p and p.props.open and not game.g.paused and p.library and p.library.is_open and cur) then
+      return find(menu, direction, additional)
+    end
+    local books = PAD.libBooks()
+    if cur.getMenu and cur:getMenu() == p.library then
+      if direction == 'down' then return nil end
+      if direction == 'up' then return find(p.menu, 'up', nil) end
+      local i = 0
+      for k, u in ipairs(books) do if u == cur then i = k end end
+      return books[i + (direction == 'left' and -1 or 1)]
+    end
+    local res = find(menu, direction, additional)
+    if res == nil and direction == 'down' and #books > 0 then
+      local cx, best, bd = cur.x, nil, nil
+      for _, u in ipairs(books) do
+        local d = math.abs(u.x - cx)
+        if not bd or d < bd then best, bd = u, d end
+      end
+      res = best
+    end
+    return res
+  end
+end
+
 -- (the old gamepad_binds.json isn't read: binds reset to her new defaults)
 function PAD.load()
   PAD.patch()
@@ -1084,6 +1193,13 @@ end
 function PAD.step()
   if PAD.keepHighlight then PAD.keepHighlight() end
   PAD.stepWait()
+  PAD.patchFindUI()
+  PAD.swapPatch(game.g.joystick)
+  -- Focus Book Bar let go: the bar loses the highlight
+  if PAD.focus and not PAD.focusHeld() then
+    if game.g.highlighted_ui == PAD.focus then game.g.highlighted_ui, game.g.highlighted_menu = nil, nil end
+    PAD.focus = nil
+  end
 end
 
 end -- PAD
@@ -1097,7 +1213,10 @@ local core_cfg = {
   inv_first = true,          -- new items fill the inventory before the hotbar
   auto_refill = true,        -- a used-up hotbar slot is refilled from the inventory
   auto_target = true,        -- keyboard: Interact acts on the nearest thing towards the mouse
+  swap_sticks = false,       -- gamepad: movement on the right stick, aiming on the left
+  pad_books = 'shortcut',    -- gamepad: the d-pad opens books ('shortcut') or only the book bar does ('bookbar')
 }
+U.core_cfg = core_cfg   -- (PAD reads it: PAD comes before this)
 
 -- the game's own photo mode (the /photo dev command): hides the HUD, cursor,
 -- notifications, tooltips and the frog
@@ -1473,8 +1592,10 @@ local function playing()
   return g.game_state == 'GAME' and not g.paused and g.player ~= nil and (g.console or '') == ''
 end
 local function book(n)
-  return function()
+  return function(token)
     local p = game.g.player
+    -- Gamepad Book Navigation = Book Bar: the d-pad doesn't open books
+    if core_cfg.pad_books == 'bookbar' and token == ACT.pad('book' .. n) then return false end
     if not playing() or p.props.intro or p.props.dreaming then return false end
     game.ui.openBooks('book' .. n)
     return true
@@ -4854,6 +4975,12 @@ M.load = function(id)
       -- in the Gameplay tab and under the wrench (wrench = true)
       { key = 'auto_target', label = 'Auto Target', type = 'toggle', tab = 'gameplay', wrench = true,
         tip = 'With the keyboard and mouse: when the mouse is over nothing, the nearest thing from your frog towards the mouse is highlighted, and Interact acts on it. Clicks still act only on what is under the mouse.' },
+      -- (step 5b; their place is the top of the Gamepad tab, from step 6: under the wrench until then)
+      { key = 'swap_sticks', label = 'Swap Gamepad Sticks', type = 'toggle', tab = 'gamepad', wrench = true,
+        tip = 'Move with the right stick and aim / scroll with the left.' },
+      { key = 'pad_books', label = 'Gamepad Book Navigation', type = 'choice', tab = 'gamepad', wrench = true,
+        options = { { value = 'shortcut', label = 'Shortcut' }, { value = 'bookbar', label = 'Book Bar' } },
+        tip = 'Shortcut: the d-pad opens the books. Book Bar: hold Focus Book Bar, move along the bar with the d-pad and open a book with A.' },
     },
     changed = function(key)
       if key == 'sell_craftingbench' then SHOP.reload() end

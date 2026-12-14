@@ -496,9 +496,18 @@ game.event.key('escape')
 love.keyboard.isDown = oid
 assert(not SM.is_open and menu.is_open, 'Escape did not return to the Modding menu')
 pn.items[1].label = old_label
--- Core's wrench keeps only the settings without a tab, and Auto Target (in both)
+-- Core's wrench keeps only the settings without a tab, and the ones in both
+-- (Auto Target; Swap Gamepad Sticks and Gamepad Book Navigation until the
+-- Gamepad tab shows them)
 gearOf('MudcowCore').scripts.click()
-assert(#live('mudcow_set_help', SM) == 3, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
+assert(#live('mudcow_set_help', SM) == 5, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
+live('mudcow_set_btn', SM)[7].scripts.click()
+assert(H.store['mudcow_settings_MudcowCore.json'].swap_sticks == true, 'Swap Gamepad Sticks not set from the wrench')
+live('mudcow_set_btn', SM)[8].scripts.click()
+assert(H.store['mudcow_settings_MudcowCore.json'].swap_sticks == false, 'Swap Gamepad Sticks not put back')
+live('mudcow_set_btn', SM)[9].scripts.click()
+assert(H.store['mudcow_settings_MudcowCore.json'].pad_books == 'bookbar', 'Gamepad Book Navigation not switched')
+live('mudcow_set_btn', SM)[9].scripts.click()
 live('mudcow_set_btn', SM)[6].scripts.click()   -- Auto Target: cross
 assert(H.store['mudcow_settings_MudcowCore.json'].auto_target == false, 'Auto Target not set from the wrench')
 live('mudcow_set_btn', SM)[5].scripts.click()   -- and back on
