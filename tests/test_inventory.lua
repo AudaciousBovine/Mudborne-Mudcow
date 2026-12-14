@@ -72,7 +72,7 @@ end
 -- the game's Set Target Menu code (Q): with nothing hovered it quick-stores
 -- into crates nearby; Quickstack is set to Z here
 G.input.config.TARGET = { 'q', '' }
-H.store['dual_binds.json'] = { QSTACK_MAIN = 'z' }
+H.store['mudcow_binds.json'] = { quickstack = { key1 = 'z' } }
 local stored = 0
 game.ui.quickStore = function(crate) stored = stored + 1 end
 game.event.key = function(k)

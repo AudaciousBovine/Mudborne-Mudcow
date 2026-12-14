@@ -109,7 +109,7 @@ game.event.key('f1')
 assert(G.dev_photo_mode == false and G.player.menu.open_ == true, 'F1 again did not show the HUD')
 game.event.key('f1'); game.event.key('escape')
 assert(G.dev_photo_mode == false and G.player.gui_tl.open_ == true, 'Esc did not show the HUD')
-core.cfg.hud_key = 'f2'
+Q.act.setKey('photo', 1, 'f2')
 game.event.key('f1')
 assert(G.dev_photo_mode == false, 'old key still toggles')
 game.event.key('f2')
@@ -118,7 +118,7 @@ game.event.key('escape')
 G.game_state = 'HOME'
 game.event.key('f2')
 assert(G.dev_photo_mode == false, 'toggled on the title screen')
-core.cfg.hud_key = 'f1'
+Q.act.setKey('photo', 1, nil)
 print('hide hud ok')
 -- menu centring: every menu takes Settings' top edge and is centred on its panel
 local function mkmenu(rx, ry)
@@ -252,11 +252,11 @@ pbtn('ui_menu_settings').scripts.click()
 assert(C.settings.is_open and C.settings.back.props.label == 'ui_menu_back', 'Settings not opened with Back')
 C.settings.back.scripts.click(C.settings.back)
 assert(not C.settings.is_open and vanilla_back == 0, 'Settings Back did not come back to the pause menu')
--- Achievements, Escape returns to the pause menu
+-- Achievements, Back (Q) returns to the pause menu
 pbtn('achievements_title').scripts.click()
 assert(C.achievements.is_open, 'Achievements not opened')
-esc()
-assert(not C.achievements.is_open and G.paused, 'Escape did not return from Achievements')
+game.event.key('q')
+assert(not C.achievements.is_open and G.paused, 'Back did not return from Achievements')
 -- Modding
 pbtn('modding_title').scripts.click()
 assert(C.modding.is_open, 'Modding not opened')

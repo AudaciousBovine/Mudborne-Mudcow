@@ -13,6 +13,18 @@ G.mouse = { x = 0, y = 0, props = {}, call = function() end }
 local store = _H.store
 -- old files are not read (reset to the new defaults)
 store['dual_binds.json'] = { BACK_MAIN = 'x' }
+-- (for the dispatcher below) the game's key handler logs what reaches it
+local keylog = {}
+game.event.key = function(k) table.insert(keylog, k) end
+G.player = _H.mkobj('player', 100, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
+G.player.props.nom = false; G.player.props.can_nom = true
+local eats = 0
+G.player.scripts.eat = function() eats = eats + 1 end
+G.player.scripts.equipped = function() return { props = { item = '' } } end
+tn.util.distance = tn.util.distance or function(x1, y1, x2, y2) return math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) end
+local qs = 0
+game.ui.quickStore = function() qs = qs + 1 end
+_H.mkobj('crate1', 120, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
 local Q = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 local A = Q.act
 
@@ -62,3 +74,35 @@ assert(keys('tongue') == 'f,mouse2', 'reset one')
 A.setKey('ribbit', 1, 'k'); A.reset()
 assert(keys('ribbit') == 'r,' and next(A.binds) == nil, 'reset all')
 print('test_actions ok')
+
+
+-- step 2: the dispatcher. Core's actions on a key in priority order; the
+-- first that acts takes the press, otherwise it goes on to the game
+G.game_state = 'GAME'; G.paused = false
+local function press(k) keylog = {}; game.event.key(k, k, false) end
+-- Q out in the world: Menu Back can't act, Quickstack does and takes the key
+press('q')
+assert(qs == 1 and #keylog == 0, 'Q in the world did not quickstack (or leaked): ' .. qs .. ' ' .. #keylog)
+-- F eats (Tongue), and the key stops there
+press('f')
+assert(eats == 1 and #keylog == 0, 'F did not eat')
+-- over a menu: Quickstack can't act (gameplay, nothing may be hovered), so Q
+-- goes on to the game (its Set Target Menu)
+G.highlighted_menu = {}
+press('q')
+assert(qs == 1 and keylog[1] == 'q', 'Q over a menu did not go on to the game')
+G.highlighted_menu = nil
+-- the inventory open: Menu Back (Q) closes it (the game's Close Menu/s), and
+-- Quickstack doesn't run
+G.player.props.open = true
+press('q')
+assert(keylog[1] == 'escape' and #keylog == 1 and qs == 1, 'Back did not close the open window: ' .. tostring(keylog[1]))
+G.player.props.open = false
+-- a key no action has goes on
+press('k')
+assert(keylog[1] == 'k', 'unbound key swallowed')
+-- F1: Photo Mode
+press('f1')
+assert(G.dev_photo_mode == true and #keylog == 0, 'F1 did not toggle photo mode')
+press('f1')
+print('dispatcher ok')

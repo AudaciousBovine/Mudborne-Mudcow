@@ -37,7 +37,7 @@ seen = {}
 game.event.mouse('pressed', 300, 108, 1)
 assert(seen[1].mouse == 'pressed' and seen[1].obj == nil, 'a click acted on the auto target')
 game.event.mouse('released', 300, 108, 1)
--- E: a left press aimed at the tree, then the key goes on to the game
+-- E: a left press aimed at the tree; Interact takes the key
 step()
 seen = {}
 down.e = true
@@ -45,7 +45,7 @@ game.event.key('e', 'e', false)
 assert(seen[1].mouse == 'pressed' and seen[1].btn == 1 and seen[1].obj == tree, 'Interact did not press on the tree')
 assert(seen[1].mx == 148 and seen[1].my == 100, 'not aimed at the tree: ' .. seen[1].mx .. ',' .. seen[1].my)
 assert(G.mouse.x == 300, 'cursor not put back')
-assert(seen[2] and seen[2].key == 'e', 'the key did not go on to the game')
+assert(seen[2] == nil, 'Interact acted, yet the key went on to the game (the first action that acts takes it)')
 -- let go: released
 seen = {}
 down.e = false
