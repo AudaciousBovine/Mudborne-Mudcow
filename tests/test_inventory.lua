@@ -293,52 +293,62 @@ G.highlighted_obj = nil
 G.player.props.onpad = nil; G.gamepad = false
 print('lily pad stones ok')
 
--- gamepad binds: each job on its own button; a press is handed to the game as
--- the game's buttons of the jobs bound to it (in their situation)
+-- gamepad binds (step 5a): a press runs the actions bound to its button in
+-- the keyboard's priority; Core's run in Core, the rest hand the game one of
+-- its own buttons (A in the world, Start, Back)
 G.game_state = 'GAME'; G.paused = false; G.book = nil
 G.highlighted_menu, G.highlighted_ui = nil, nil
 G.player.props.open = false; G.player.props.onpad = nil
 G.stepstone_options = {}
 tn.util.withObjs = function(fn) end
-G.input.config.SHIFT = { 'lshift', 'leftshoulder' }
+local eats = 0
+G.player.props.nom = false; G.player.props.can_nom = true
+local pcall0 = G.player.call
+G.player.call = function(self, n, ...) if n == 'eat' then eats = eats + 1 return end return pcall0(self, n, ...) end
 local function sent(fn) _PAD_SENT = {}; fn(); return table.concat(_PAD_SENT, ',') end
--- default: X is Eat (nothing highlighted)
-assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == 'p:x', 'X not handed on as X')
-assert(sent(function() game.event.gamepad('released', pad, 'x') end) == 'r:x', 'X release')
--- Eat moved to Y: X no longer eats; Y eats and still quick-stores
+local function tap(b) local r = sent(function() game.event.gamepad('pressed', pad, b) end); game.event.gamepad('released', pad, b) return r end
+-- X out in the world: Tongue (Core eats), the game gets nothing
+assert(tap('x') == '' and eats == 1, 'X did not eat in Core')
+-- A: Interact, the game's A; Start: the game's Inventory
+assert(tap('a') == 'p:a', 'A not Interact')
+assert(tap('start') == 'p:start', 'Start not Inventory')
+-- Y: Quickstack (Core); the game gets nothing
+assert(tap('y') == '', 'Y handed on')
+-- LB / RB: Hotbar Left / Right (Core)
+G.player.props.highlighted = 1
+assert(tap('leftshoulder') == '' and G.player.props.highlighted == 10, 'LB not Hotbar Left')
+tap('rightshoulder')
+assert(G.player.props.highlighted == 1, 'RB not Hotbar Right')
+-- Tongue moved to Y: X does nothing; Y eats first (gameplay order: Tongue is before Quickstack)
 Q.setPadBind('eat', 'y')
-assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == '', 'X still handed on after Eat moved')
-game.event.gamepad('released', pad, 'x')
-assert(sent(function() game.event.gamepad('pressed', pad, 'y') end) == 'p:x,p:y', 'Y not handed on as Eat + Quick Store: ' .. table.concat(_PAD_SENT, ','))
-assert(sent(function() game.event.gamepad('released', pad, 'y') end) == 'r:x,r:y', 'Y release not both')
--- on a slot X is Quick Move (still on X)
-G.highlighted_ui = { type = 'slot', props = {} }
-assert(sent(function() game.event.gamepad('pressed', pad, 'x') end) == 'p:x', 'Quick Move lost')
-game.event.gamepad('released', pad, 'x')
-G.highlighted_ui = nil
--- menus keep the d-pad / A / B: paused, A goes through as A even if Interact moved
+assert(tap('x') == '' and eats == 1, 'X still ate')
+assert(tap('y') == '' and eats == 2, 'Y did not eat')
+Q.setPadBind('eat', nil)
+-- the inventory open: the d-pad navigates (the game's), B doesn't close it
+-- (a view toggle), A on nothing is the game's
+G.player.props.open = true
+assert(tap('dpup') == 'p:dpup', 'd-pad not navigation in the inventory')
+assert(tap('b') == '', 'B closed the inventory')
+assert(tap('a') == 'p:a', 'A not the game own in a window')
+G.player.props.open = false
+-- Interact moved to RB: A does nothing; RB interacts (before Hotbar Right)
 Q.setPadBind('interact', 'rightshoulder')
+assert(tap('a') == '', 'A still interacts after moving Interact')
+G.player.props.highlighted = 1
+assert(tap('rightshoulder') == 'p:a' and G.player.props.highlighted == 1, 'RB not Interact alone')
+-- paused: the game's own buttons (its menus)
 G.paused = true
-assert(sent(function() game.event.gamepad('pressed', pad, 'a') end) == 'p:a', 'A not fixed in menus')
-game.event.gamepad('released', pad, 'a')
+assert(tap('a') == 'p:a', 'A not the game own while paused')
 G.paused = false
-assert(sent(function() game.event.gamepad('pressed', pad, 'a') end) == '', 'A still interacts after moving Interact')
-game.event.gamepad('released', pad, 'a')
-assert(sent(function() game.event.gamepad('pressed', pad, 'rightshoulder') end) == 'p:a,p:rightshoulder', 'RB not Interact + Hotbar Right: ' .. table.concat(_PAD_SENT, ','))
-game.event.gamepad('released', pad, 'rightshoulder')
 -- a lost release (eaten somewhere): the next press lets go of the old one first
-game.event.gamepad('pressed', pad, 'y')
-assert(sent(function() game.event.gamepad('pressed', pad, 'y') end) == 'r:x,r:y,p:x,p:y', 'lost release not healed: ' .. table.concat(_PAD_SENT, ','))
-game.event.gamepad('released', pad, 'y')
--- Snap/Transfer is the game's SHIFT on the gamepad
-Q.step(0.01)
-assert(G.input.config.SHIFT[2] == 'leftshoulder', 'snap default')
-Q.setPadBind('snap', 'leftstick')
-Q.step(0.01)
-assert(G.input.config.SHIFT[2] == 'leftstick', 'snap rebind not applied')
-assert(H.store['gamepad_binds.json'].eat == 'y' and H.store['gamepad_binds.json'].snap == 'leftstick', 'binds not saved')
-Q.setPadBind('eat', nil); Q.setPadBind('interact', nil); Q.setPadBind('snap', nil)
-assert(H.store['gamepad_binds.json'].eat == nil, 'default not cleared')
+game.event.gamepad('pressed', pad, 'rightshoulder')
+assert(sent(function() game.event.gamepad('pressed', pad, 'rightshoulder') end) == 'r:a,p:a', 'lost release not healed: ' .. table.concat(_PAD_SENT, ','))
+game.event.gamepad('released', pad, 'rightshoulder')
+-- binds are saved in ACT's file
+assert(H.store['mudcow_binds.json'].interact.pad == 'rightshoulder', 'binds not saved')
+Q.setPadBind('interact', nil)
+assert(H.store['mudcow_binds.json'].interact == nil, 'default not cleared')
+G.player.call = pcall0
 print('gamepad binds ok')
 
 -- her glyphs: a column of face buttons per controller type, PlayStation
@@ -372,13 +382,15 @@ game.event.gamepad('pressed', pad, 'triggerright')
 game.event.gamepad('pressed', pad, 'triggerright')   -- still pulled: ignored
 game.event.gamepad('released', pad, 'triggerright')
 assert(Q.padBindOf('eat') == 'triggerright', 'trigger not bindable')
+Q.setPadBind('eat', nil)
+Q.setPadBind('interact', 'triggerright')
 G.game_state = 'GAME'; G.paused = false; G.highlighted_ui = nil; G.highlighted_menu = nil
 _PAD_SENT = {}
 game.event.gamepad('pressed', pad, 'triggerright')
 game.event.gamepad('pressed', pad, 'triggerright')
-assert(table.concat(_PAD_SENT, ',') == 'p:x', 'trigger handed on more than once: ' .. table.concat(_PAD_SENT, ','))
+assert(table.concat(_PAD_SENT, ',') == 'p:a', 'trigger handed on more than once: ' .. table.concat(_PAD_SENT, ','))
 game.event.gamepad('released', pad, 'triggerright')
-Q.setPadBind('eat', nil)
+Q.setPadBind('interact', nil)
 -- Expand Tooltips: LT pulled -> expanded; the game reads 0 from the triggers
 G.settings.a11y.expand_tooltips = false
 G.gamepad = true
@@ -418,19 +430,19 @@ assert(_NUDGE_SEEN == 0, 'the game still sees LT for its nudge')
 stick.triggerleft = 0
 game.gamepad.setHighlighted()
 -- a job on a trigger still fires (Core sends the trigger presses itself)
-Q.setPadBind('eat', 'triggerright')
+Q.setPadBind('interact', 'triggerright')
 stick.triggerright = 1
 _PAD_SENT = {}
 game.gamepad.setHighlighted()
-assert(table.concat(_PAD_SENT, ','):find('p:x'), 'Eat on RT did not fire: ' .. table.concat(_PAD_SENT, ','))
+assert(table.concat(_PAD_SENT, ','):find('p:a'), 'Interact on RT did not fire: ' .. table.concat(_PAD_SENT, ','))
 -- held: the game's own (wrong) release from inside setHighlighted is ignored,
 -- so Eat fires once, not every step
 _PAD_SENT = {}
 game.gamepad.setHighlighted(); game.gamepad.setHighlighted()
-assert(not table.concat(_PAD_SENT, ','):find('p:x'), 'held trigger fired again: ' .. table.concat(_PAD_SENT, ','))
+assert(not table.concat(_PAD_SENT, ','):find('p:a'), 'held trigger fired again: ' .. table.concat(_PAD_SENT, ','))
 stick.triggerright = 0
 game.gamepad.setHighlighted()
-Q.setPadBind('eat', nil)
+Q.setPadBind('interact', nil)
 assert(G.mouse.x == 100 + 8 + 16 and G.mouse.y == 100 + 16, 'placement not one tile in front: ' .. G.mouse.x .. ',' .. G.mouse.y)
 -- aim up, let go: stays up
 stick.righty = -1
@@ -495,9 +507,10 @@ print('hold interact ok')
 G.joystick = { getGamepadAxis = function(self, a) return a == 'triggerright' and 1 or 0 end,
   isGamepadDown = function(self, b) error('Invalid gamepad button: ' .. b) end }
 G.input.mode = 2
-G.input.config.SHIFT = { 'lshift', 'triggerright' }
+Q.setPadBind('snap', 'triggerright')
 assert(G.input:held('SHIFT') == true, 'snap on RT not held')
-G.input.config.SHIFT = { 'lshift', 'leftshoulder' }
+Q.setPadBind('snap', nil)
+assert(G.input:held('SHIFT') == false, 'snap on LT held while RT pulled')
 G.input.mode = 1
 G.joystick = nil
 print('snap on trigger ok')

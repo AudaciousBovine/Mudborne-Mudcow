@@ -514,6 +514,14 @@ function ACT.reset(id)
   if id then ACT.binds[id] = nil else ACT.binds = {} end
   ACT.save()
 end
+-- every action's gamepad button back to its default (keyboard binds stay)
+function ACT.resetPads()
+  for id in pairs(ACT.binds) do
+    ACT.binds[id].pad = nil
+    tidy(id)
+  end
+  ACT.save()
+end
 
 -- is token one of the action's keyboard binds
 function ACT.isKey(id, token)
@@ -842,19 +850,15 @@ function PAD.stepWait()
     game.g.audio:call('play', 'click')
   end
 end
-PAD.binds = {}       -- [job id] = button, only where changed from the default
 PAD.sent = {}        -- [pressed button] = the game's buttons it was handed as
+-- (step 5a) the gamepad binds live in ACT; the Gamepad tab's old job ids
+-- (until step 6 rebuilds it) name these ACT actions
+PAD.OLD_ID = { close = 'back', eat = 'tongue', quickstore = 'quickstack', dropone = 'pickhalf' }
 function PAD.bindOf(id)
-  local b = PAD.binds[id]
-  if b ~= nil then return b end
-  local j = PAD.JOB[id]
-  return j and (j.def or j.vb) or ''
+  return ACT.pad(PAD.OLD_ID[id] or id)
 end
 function PAD.setBind(id, button)
-  local j = PAD.JOB[id]
-  if not j then return end
-  if button == nil or button == (j.def or j.vb) then PAD.binds[id] = nil else PAD.binds[id] = button end
-  mod.save(PAD.binds, PAD.FILE)
+  ACT.setPad(PAD.OLD_ID[id] or id, button)
 end
 -- the game's own "a menu is open" for the d-pad (navigation instead of books)
 function PAD.menuCtx()
@@ -870,8 +874,29 @@ function PAD.menuCtx()
   end)
   return open
 end
-PAD.NAV = { a = true, b = true, dpup = true, dpdown = true, dpleft = true, dpright = true,
-  triggerleft = true, triggerright = true }   -- the game's own in menus (e.g. the New Game colours)
+local DPAD = { dpup = true, dpdown = true, dpleft = true, dpright = true }
+-- (step 5a) a gamepad press runs the actions bound to its button through the
+-- same priority as the keyboard (ACT.boundTo, the first that acts takes it).
+-- An action either runs Core's handler (KEYS.ACTS) or hands the game one of
+-- its own buttons (PAD.VB: the game's A in the world, its Pause, its
+-- Inventory), so the game's gamepad code does those jobs as before.
+local function playing()
+  local g = game.g
+  return g.game_state == 'GAME' and not g.paused and g.player ~= nil
+end
+PAD.VB = {
+  interact = function() return playing() and not PAD.menuCtx() and 'a' or nil end,
+  pause = function() return inGame() and not game.g.paused and 'back' or nil end,
+  inventory = function() return playing() and 'start' or nil end,
+}
+-- the press's action: a game button to hand on, true (Core acted), or nil
+function PAD.act(t, button)
+  local vb = PAD.VB[t.id]
+  if vb then return vb() end
+  local h = KEYS.ACTS and KEYS.ACTS[t.id]
+  if h and h(button) then return true end
+  return nil
+end
 -- hand a press / release to the game as the buttons of its jobs
 function PAD.translate(orig, gtype, joystick, button, ...)
   -- the stick's d-pad is the game's own (polled every step)
@@ -893,29 +918,25 @@ function PAD.translate(orig, gtype, joystick, button, ...)
     for _, v in ipairs(sent) do orig('released', joystick, v, ...) end
     return nil
   end
-  -- Proceed: the open window's Proceed button takes the press (nothing else)
-  if PAD.bindOf('proceed') == button and KEYS.proceed() then
-    PAD.sent[button] = {}
-    return nil
-  end
-  -- menus keep the d-pad / A / B as they are
-  if PAD.NAV[button] and PAD.menuCtx() then return orig(gtype, joystick, button, ...) end
-  -- every job's situation is checked before any press goes out, so
-  -- "is a menu open" is worked out once for them all
-  PAD.ctx_memo = PAD.menuCtx()
-  local send, seen = {}, {}
-  for _, j in ipairs(PAD.JOBS) do
-    if PAD.bindOf(j.id) == button then
-      if j.id == 'photo' and inGame() then PAD.togglePhoto()
-      elseif j.vb and not seen[j.vb] and j.ctx and j.ctx() then
-        seen[j.vb] = true
-        table.insert(send, j.vb)
-      end
+  -- the title screen and the pause menu's windows: the game's own buttons
+  if not playing() then return orig(gtype, joystick, button, ...) end
+  -- an open window: the d-pad navigates (fixed)
+  local nav = PAD.menuCtx()
+  if nav and DPAD[button] then return orig(gtype, joystick, button, ...) end
+  local g = game.g
+  local hovered = g.highlighted_menu ~= nil or g.highlighted_ui ~= nil
+  for _, t in ipairs(ACT.boundTo('pad', button, hovered)) do
+    local r = PAD.act(t, button)
+    if r then
+      PAD.sent[button] = (type(r) == 'string') and { r } or {}
+      if type(r) == 'string' then orig('pressed', joystick, r, ...) end
+      return nil
     end
   end
-  PAD.ctx_memo = nil
-  PAD.sent[button] = send
-  for _, v in ipairs(send) do orig('pressed', joystick, v, ...) end
+  -- nothing acted: in a window A is still the game's (it clicks the
+  -- highlighted button / slot); B never closes the inventory (a view toggle)
+  if nav and button == 'a' then return orig(gtype, joystick, button, ...) end
+  PAD.sent[button] = {}
   return nil
 end
 
@@ -967,6 +988,17 @@ function PAD.patch()
       local res = set(...)
       PAD.assignStones()
       return res
+    end
+  end
+  -- (step 5a) the game respawns while LT and RT are both pulled (ev_tock):
+  -- Respawn is its own action now, so the tock sees no triggers
+  if game.event.tock then
+    local tock = game.event.tock
+    game.event.tock = function(...)
+      local real = game.g.joystick
+      if not real then return tock(...) end
+      game.g.joystick = PAD.noTriggers(real)
+      return U.with(function() game.g.joystick = real end, tock, ...)
     end
   end
   local find = game.gamepad.findJoysticks
@@ -1044,20 +1076,14 @@ function PAD.patch()
   end
 end
 
+-- (the old gamepad_binds.json isn't read: binds reset to her new defaults)
 function PAD.load()
   PAD.patch()
-  local pb = mod.load(PAD.FILE)
-  if type(pb) == 'table' then
-    for id, b in pairs(pb) do if PAD.JOB[id] and type(b) == 'string' then PAD.binds[id] = b end end
-  end
 end
 
 function PAD.step()
   if PAD.keepHighlight then PAD.keepHighlight() end
   PAD.stepWait()
-  -- Snap/Transfer is the game's SHIFT action (held): its gamepad button
-  local cfg = game.g.input and game.g.input.config and game.g.input.config.SHIFT
-  if cfg and cfg[2] ~= PAD.bindOf('snap') then cfg[2] = PAD.bindOf('snap') end
 end
 
 end -- PAD
@@ -1297,10 +1323,14 @@ local function patchInput()
     end
     -- the game's actions Core runs (keyboard): only the held ones, from ACT's
     -- binds; the others never count by themselves
-    if self == game.g.input and self.mode == 1 and GAME_ACT[key] then
+    if self == game.g.input and GAME_ACT[key] then
       for _, id in ipairs(heldIds(key)) do
-        local k1, k2 = ACT.keys(id)
-        if tokenDown(k1) or tokenDown(k2) then return true end
+        if self.mode == 1 then
+          local k1, k2 = ACT.keys(id)
+          if tokenDown(k1) or tokenDown(k2) then return true end
+        elseif PAD.isDown(ACT.pad(id)) then
+          return true
+        end
       end
       return false
     end
@@ -1464,14 +1494,24 @@ local function isPocket(item)
 end
 -- the slot's click with the game's button; nopocket: a backpack is an item
 -- like any other (right click picks it up instead of opening it)
+-- (on a gamepad the game's slot reads a held X as Quick Move: hidden here,
+-- Quick Move is its own action now, read through SHIFT)
 local function slotClick(u, btn, nopocket)
   local def = nopocket and isPocket(u.props.item) and game.g.dictionary[u.props.item]
-  if def then
-    local p = def.pocket
-    def.pocket = nil
-    return U.with(function() def.pocket = p end, u.scripts.click, u, btn)
+  local p = def and def.pocket
+  local j = game.g.joystick
+  if def then def.pocket = nil end
+  if j then
+    game.g.joystick = setmetatable({ isGamepadDown = function() return false end }, { __index = function(_, k)
+      local v = j[k]
+      if type(v) == 'function' then return function(_, ...) return v(j, ...) end end
+      return v
+    end })
   end
-  return u.scripts.click(u, btn)
+  return U.with(function()
+    if def then def.pocket = p end
+    game.g.joystick = j
+  end, u.scripts.click, u, btn)
 end
 -- Quick Move All But One: the stack moves as a quick move, one stays
 local function quickMoveAllButOne(u)
@@ -1486,7 +1526,11 @@ local function quickMoveAllButOne(u)
   if u.props.item == '' then u:call('set', item, 1, stats)
   elseif u.props.item == item then u:call('incr', 1, item) end
 end
-local function anyDown(id) local k1, k2 = ACT.keys(id) return tokenDown(k1) or tokenDown(k2) end
+local function anyDown(id)
+  if game.g.gamepad then return PAD.isDown(ACT.pad(id)) end
+  local k1, k2 = ACT.keys(id)
+  return tokenDown(k1) or tokenDown(k2)
+end
 KEYS.anyDown = anyDown
 local function hotbar(step)
   return function()
@@ -2135,13 +2179,14 @@ local GAME_GLYPH = {}
 local function bound(job) return function() return PAD.bindOf(job) end end
 local function literal(b) return function() return b end end
 -- the gamepad help list (top left, with a menu open: the player's gui_tl
--- draw) means the menu's jobs: A / B are the fixed menu buttons, Y Menu Help
--- (Drop One while holding something), X Quick Move, the stick clicks Trash
--- and Sort / Gather. Elsewhere the stick icon means turning the stick.
+-- draw) means the menu's jobs: A / B are the fixed menu buttons, its Y Menu
+-- Help (Place One while holding something: Pick Up Half), its X Quick Move,
+-- its stick clicks Trash and Sort / Gather: each shows the action's bound
+-- button. Elsewhere the stick icon means turning the stick.
 local in_help = false
 local HELP = {
   a = literal('a'), b = literal('b'), x = bound('quickmove'),
-  y = function() return PAD.bindOf((game.g.hand and game.g.hand.props.item ~= '') and 'dropone' or 'menuhelp') end,
+  y = function() return PAD.bindOf((game.g.hand and game.g.hand.props.item ~= '') and 'pickhalf' or 'menuhelp') end,
   lstick = bound('trash'), rstick = bound('sort'),
 }
 local function patchHelpList()
@@ -4351,8 +4396,7 @@ do
       reset.scripts.click = function()
         game.g.audio:call('play', 'click')
         PAD.wait = nil
-        PAD.binds = {}
-        mod.save(PAD.binds, PAD.FILE)
+        ACT.resetPads()
       end
       KEYS.adoptButton(reset, 'slate')
       m.pad_reset = reset

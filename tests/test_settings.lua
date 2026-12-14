@@ -235,15 +235,9 @@ do
   game.event.gamepad('pressed', pad, 'back')      -- the Pause button does
   assert(not G.paused, 'Pause button did not resume')
   assert(_PAD_GAME == 0, 'the game handled presses meant for the pause menu')
-  -- Pause moved to Start: Start closes the pause menu, Back/View no longer does
+  -- Pause is locked (her plan): it can't move to Start
   Q.setPadBind('pause', 'start')
-  game.world.pauseGame()
-  assert(G.paused, 'not paused')
-  game.event.gamepad('pressed', pad, 'back'); game.event.gamepad('released', pad, 'back')
-  assert(G.paused, 'View/Back closed the pause menu after Pause moved to Start')
-  game.event.gamepad('pressed', pad, 'start'); game.event.gamepad('released', pad, 'start')
-  assert(not G.paused, 'the rebound Pause button did not close the pause menu')
-  Q.setPadBind('pause', nil)
+  assert(Q.padBindOf('pause') == 'back', 'Pause was rebound')
   G.gamepad = false
   game.world.pauseGame()
 end

@@ -61,15 +61,16 @@ assert(has(d, 'sp_mudcow_gp_dpup_mini'), 'mini d-pad not hers')
 assert(Q.padBindOf('book3') == 'dpright' and Q.padBindOf('book4') == 'dpdown', 'books 3 / 4 swapped')
 print('game glyphs ok')
 
--- the gamepad help list (the player's top-left HUD): the stick clicks are
--- Trash (L press) and Sort / Gather (R press); elsewhere a turning stick
+-- the gamepad help list (the player's top-left HUD): its stick clicks mean
+-- Trash (now R press) and Sort / Gather (now Y); elsewhere a turning stick
 tn.class.sprite:new('sp_gp_lstick', 'game', 0, 0, 14, 14, 1)
 tn.class.sprite:new('sp_gp_rstick', 'game', 0, 0, 14, 14, 1)
 local Q2 = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 G.player = { gui_tl = { scripts = { draw = function() tn.draw.sprite('sp_gp_lstick', 1, 3, 70); tn.draw.sprite('sp_gp_rstick', 1, 3, 85) end } } }
 Q2.step(0.01)
 d = draws(function() G.player.gui_tl.scripts.draw() end)
-assert(has(d, 'sp_mudcow_gp_lpress') and has(d, 'sp_mudcow_gp_rpress'), 'help list sticks not the presses')
+local ids = {} for _, x in ipairs(d) do table.insert(ids, tostring(x.id or x.text)) end
+assert(has(d, 'sp_mudcow_gp_rpress') and not has(d, 'sp_mudcow_gp_lpress') and table.concat(ids, ','):find('_y'), 'help list sticks not the actions buttons: ' .. table.concat(ids, ','))
 d = draws(function() tn.draw.sprite('sp_gp_rstick', 1, 0, 0) end)
 assert(has(d, 'sp_mudcow_gp_rtilt'), 'mechanism stick not the turning stick')
 print('help list ok')
