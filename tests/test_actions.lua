@@ -92,11 +92,18 @@ G.highlighted_menu = {}
 press('q')
 assert(qs == 1 and keylog[1] == 'q', 'Q over a menu did not go on to the game')
 G.highlighted_menu = nil
--- the inventory open: Menu Back (Q) closes it (the game's Close Menu/s), and
--- Quickstack doesn't run
-G.player.props.open = true
+-- a window open (a chest): Menu Back (Q) closes it (the game's Close
+-- Menu/s), and Quickstack doesn't run
+local chest = _H.mkobj('crate2', 300, 300, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
+chest.class, chest.menu = 'MENUOBJ', { is_open = true }
 press('q')
 assert(keylog[1] == 'escape' and #keylog == 1 and qs == 1, 'Back did not close the open window: ' .. tostring(keylog[1]))
+chest.menu.is_open = false
+-- the inventory alone is a view toggle, not a menu (her call): Back leaves it
+-- open; Q goes on to Quickstack's rule (nothing hovered: it quickstacks)
+G.player.props.open = true
+press('q')
+assert(#keylog == 0 and qs == 2, 'Back acted on the inventory')
 G.player.props.open = false
 -- a key no action has goes on
 press('k')

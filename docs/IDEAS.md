@@ -189,7 +189,7 @@ Her whole new control scheme, planned action by action. Nothing here is built ye
 | Menu Tabs (prev / next) | unbound (bindable) | LB / RB |
 | Menu Subtabs (prev / next) | unbound (bindable) | LT / RT |
 
-- **Menu Back** closes menus but **never the pause menu** (only Pause / Menu Close or Resume do).
+- **Menu Back** closes menus but **never the pause menu** (only Pause / Menu Close or Resume do). **The inventory is a view toggle, not a menu** (her call, 2026-12-14): Menu Back leaves it open.
 - **Menu Proceed** comes first in shops and on the Crafting Bench, so X there presses Trade, not Pick Up Half ("if you have a shop open you shouldn't be playing with inventory management").
 
 ### Interface (Keybinds / Gamepad subtab renamed from "Inventory")

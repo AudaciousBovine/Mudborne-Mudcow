@@ -1378,16 +1378,33 @@ function IA.press(token)
   return true
 end
 
+-- a game window other than the inventory is open: a book, a dialogue, a
+-- picker, a machine's / chest's / shop's / backpack's menu. The inventory is
+-- a view toggle, not a menu (her call): Menu Back leaves it alone
+local function menuWindowOpen()
+  local g = game.g
+  if g.game_state ~= 'GAME' or g.paused then return false end
+  if g.book ~= nil then return true end
+  local open = false
+  tn.util.withObjs(function(o)
+    if o.class == 'MENUOBJ' and o.menu and o.menu.is_open then open = true end
+    if o.oid == 'picker' and o.is_open then open = true end
+    if o.dialogue and o.dialogue.is_open then open = true end
+  end)
+  return open
+end
+
 -- Core's actions: [ACT id] = function(token) that acts and returns true, or
 -- returns false when it can't act now (the press goes on to the next action)
 KEYS.ACTS = {
   -- Menu Back: the open system menu's Back button, else closes the open
-  -- game window (the game's Close Menu/s there); never the pause menu
+  -- game window (the game's Close Menu/s there: the book, the hovered window
+  -- or all of them; the inventory stays); never the pause menu
   back = function()
     if game.g.remap ~= nil then return false end
     if KEYS.back() then return true end
     local esc = primaryOf('ESCAPE')
-    if gameWindowOpen() and esc ~= '' and KEYS.orig_key then
+    if menuWindowOpen() and esc ~= '' and KEYS.orig_key then
       gameKeyFor(KEYS.orig_key, { ESCAPE = true }, nil, esc, esc, false)
       return true
     end
