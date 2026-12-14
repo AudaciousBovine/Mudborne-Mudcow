@@ -22,6 +22,10 @@ game.event.key = function(k)
   heldlog = {}
   for _, a in ipairs({ 'INVENTORY', 'SPACE', 'TRASH', 'TARGET', 'UP' }) do heldlog[a] = G.input:held(a) end
 end
+local mouselog = {}
+game.event.mouse = function(t, x, y, b) table.insert(mouselog, t .. b) end
+local scrolls = 0
+game.event.scroll = function(px, py) scrolls = scrolls + 1; G.player.props.highlighted = 5 end
 local books = {}
 game.ui.openBooks = function(oid, key) table.insert(books, oid or ('key:' .. tostring(key))) end
 local target = nil
@@ -185,3 +189,77 @@ A.reset('inventory')
 Q.step(0.01)
 assert(cfg.INVENTORY[1] == 'b', 'ACT reset not in the game table')
 print('game actions ok')
+
+-- step 4: the interface actions on slots
+tn.util.copy = tn.util.copy or function(t) return t end
+local clicks = {}
+local function mkslot(item, count)
+  local u = { type = 'slot', props = { item = item, count = count, stats = {} }, scripts = {} }
+  u.scripts.click = function(self, btn) table.insert(clicks, { btn = btn, shift = G.input:held('SHIFT'), pocket = G.dictionary.backpack1 and G.dictionary.backpack1.pocket }) end
+  u.scripts.set = function(self, it, n) self.props.item, self.props.count = it, n end
+  u.scripts.incr = function(self, n) self.props.count = self.props.count + n end
+  u.call = function(self, name, ...) return self.scripts[name](self, ...) end
+  return u
+end
+G.dictionary.backpack1 = { pocket = true, singular = true }
+G.dictionary.log = {}
+local bindex = nil
+game.ui.openBindex = function(u) bindex = u end
+local function click(u, btn) clicks = {}; mouselog = {}; tn.highlighted.ui = u; G.highlighted_ui = u; game.event.mouse('pressed', 0, 0, btn) end
+-- right click on a stack: Pick Up Half (the game's right click), never seen by the game's mouse code
+local logs = mkslot('log', 10)
+click(logs, 2)
+assert(clicks[1] and clicks[1].btn == 2 and #mouselog == 0 and tn.highlighted.ui == nil, 'right click not Pick Up Half')
+-- right click on a backpack: picked up like any item (the game opened it)
+local bag = mkslot('backpack1', 1)
+click(bag, 2)
+assert(clicks[1] and clicks[1].btn == 2 and clicks[1].pocket == nil and G.dictionary.backpack1.pocket == true, 'backpack not picked up')
+-- middle click on a backpack: Use Inventory Item (opens it)
+click(bag, 3)
+assert(bindex == bag and #clicks == 0, 'middle click did not open the backpack')
+-- middle click on an empty slot: Sort; on a plain item: nothing (Gather is unbound)
+local empty = mkslot('', 0)
+click(empty, 3)
+assert(clicks[1] and clicks[1].btn == 3, 'middle click did not sort')
+click(logs, 3)
+assert(#clicks == 0 and #mouselog == 0, 'middle click gathered (Gather is unbound)')
+-- Gather bound to G... (G is Book 1, a gameplay action: over a slot Gather comes first)
+A.setKey('gather', 1, 'g')
+books = {}; clicks = {}
+press('g')
+assert(clicks[1] and clicks[1].btn == 3 and #books == 0, 'Gather on G over a slot')
+A.setKey('gather', 1, nil)
+-- left click: the game's own (passes on)
+click(logs, 1)
+assert(#clicks == 0 and mouselog[1] == 'pressed1' and tn.highlighted.ui == logs, 'left click on a slot not the game own')
+-- Ctrl + left click: Quick Move All But One (the move as a quick move, one stays)
+local down = {}
+local isdown = love.keyboard.isDown
+love.keyboard.isDown = function(k) return down[k] == true end
+down.lctrl = true
+click(logs, 1)
+assert(clicks[1] and clicks[1].shift and logs.props.count == 10, 'Ctrl click not all but one: ' .. tostring(logs.props.count))
+down.lctrl = nil
+-- SHIFT: Quick Move's key over a slot, Snap's elsewhere, Expand Tooltips' in a tooltip
+A.setKey('snap', 1, 'k')
+down.lshift = true
+assert(G.input:held('SHIFT'), 'Shift over a slot not Quick Move')
+G.highlighted_ui = nil
+assert(not G.input:held('SHIFT'), 'Shift still Snap after Snap moved to K')
+down.k = true
+assert(G.input:held('SHIFT'), 'K not Snap')
+A.setKey('snap', 1, nil); down.k = nil
+love.keyboard.isDown = isdown
+-- hotbar keys; the wheel moves the hotbar only while it is bound
+G.player.props.highlighted = 10
+A.setKey('hotbarr', 1, 'p')
+press('p')
+assert(G.player.props.highlighted == 1, 'hotbar right key did not wrap')
+G.player.props.highlighted = 2
+A.setKey('hotbarl', 1, '')
+game.event.scroll(0, 1)
+assert(G.player.props.highlighted == 2 and scrolls == 1, 'the wheel moved the hotbar while unbound')
+A.setKey('hotbarr', 1, nil); A.setKey('hotbarl', 1, nil)
+game.event.scroll(0, 1)
+assert(G.player.props.highlighted == 5, 'the wheel did not move the hotbar')
+print('interface actions ok')

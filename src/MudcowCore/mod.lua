@@ -1172,9 +1172,18 @@ local SLOT_ACT = { TONGUE_MAIN = { 'tongue', 1 }, TONGUE = { 'tongue', 2 }, PROC
 -- dispatcher picks it. Movement, Escape and the arrows stay the game's.
 local GAME_ACT = { INVENTORY = 'inventory', TARGET = 'target', RESPAWN = 'respawn', BOOK1 = 'book1', BOOK2 = 'book2',
   BOOK3 = 'book3', BOOK4 = 'book4', SHIFT = 'snap', TRASH = 'trash', SPACE = 'ribbit' }
--- held between key presses (keyboard): Respawn (held to respawn) and SHIFT
--- (Snap To Grid; Quick Move until step 4)
-local GAME_HELD = { RESPAWN = { 'respawn' }, SHIFT = { 'snap', 'quickmove' } }
+-- held between key presses (keyboard): Respawn (held to respawn) and the
+-- game's SHIFT, which is three actions (step 4): Expand Tooltips while the
+-- game builds a tooltip, Quick Move over a slot, else Snap To Grid
+local GAME_HELD = { RESPAWN = { 'respawn' }, SHIFT = { 'snap' } }
+local function heldIds(key)
+  if key == 'SHIFT' then
+    if KEYS.in_tooltip then return { 'tooltips' } end
+    local u = game.g.highlighted_ui
+    if u and u.type == 'slot' then return { 'quickmove' } end
+  end
+  return GAME_HELD[key] or {}
+end
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -1289,7 +1298,7 @@ local function patchInput()
     -- the game's actions Core runs (keyboard): only the held ones, from ACT's
     -- binds; the others never count by themselves
     if self == game.g.input and self.mode == 1 and GAME_ACT[key] then
-      for _, id in ipairs(GAME_HELD[key] or {}) do
+      for _, id in ipairs(heldIds(key)) do
         local k1, k2 = ACT.keys(id)
         if tokenDown(k1) or tokenDown(k2) then return true end
       end
@@ -1442,6 +1451,54 @@ local function book(n)
   end
 end
 
+-- (step 4) the slot under the mouse / a key: its click as the game's mouse
+-- button (1 left, 2 right, 3 middle)
+local function hoveredSlot()
+  local u = game.g.highlighted_ui
+  if game.g.game_state ~= 'GAME' or game.g.paused or not u or u.type ~= 'slot' or not u.scripts or not u.scripts.click then return nil end
+  return u
+end
+local function isPocket(item)
+  local def = item and item ~= '' and game.g.dictionary[item]
+  return def and def.pocket and true or false
+end
+-- the slot's click with the game's button; nopocket: a backpack is an item
+-- like any other (right click picks it up instead of opening it)
+local function slotClick(u, btn, nopocket)
+  local def = nopocket and isPocket(u.props.item) and game.g.dictionary[u.props.item]
+  if def then
+    local p = def.pocket
+    def.pocket = nil
+    return U.with(function() def.pocket = p end, u.scripts.click, u, btn)
+  end
+  return u.scripts.click(u, btn)
+end
+-- Quick Move All But One: the stack moves as a quick move, one stays
+local function quickMoveAllButOne(u)
+  local item, count = u.props.item, u.props.count or 0
+  if item == '' then return end
+  local def = game.g.dictionary[item]
+  if (def and def.singular) or count <= 1 then return end
+  local stats = tn.util.copy(u.props.stats)
+  u:call('set', item, count - 1, stats)
+  KEYS.force = { SHIFT = true }
+  U.with(function() KEYS.force = nil end, u.scripts.click, u, 1)
+  if u.props.item == '' then u:call('set', item, 1, stats)
+  elseif u.props.item == item then u:call('incr', 1, item) end
+end
+local function anyDown(id) local k1, k2 = ACT.keys(id) return tokenDown(k1) or tokenDown(k2) end
+KEYS.anyDown = anyDown
+local function hotbar(step)
+  return function()
+    local p = game.g.player
+    if game.g.game_state ~= 'GAME' or game.g.paused or not p or (game.g.console or '') ~= '' then return false end
+    local h = (p.props.highlighted or 1) + step
+    if h > 10 then h = 1 elseif h < 1 then h = 10 end
+    p.props.highlighted = h
+    return true
+  end
+end
+
 -- Core's actions: [ACT id] = function(token) that acts and returns true, or
 -- returns false when it can't act now (the press goes on to the next action)
 KEYS.ACTS = {
@@ -1495,7 +1552,66 @@ KEYS.ACTS = {
   -- held: the game respawns after a few ticks of it held (input.held)
   respawn = function() return playing() end,
   book1 = book(1), book2 = book(2), book3 = book(3), book4 = book(4),
+  -- (step 4) the interface actions
+  -- Select on a slot is the game's own left click; with Quick Move All But
+  -- One held it moves all but one
+  pickup = function()
+    local u = hoveredSlot()
+    if not u or not anyDown('quickmoveall') then return false end
+    quickMoveAllButOne(u)
+    return true
+  end,
+  pickhalf = function()
+    local u = hoveredSlot()
+    if not u then return false end
+    slotClick(u, 2, true)
+    return true
+  end,
+  sort = function()
+    local u = hoveredSlot()
+    if not u or u.props.item ~= '' then return false end
+    slotClick(u, 3)
+    return true
+  end,
+  gather = function()
+    local u = hoveredSlot()
+    if not u or u.props.item == '' then return false end
+    slotClick(u, 3)
+    return true
+  end,
+  useitem = function()
+    local u = hoveredSlot()
+    if not u or not isPocket(u.props.item) then return false end
+    game.ui.openBindex(u)
+    return true
+  end,
+  clearpick = function()
+    local u = game.g.highlighted_ui
+    if not u or u.type ~= 'pick' or not u.scripts or not u.scripts.click then return false end
+    u.scripts.click(u, 2)
+    return true
+  end,
+  menuhelp = function()
+    local m = game.g.highlighted_menu
+    local b = m and m.help_button
+    if not b or not b.scripts or not b.scripts.click then return false end
+    b.scripts.click(b)
+    return true
+  end,
+  hotbarl = hotbar(-1), hotbarr = hotbar(1),
 }
+
+-- (step 4) a mouse press over a slot or a pick: the interface actions decide.
+-- Right / middle / extra buttons never reach the game's own slot code (the
+-- game's right click opened backpacks, its middle click gathered); the left
+-- one does unless an action took it. True when the press is used up
+function KEYS.slotPress(btn)
+  local u = game.g.highlighted_ui
+  if PAD.busy or game.g.game_state ~= 'GAME' or game.g.paused or not u then return false end
+  if u.type ~= 'slot' and not (u.type == 'pick' and btn ~= 1) then return false end
+  local acted = KEYS.dispatch('mouse' .. tostring(btn))
+  return acted or btn ~= 1
+end
 
 -- the game's input table follows ACT for the actions Core runs: their main
 -- key (shown and edited by the game's own Keybinds buttons until step 6: an
@@ -1625,6 +1741,11 @@ local function patchEvents()
     -- engine still clicks the menus' buttons after this
     if mtype == 'pressed' and PAUSE.worldBlocked() then
       tn.highlighted.obj = nil
+      return nil
+    end
+    -- slots (and picks): the interface actions on this button
+    if btn and mtype == 'pressed' and KEYS.slotPress(btn) then
+      blockEngineClick()
       return nil
     end
     -- Core's actions on a mouse button (the left one is the locked Select);
@@ -2366,6 +2487,19 @@ function KEYS.load()
   end
   patchInput()
   patchEvents()
+  -- the wheel moves the hotbar (the game's, with its Hotbar Scroll setting)
+  -- only while it is one of Hotbar Left / Right's binds
+  local orig_scroll = game.event.scroll
+  if orig_scroll then
+    game.event.scroll = function(...)
+      local p = game.g.player
+      if game.g.gamepad or game.g.book ~= nil or not p or ACT.isKey('hotbarl', 'wheel') or ACT.isKey('hotbarr', 'wheel') then
+        return orig_scroll(...)
+      end
+      local h = p.props.highlighted
+      return U.with(function() p.props.highlighted = h end, orig_scroll, ...)
+    end
+  end
   -- the books open from Core's actions (and the book bar / gamepad, which
   -- name the book), never from the game's own key check
   local open_books = game.ui.openBooks
@@ -3683,6 +3817,8 @@ local function patchTooltip()
       game.g.joystick = PAD.noTriggers(real)
       if a11y and expand then a11y.expand_tooltips = true end
     end
+    -- keyboard: the game expands while SHIFT is held: Expand Tooltips' keys
+    KEYS.in_tooltip = true
     local ui = game.g.highlighted_ui
     if ui and ui.type == 'slot' and ui.props and ui.props.item and ui.props.item ~= '' then
       local def = game.g.dictionary[ui.props.item]
@@ -3693,6 +3829,7 @@ local function patchTooltip()
     end
     return U.with(function()
       game.g.joystick = real
+      KEYS.in_tooltip = nil
       if a11y then a11y.expand_tooltips = was_expand end
     end, orig, ...)
   end
