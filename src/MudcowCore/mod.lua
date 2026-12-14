@@ -1,5 +1,7 @@
 -- Mudcow Core: the hub of the Mudcow mods. Sections, in file order:
 --
+--   ACT       every input action: group, defaults, binds (the controls
+--             rewrite, step 1: nothing reads it yet)
 --   PAD       gamepad: automatic input switching, every gamepad job bindable on
 --             its own, lily pad stones on the d-pad, right stick aiming
 --   KEYS      second keybinds (keyboard / mouse), Ribbit, Tongue, Quickstack,
@@ -371,6 +373,187 @@ function GLYPH.slot(kind, token, rx, y, opts)
 end
 
 end -- GLYPH
+
+
+----------------------------------------------------------------------------
+-- ACT: every input action (her controls plan, docs/IDEAS.md "Controls
+-- redesign"): its group, defaults and binds. Step 1 of the rewrite: the
+-- table and its binds file only, nothing reads it yet.
+--   group: 'menu' | 'gameplay' | 'interface' (priority: menu, then gameplay,
+--          except interface first while an interface is hovered / focused;
+--          the first action that can act takes the press)
+--   sub:   the Keybinds / Gamepad subtab it shows in
+--   key:   two keyboard / mouse binds ('' = none); pad: one gamepad button
+--   locked: never rebindable; hold: acts while held
+-- Tokens: keys by LÖVE name ('e', 'lshift'), mouse buttons 'mouse1'.., the
+-- wheel 'wheelup' / 'wheeldown', gamepad buttons by LÖVE name ('a',
+-- 'leftshoulder', 'triggerleft'), the sticks 'leftstick' / 'rightstick'
+----------------------------------------------------------------------------
+local ACT = {}
+do
+
+ACT.FILE = 'mudcow_binds.json'   -- new file: old dual_binds / gamepad_binds aren't read (her call: reset to the new defaults)
+ACT.GROUPS = { 'menu', 'gameplay', 'interface' }
+
+local function a(id, group, sub, label, key1, key2, pad, extra)
+  local t = { id = id, group = group, sub = sub, label = label, key = { key1 or '', key2 or '' }, pad = pad or '' }
+  for k, v in pairs(extra or {}) do t[k] = v end
+  return t
+end
+local LOCKED, HOLD = { locked = true }, { hold = true }
+
+ACT.LIST = {
+  -- locked (shown, never rebound)
+  a('pause', 'menu', 'general', 'Pause / Close Menu', 'escape', '', 'back', LOCKED),
+  a('select', 'menu', 'general', 'Select', 'mouse1', '', 'a', LOCKED),
+  a('up', 'gameplay', 'gameplay', 'Move Up', 'w', '', 'leftstick_up', LOCKED),
+  a('down', 'gameplay', 'gameplay', 'Move Down', 's', '', 'leftstick_down', LOCKED),
+  a('left', 'gameplay', 'gameplay', 'Move Left', 'a', '', 'leftstick_left', LOCKED),
+  a('right', 'gameplay', 'gameplay', 'Move Right', 'd', '', 'leftstick_right', LOCKED),
+  a('aim', 'gameplay', 'gameplay', 'Target Direction', 'mouse', '', 'rightstick_aim', LOCKED),
+  -- menu
+  a('back', 'menu', 'general', 'Menu Back', 'q', '', 'b'),
+  a('proceed', 'menu', 'general', 'Menu Proceed', 'e', '', 'x'),
+  a('tabprev', 'menu', 'general', 'Previous Tab', '', '', 'leftshoulder'),
+  a('tabnext', 'menu', 'general', 'Next Tab', '', '', 'rightshoulder'),
+  a('subprev', 'menu', 'general', 'Previous Subtab', '', '', 'triggerleft'),
+  a('subnext', 'menu', 'general', 'Next Subtab', '', '', 'triggerright'),
+  -- gameplay
+  a('interact', 'gameplay', 'gameplay', 'Interact / Use', 'e', '', 'a'),
+  a('snap', 'gameplay', 'gameplay', 'Snap To Grid', 'lshift', '', 'triggerleft', HOLD),
+  a('ribbit', 'gameplay', 'gameplay', 'Ribbit', 'r', '', 'rightstick'),
+  a('tongue', 'gameplay', 'gameplay', 'Tongue', 'f', 'mouse2', 'x'),
+  a('hop', 'gameplay', 'gameplay', 'Hop', 'space', '', 'b'),
+  a('quickstack', 'gameplay', 'gameplay', 'Quickstack', 'q', 'mouse3', 'y'),
+  a('inventory', 'gameplay', 'gameplay', 'Inventory', 'b', '', 'start'),
+  a('respawn', 'gameplay', 'gameplay', 'Respawn', 'z', '', 'leftstick'),
+  a('book1', 'gameplay', 'gameplay', 'Book 1', 'g', '', 'dpup'),
+  a('book2', 'gameplay', 'gameplay', 'Book 2', 'n', '', 'dpleft'),
+  a('book3', 'gameplay', 'gameplay', 'Book 3', 'j', '', 'dpright'),
+  a('book4', 'gameplay', 'gameplay', 'Book 4', 'm', '', 'dpdown'),
+  a('focusbooks', 'gameplay', 'gameplay', 'Focus Book Bar', '', '', 'triggerright', HOLD),
+  a('photo', 'gameplay', 'gameplay', 'Photo Mode', 'f1', '', ''),
+  -- interface
+  a('target', 'interface', 'interface', 'Set Target Menu', 't', '', ''),
+  a('hotbarl', 'interface', 'interface', 'Hotbar Left', 'wheelup', '', 'leftshoulder'),
+  a('hotbarr', 'interface', 'interface', 'Hotbar Right', 'wheeldown', '', 'rightshoulder'),
+  a('quickmove', 'interface', 'interface', 'Quick Move', 'lshift', '', 'triggerleft', HOLD),
+  a('quickmoveall', 'interface', 'interface', 'Quick Move All But One', 'lctrl', '', 'triggerright', HOLD),
+  a('pickup', 'interface', 'interface', 'Pick Up Stack', 'mouse1', '', 'a', LOCKED),
+  a('pickhalf', 'interface', 'interface', 'Pick Up Half / Place One', 'mouse2', '', 'x'),
+  a('sort', 'interface', 'interface', 'Sort', 'mouse3', '', 'y'),
+  a('gather', 'interface', 'interface', 'Gather', '', '', ''),
+  a('useitem', 'interface', 'interface', 'Use Inventory Item', 'mouse3', '', 'y'),
+  a('trash', 'interface', 'interface', 'Trash Item', 'delete', '', 'rightstick'),
+  a('clearpick', 'interface', 'interface', 'Clear Choice', '', '', 'x'),
+  a('menuhelp', 'interface', 'interface', 'Menu Help', '', '', 'leftstick'),
+  a('tooltips', 'interface', 'interface', 'Expand Tooltips', 'lshift', '', 'triggerleft', HOLD),
+}
+-- hotbar slots 1-10: locked to 1-9, 0
+for i = 1, 10 do
+  table.insert(ACT.LIST, a('slot' .. i, 'interface', 'interface', 'Hotbar Slot ' .. i, tostring(i % 10), '', '', LOCKED))
+end
+
+ACT.BY = {}
+for i, t in ipairs(ACT.LIST) do t.order = i ACT.BY[t.id] = t end
+
+-- the player's changes: [id] = { key1 =, key2 =, pad = }, only what
+-- differs from the defaults ('' = unbound on purpose)
+ACT.binds = {}
+
+local function stored(id) return ACT.binds[id] end
+
+-- an action's keyboard binds (k1, k2) and its gamepad button
+function ACT.keys(id)
+  local t = ACT.BY[id]
+  if not t then return '', '' end
+  local s = stored(id) or {}
+  return s.key1 or t.key[1], s.key2 or t.key[2]
+end
+function ACT.pad(id)
+  local t = ACT.BY[id]
+  if not t then return '' end
+  local s = stored(id)
+  return (s and s.pad) or t.pad
+end
+
+local function tidy(id)
+  local s, t = ACT.binds[id], ACT.BY[id]
+  if not s then return end
+  if s.key1 == t.key[1] then s.key1 = nil end
+  if s.key2 == t.key[2] then s.key2 = nil end
+  if s.pad == t.pad then s.pad = nil end
+  if next(s) == nil then ACT.binds[id] = nil end
+end
+
+function ACT.save() mod.save(ACT.binds, ACT.FILE) end
+
+-- bind keyboard slot n (1 or 2) to token (nil = its default, '' = none);
+-- locked actions are never changed. Returns true if it was set
+function ACT.setKey(id, n, token)
+  local t = ACT.BY[id]
+  if not t or t.locked or (n ~= 1 and n ~= 2) then return false end
+  ACT.binds[id] = ACT.binds[id] or {}
+  ACT.binds[id]['key' .. n] = token == nil and t.key[n] or token
+  tidy(id)
+  ACT.save()
+  return true
+end
+function ACT.setPad(id, button)
+  local t = ACT.BY[id]
+  if not t or t.locked then return false end
+  ACT.binds[id] = ACT.binds[id] or {}
+  ACT.binds[id].pad = button == nil and t.pad or button
+  tidy(id)
+  ACT.save()
+  return true
+end
+-- back to the defaults: one action, or every one
+function ACT.reset(id)
+  if id then ACT.binds[id] = nil else ACT.binds = {} end
+  ACT.save()
+end
+
+-- the actions a token is bound to, in priority order: menu first, then
+-- gameplay and interface (interface first when hovered = true), then table
+-- order. kind 'key' = keyboard / mouse, 'pad' = gamepad
+local RANK = { menu = 1, gameplay = 2, interface = 3 }
+local RANK_HOVER = { menu = 1, interface = 2, gameplay = 3 }
+function ACT.boundTo(kind, token, hovered)
+  local out = {}
+  if token == nil or token == '' then return out end
+  for _, t in ipairs(ACT.LIST) do
+    local hit
+    if kind == 'pad' then hit = ACT.pad(t.id) == token
+    else local k1, k2 = ACT.keys(t.id) hit = k1 == token or k2 == token end
+    if hit then table.insert(out, t) end
+  end
+  local rank = hovered and RANK_HOVER or RANK
+  table.sort(out, function(x, y)
+    if rank[x.group] ~= rank[y.group] then return rank[x.group] < rank[y.group] end
+    return x.order < y.order
+  end)
+  return out
+end
+
+function ACT.load()
+  ACT.binds = {}
+  local d = mod.load(ACT.FILE)
+  if type(d) ~= 'table' then return end
+  for id, s in pairs(d) do
+    local t = ACT.BY[id]
+    if t and not t.locked and type(s) == 'table' then
+      local b = {}
+      for _, f in ipairs({ 'key1', 'key2', 'pad' }) do
+        if type(s[f]) == 'string' then b[f] = s[f] end
+      end
+      ACT.binds[id] = b
+      tidy(id)
+    end
+  end
+end
+
+end -- ACT
 
 
 ----------------------------------------------------------------------------
@@ -4361,6 +4544,7 @@ M.load = function(id)
   }
   MODMENU.registry()[(tostring(id):gsub('^mods/', ''))] = U.core_entry
   U.loadSprites(id)
+  ACT.load()
   KEYS.load()
   MODMENU.load()
   PAUSE.load()
@@ -4370,9 +4554,10 @@ M.load = function(id)
   return true
 end
 
--- for the tests: wait for a gamepad button for a job, a job's button, a
+-- for the tests: the action table (ACT), wait for a gamepad button for a job, a job's button, a
 -- button's glyph sprite, set a job's button (nil = its default), pick a
 -- Keybinds subtab
+M.act = ACT
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end

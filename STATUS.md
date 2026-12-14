@@ -38,6 +38,7 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - Optional: a `C:\Mudcow` folder junction so Mudloader's file picker reaches `src/` quickly (`mklink /J C:\Mudcow "<repo>\src"`); she hasn't decided.
 
 ## Handoff notes
+- 2026-12-14 (Claude Code): controls rewrite step 1 built: new `ACT` section in Core (every action from her plan in docs/IDEAS.md with group, subtab, two keyboard binds + one gamepad button, locked / hold flags; `ACT.keys/pad/setKey/setPad/reset/boundTo/load`), binds file `mudcow_binds.json` (old dual_binds / gamepad_binds not read: reset to new defaults). Nothing reads it yet, so no change in game. Tests: tests/test_actions.lua. Next: step 2, the dispatcher + Core's own actions.
 
 - 2026-12-11 (chat): Created `STATUS.md` and `docs/IDEAS.md`; moved the plans section out of `CLAUDE.md` into `docs/IDEAS.md` and added the "Two Claudes, one repo" section. Reviewed MudcowQoL: four features, ready for v1 as is.
 - 2026-12-11 (Code): Core fixes a vanilla Modding-menu bug: off-screen mod cards stole hover from Back. Needs an in-game check. Game source is at `D:\Steam\steamapps\common\Mudborne\Mudborne\` (noted in CLAUDE.md).
