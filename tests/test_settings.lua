@@ -409,8 +409,8 @@ G.mudcow.settings.TestMod = { title = 'T', cfg = { fast = false }, file = 'mudco
   items = { { key = 'fast', label = 'Fast thing', type = 'toggle', tab = 'gameplay', tip = 'Makes things fast.' } } }
 Q.step(0.01)
 local mb = live('mudcow_set_btn', SM)
-assert(#mb == 13, 'mod row not added: ' .. #mb)   -- 4 scroll + 4 a11y + Core's fill priority (1) and refill (2) + this one (2)
-mb[12].scripts.click()
+assert(#mb == 15, 'mod row not added: ' .. #mb)   -- 4 scroll + 4 a11y + Core's fill priority (1), refill (2), auto target (2) + this one (2)
+mb[14].scripts.click()
 assert(G.mudcow.settings.TestMod.cfg.fast == true and H.store['mudcow_settings_TestMod.json'].fast == true, 'mod row not saved')
 -- other mods add tabs
 G.mudcow.settings_tabs.TestTab = { title = 'Test Tab', icon = 'log' }
@@ -492,9 +492,12 @@ game.event.key('escape')
 love.keyboard.isDown = oid
 assert(not SM.is_open and menu.is_open, 'Escape did not return to the Modding menu')
 pn.items[1].label = old_label
--- Core's wrench keeps only the settings without a tab
+-- Core's wrench keeps only the settings without a tab, and Auto Target (in both)
 gearOf('MudcowCore').scripts.click()
-assert(#live('mudcow_set_help', SM) == 2, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
+assert(#live('mudcow_set_help', SM) == 3, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
+live('mudcow_set_btn', SM)[6].scripts.click()   -- Auto Target: cross
+assert(H.store['mudcow_settings_MudcowCore.json'].auto_target == false, 'Auto Target not set from the wrench')
+live('mudcow_set_btn', SM)[5].scripts.click()   -- and back on
 local back1 = nil
 for _, x in ipairs(made_btns) do if x.type == 'mudcow_set_back' then back1 = x end end
 back1.scripts.click()

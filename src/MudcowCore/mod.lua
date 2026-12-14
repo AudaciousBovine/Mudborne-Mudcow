@@ -591,6 +591,8 @@ local function aimTarget(px, py, sx, sy)
     if (o.oid:find('decor') == 1 and o.oid ~= 'decor289' and o.oid ~= 'decor299' and o.oid ~= 'decor300'
       and o.oid ~= 'decor301' and o.oid ~= 'decor302' and o.oid ~= 'decor306' and o.oid ~= 'decor313') or o.oid:find('plants') then return end
     if o.oid:find('stepstone') or not o.bbox then return end
+    -- inside, only things in the frog's own room (as the game's hover)
+    if p.props.is_inside and (o.props.room == nil or o.props.room.props.rid ~= p.props.rid) then return end
     if p.props.onpad and o ~= game.g.centralpad then return end
     if eq:find('net') and (o.class == 'MENUOBJ' or o.oid:find('seat')) then return end
     local d = game.g.dictionary[o.oid]
@@ -608,6 +610,7 @@ local function aimTarget(px, py, sx, sy)
   end)
   return best
 end
+PAD.aimTarget, PAD.placing = aimTarget, placing   -- Interact's auto target (KEYS) uses them too
 function PAD.aimStick(real)
   local p = game.g.player
   if not p or game.g.game_state ~= 'GAME' or PAD.menuCtx() then return end
@@ -876,6 +879,7 @@ local core_cfg = {
   hud_key = 'f1',            -- toggles the game's photo mode ('' = off)
   inv_first = true,          -- new items fill the inventory before the hotbar
   auto_refill = true,        -- a used-up hotbar slot is refilled from the inventory
+  auto_target = true,        -- keyboard: Interact acts on the nearest thing towards the mouse
 }
 
 -- the game's own photo mode (the /photo dev command): hides the HUD, cursor,
@@ -964,6 +968,7 @@ local DATA_FILE = 'dual_binds.json'
 local TONGUE_DEFAULT = 'mouse2'   -- right click, the game's own tongue button
 local PROCEED_DEFAULT = 'e'       -- Proceed (her default; Inventory's default becomes B)
 local BACK_DEFAULT = 'escape'     -- Back (its own action, apart from Close Menu/s: her call)
+local INTERACT_DEFAULT = 'e'      -- Interact (her default, like the gamepad's A)
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -996,6 +1001,8 @@ local function backMain()
 end
 local function isBackKey(k) return k ~= nil and (k == backMain() or k == binds.BACK) end
 local function isProceedKey(k) return k ~= nil and (k == proceedMain() or k == binds.PROCEED) end
+local function interactMain() return binds.INTERACT_MAIN or INTERACT_DEFAULT end
+local function isInteractKey(k) return k ~= nil and k ~= '' and (k == interactMain() or k == binds.INTERACT) end
 
 -- Quickstack's main bind: until set, it follows Set Target Menu's key (the
 -- game does both on that key)
@@ -1008,6 +1015,7 @@ local function bindOf(act)
   if act == 'QSTACK_MAIN' then return qstackMain() end
   if act == 'PROCEED_MAIN' then return proceedMain() end
   if act == 'BACK_MAIN' then return backMain() end
+  if act == 'INTERACT_MAIN' then return interactMain() end
   if act == 'PHOTO' then return core_cfg.hud_key end   -- Photo Mode is Core's setting
   return binds[act]
 end
@@ -1146,11 +1154,101 @@ local function gameKeyFor(fn, only, except, ...)
   return U.with(function() KEYS.only, KEYS.except = nil, nil end, CTRL.gameKey, fn, ...)
 end
 
+----------------------------------------------------------------------------
+-- Interact (her design, 2026-12-13): a key that does what the gamepad's A
+-- does, a left click on the target. With Auto Target on (keyboard mode), when
+-- the mouse is over nothing, the target is the nearest thing from the frog
+-- towards the mouse (the right stick's rules, PAD.aimTarget; not while holding
+-- something placed with the mouse). The hovered thing comes first. Only
+-- Interact acts on the auto target: every other press sees what's hovered.
+----------------------------------------------------------------------------
+local IA = { auto = nil, held = nil, aimed = false }
+KEYS.ia = IA
+
+local function tokenDown(t)
+  if t:find('mouse') == 1 then return love.mouse.isDown(tonumber(t:sub(6)) or 0) end
+  local ok, down = pcall(love.keyboard.isDown, t)
+  return ok and down
+end
+
+-- a left press / release as the engine makes them (main._mousepressed isn't
+-- in the mods' sandbox): the game's mouse event, then the hovered object's click
+function IA.mouse(mtype)
+  local rx, ry = tn.mouse.rx, tn.mouse.ry
+  tn.mouse.down[1] = (mtype == 'pressed')
+  game.event.mouse(mtype, rx, ry, 1)
+  if mtype == 'pressed' and tn.highlighted.obj ~= nil then
+    local inst = tn.internals.objs[tn.highlighted.obj]
+    if inst and inst.scripts.click then inst:click(rx, ry, 1) end
+  end
+end
+
+-- out in the world with nothing open
+function IA.inWorld()
+  local g = game.g
+  return g.game_state == 'GAME' and g.player ~= nil and not g.paused and not g.cutscene and g.book == nil
+    and not g.dev_photo_mode and g.highlighted_menu == nil and g.highlighted_ui == nil and not PAD.menuCtx()
+end
+
+-- each step, after the game's hover pick: let go of a held Interact, and find
+-- the auto target (highlighted the game's way)
+function IA.step()
+  local g = game.g
+  if IA.held and not tokenDown(IA.held) then
+    IA.held, IA.aimed = nil, false
+    if not love.mouse.isDown(1) then IA.mouse('released') end
+  end
+  IA.auto = nil
+  if g.gamepad or not core_cfg.auto_target or not g.camera or not IA.inWorld() then return end
+  if g.highlighted_obj ~= nil or (love.mouse.isDown(1) and not IA.held) then return end
+  local p = g.player
+  local eq = p:call('equipped').props.item or ''
+  if PAD.placing(p, eq) then return end
+  local px, py = p.x + 8, p.y + 8
+  local dx, dy = g.mouse.x + g.camera.draw_x - px, g.mouse.y + g.camera.draw_y - py
+  local d = math.sqrt(dx * dx + dy * dy)
+  if d < 1 then return end
+  local o = PAD.aimTarget(px, py, dx / d, dy / d)
+  if o then IA.auto, g.highlighted_obj = o, o end
+end
+
+-- any other press: the auto target isn't the game's highlight
+function IA.hide()
+  if IA.auto and game.g.highlighted_obj == IA.auto then game.g.highlighted_obj = nil end
+end
+
+-- Interact pressed: a left click on the hovered thing, or aimed at the auto target
+function IA.press(token)
+  local g = game.g
+  if IA.held or g.mouse.props.held or not IA.inWorld() then return end
+  local o = IA.auto or g.highlighted_obj
+  if not o then return end
+  IA.held, IA.aimed = token, (o == IA.auto)
+  IA.mouse('pressed')
+  if IA.aimed and o.oid == 'lift' then o:call('click', o) end
+end
+
+-- a left press while Interact holds the auto target (its first press and the
+-- game's retriggers): the cursor is on the target for the call (reach, errors)
+function IA.aimedPress(fn, ...)
+  local g = game.g
+  local o = IA.auto
+  if not o or o.destroyed then return nil end   -- nothing there now: a held Interact does nothing
+  local m, cam = g.mouse, g.camera
+  local ox, oy, prev = m.x, m.y, g.highlighted_obj
+  m.x = math.floor(o.x + o.bbox.l + o.bbox.w / 2 - cam.draw_x)
+  m.y = math.floor(o.y + o.bbox.t + o.bbox.h / 2 - cam.draw_y)
+  g.highlighted_obj = o
+  m:call('error')
+  return U.with(function() m.x, m.y, g.highlighted_obj = ox, oy, prev end, fn, ...)
+end
+
 local function patchEvents()
   -- keys
   local orig_key = game.event.key
   game.event.key = function(k, s, r)
     PAD.keyboard()
+    IA.hide()
     if binding then
       if k == 'escape' then
         binding = nil
@@ -1182,6 +1280,8 @@ local function patchEvents()
     if (k == primaryOf('ESCAPE') or k == binds.ESCAPE) and gameWindowOpen() then
       return gameKeyFor(orig_key, { ESCAPE = true }, nil, k, s, r)
     end
+    -- Interact, then the key goes on (other actions may share it)
+    if isInteractKey(k) then IA.press(k) end
     if coreAction(k, true) then return nil end
     -- every action on this key. The game reads most as held (second binds
     -- count); code that compares the pressed key itself (the books) gets each
@@ -1200,6 +1300,8 @@ local function patchEvents()
   local orig_mouse = game.event.mouse
   game.event.mouse = function(mtype, x, y, btn, ...)
     if mtype == 'pressed' then PAD.keyboard() end
+    if mtype == 'pressed' and btn == 1 and IA.held and IA.aimed then return IA.aimedPress(orig_mouse, mtype, x, y, btn, ...) end
+    if mtype == 'pressed' then IA.hide() end
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the
     -- engine still clicks the menus' buttons after this
@@ -1213,6 +1315,7 @@ local function patchEvents()
       local token = 'mouse' .. tostring(btn)
       if btn >= 3 and isBackKey(token) and KEYS.back() then return nil end
       if btn >= 3 and isProceedKey(token) and KEYS.proceed() then return nil end
+      if btn >= 3 and isInteractKey(token) then IA.press(token) end
       if btn >= 3 and coreAction(token, false) then return nil end
       if btn == 2 and not isTongueKey('mouse2') then
         wrapEat()
@@ -1255,6 +1358,7 @@ local MENU_SLOTS = {
   slot('QSTACK', 134, 'd'), slot('QSTACK_MAIN', 134, 'd', true),
   slot('PROCEED', 134, 'd'), slot('PROCEED_MAIN', 134, 'd', true),
   slot('BACK', 134, 'd'), slot('BACK_MAIN', 134, 'd', true),
+  slot('INTERACT', 134, 'd'), slot('INTERACT_MAIN', 134, 'd', true),
 }
 
 -- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
@@ -1277,10 +1381,11 @@ CTRL = {
     photo = { label = 'mudcow_photo_label', acts = { 'PHOTO' } },
     proceed = { label = 'mudcow_proceed_label', acts = { 'PROCEED', 'PROCEED_MAIN' } },
     back = { label = 'mudcow_back_label', acts = { 'BACK', 'BACK_MAIN' } },
+    interact = { label = 'mudcow_interact_label', acts = { 'INTERACT', 'INTERACT_MAIN' } },
   },
   TABS = {
     { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'back', 'proceed', 'photo' } },
-    { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'ribbit', 'tongue', 'respawn' } },
+    { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'interact', 'ribbit', 'tongue', 'respawn' } },
     { id = 'inventory', title = 'Inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { 'inventory', 'target', 'quickstack', 'shift', 'trash' } },
   },
   tab = 'general',
@@ -1454,6 +1559,7 @@ local function patchControlsMenu()
       binds.QSTACK_MAIN = nil          -- Quickstack follows Set Target Menu again
       binds.PROCEED_MAIN = nil         -- Proceed back to E
       binds.BACK_MAIN = nil            -- Back back to Escape
+      binds.INTERACT_MAIN = nil        -- Interact back to E
       save()
       return res
     end
@@ -1958,6 +2064,7 @@ function KEYS.step(dt)
   patchHelpList()     -- the player is made again when a save loads
   patchBook()
   markBacks()
+  IA.step()
   layoutControlsMenu()
   for k, v in pairs(flash) do
     flash[k] = v - dt
@@ -1985,9 +2092,10 @@ do
 function MODMENU.registry() return U.shared('settings') end
 
 -- a mod's wrench window rows: items with a tab show in the Settings tabs instead
+-- (wrench = true: in both)
 function MODMENU.panelItems(entry)
   local out = {}
-  for _, it in ipairs(entry.items or {}) do if not it.tab then table.insert(out, it) end end
+  for _, it in ipairs(entry.items or {}) do if not it.tab or it.wrench then table.insert(out, it) end end
   return out
 end
 local last_reg_count = -1
@@ -3334,7 +3442,7 @@ do
     mudcow_set_controls = 'Keybinds', mudcow_set_gamepad = 'Gamepad', mudcow_set_a11y = 'Accessibility',
     mudcow_pad_reset = 'Reset Mappings',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
-    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed', mudcow_back_label = 'Back',
+    mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed', mudcow_back_label = 'Back', mudcow_interact_label = 'Interact',
     mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
   }
 
@@ -4192,6 +4300,9 @@ M.load = function(id)
         tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
       { key = 'auto_refill', label = 'Hotbar Auto-Refill', type = 'toggle', tab = 'gameplay',
         tip = 'When a hotbar stack runs out or a tool breaks, the same item moves in from your inventory (the most worn tool first).' },
+      -- in the Gameplay tab and under the wrench (wrench = true)
+      { key = 'auto_target', label = 'Auto Target', type = 'toggle', tab = 'gameplay', wrench = true,
+        tip = 'With the keyboard and mouse: when the mouse is over nothing, the nearest thing from your frog towards the mouse is highlighted, and Interact acts on it. Clicks still act only on what is under the mouse.' },
     },
     changed = function(key)
       if key == 'sell_craftingbench' then SHOP.reload() end

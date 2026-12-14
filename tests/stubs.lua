@@ -57,6 +57,8 @@ tn.util.RGBToLove = function(c) return {c[1]/255,c[2]/255,c[3]/255,c[4]} end
 tn.util.spriteExists = function(id) return tn.internals.sprites[id] ~= nil end
 tn.draw.slice=rec('slice'); tn.draw.text=rec('text'); tn.draw.sprite=rec('sprite'); tn.draw.alpha=rec('alpha')
 tn.highlighted = {}
+tn.mouse = { rx=0, ry=0, down={} }
+tn.util.withObjs = function(fn) for _, o in pairs(tn.internals.objs) do fn(o) end end
 tn.class.input = {}
 tn.class.input.__index = tn.class.input
 tn.class.input.held = function(self, key) local m=self.config[key][self.mode]; return m ~= '' and love.keyboard.isDown(m) end

@@ -103,8 +103,8 @@ print('dual binds ok, store:', H.store['dual_binds.json'].UP)
 D.step(1)
 
 -- Ribbit: the game's own rebind button for SPACE, under Respawn
-assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 54, 'ribbit remap missing / not on its subtab row')
-assert(respawn.visible and respawn.oy == 90, 'respawn not placed on the Gameplay subtab')
+assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 72, 'ribbit remap missing / not on its subtab row')
+assert(respawn.visible and respawn.oy == 108, 'respawn not placed on the Gameplay subtab')
 D.setControlsTab('general'); D.step(0.01)
 assert(not respawn.visible and not remaps_made[1].visible, 'Gameplay keys shown on the General subtab')
 D.setControlsTab('gameplay'); D.step(0.01)
@@ -161,7 +161,7 @@ assert(H.store['dual_binds.json'].QSTACK == nil, 'quickstack second bind not cle
 D.setControlsTab('gameplay')
 -- Tongue: rebind the main bind (first column) to F; right click shows as the
 -- mouse icon in the small one-letter slot
-G.mouse.x, G.mouse.y = 100+173+3, 50+72+3
+G.mouse.x, G.mouse.y = 100+173+3, 50+90+3
 game.event.mouse('pressed',0,0,1); game.event.key('f')
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'f', 'tongue main not bound')
 -- mouse buttons show as icons: left / right / 4 / 5 in the small slot,
@@ -178,7 +178,7 @@ do
   end
   -- bind the Tongue's second slot to mouse 7 (an extra button while binding);
   -- empty, it takes the first column's shape (F: small)
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,7)
   assert(H.store['dual_binds.json'].TONGUE == 'mouse7', 'mouse 7 not bound')
@@ -200,20 +200,20 @@ do
   end
   local with_glyph = slots_drawn()
   local saved7 = H.store['dual_binds.json'].TONGUE
-  G.mouse.x, G.mouse.y = 100+243, 50+72+3
+  G.mouse.x, G.mouse.y = 100+243, 50+90+3
   game.event.mouse('pressed',0,0,1); game.event.key('delete')
   local without = slots_drawn()
   assert(without == with_glyph + 1, 'glyph drawn inside a slot (' .. with_glyph .. ' vs ' .. without .. ')')
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3   -- put mouse 7 back (empty slot is small now)
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3   -- put mouse 7 back (empty slot is small now)
   game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,7)
   assert(H.store['dual_binds.json'].TONGUE == saved7, 'mouse 7 not put back')
   -- mouse 4 gets its own icon
-  G.mouse.x, G.mouse.y = 100+243, 50+72+3
+  G.mouse.x, G.mouse.y = 100+243, 50+90+3
   game.event.mouse('pressed',0,0,1)
   game.event.mouse('pressed',0,0,4)
   capture(function() cm.scripts.draw(cm, 100, 50, false) end)
   assert(drawn_spr['sp_mudcow_mouse_4'] or drawn_spr['sp_mudcow_mouse_4_hover'], 'mouse 4 icon not drawn')
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3
+  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3
   game.event.mouse('pressed',0,0,2)     -- right click clears it
 end
 -- Photo Mode (Core's setting) has its own row on the General subtab, first column
@@ -270,7 +270,7 @@ game.event.mouse('pressed',0,0,2)
 assert(eats == 1, 'right click still ate after rebinding')
 -- second column: rebinding with a right click gives the Tongue right click back
 cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+72+3   -- empty: same shape as 'F' (small)
+G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3   -- empty: same shape as 'F' (small)
 game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,2)
 assert(H.store['dual_binds.json'].TONGUE == 'mouse2', 'tongue second bind not right click')
 cm.is_open=false; G.game_state='GAME'
@@ -278,7 +278,7 @@ game.event.mouse('pressed',0,0,2)
 assert(eats == 2, 'right click should eat again')
 -- a mouse button 4 bind eats too
 cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+3, 50+72+3     -- 'F' is one character: small slot
+G.mouse.x, G.mouse.y = 100+173+3, 50+90+3     -- 'F' is one character: small slot
 game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,4)
 assert(H.store['dual_binds.json'].TONGUE_MAIN == 'mouse4')
 cm.is_open=false; G.game_state='GAME'; game.event.mouse('pressed',0,0,4)

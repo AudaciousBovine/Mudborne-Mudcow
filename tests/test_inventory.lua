@@ -38,7 +38,8 @@ local function slot(index)
 end
 local pmenu = { slots = {} }
 for i = 1, 30 do pmenu.slots[i] = slot(i) end
-G.player = { menu = pmenu, props = {} }
+G.player = { menu = pmenu, props = {}, x = 0, y = 0,
+  call = function(self, n) if n == 'equipped' then return { props = { item = '' } } end end }
 local S = pmenu.slots
 
 -- the game's addSlot, cut down: top up matching stacks, then the first free slot
