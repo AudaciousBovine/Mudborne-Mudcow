@@ -264,14 +264,22 @@ assert(not C.modding.is_open, 'Modding Back did not return')
 G.player.menu.open_ = false
 esc()
 assert(not G.paused and G.player.menu.open_, 'Escape did not resume')
--- Back is its own action (her call): moved to Backspace, Escape (Close
--- Menu/s) no longer resumes, Backspace does
+-- Back is its own action (her call): moved to Backspace, Backspace resumes;
+-- Escape (Close Menu/s) while paused closes every menu and resumes too (the
+-- game's own Escape left it paused with no menu and no HUD)
 Q.setKeyBind('BACK_MAIN', 'backspace')
 game.world.pauseGame()
-esc()
-assert(G.paused, 'Escape still Back after Back moved')
 game.event.key('backspace')
 assert(not G.paused, 'Backspace (Back) did not resume')
+game.world.pauseGame()
+pbtn('ui_menu_settings').scripts.click()
+Q.step(0.01)
+esc()
+assert(not G.paused and not C.settings.is_open, 'Close Menu/s did not close Settings and resume')
+-- safety net: paused with no menu open resumes
+G.paused = true
+Q.step(0.01)
+assert(not G.paused, 'stuck paused with no menu')
 Q.setKeyBind('BACK_MAIN', nil)
 -- the game's own column takes a key already in use (any key may do several things)
 G.input.config.INVENTORY = G.input.config.INVENTORY or { 'e', 'start' }

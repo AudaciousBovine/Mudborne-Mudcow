@@ -1276,6 +1276,14 @@ local function patchEvents()
       U.setPhotoMode(false)
       return nil
     end
+    -- Close Menu/s while paused (the pause menu or a system menu from it):
+    -- close them all and resume. The game's own Escape there closed the menu
+    -- under the mouse and left the game paused with no menu and no HUD
+    if (k == primaryOf('ESCAPE') or k == binds.ESCAPE) and game.g.game_state == 'GAME' and game.g.paused then
+      game.g.audio:call('play', 'click')
+      PAUSE.closeAll()
+      return nil
+    end
     -- Close Menu/s with a game window open: only it
     if (k == primaryOf('ESCAPE') or k == binds.ESCAPE) and gameWindowOpen() then
       return gameKeyFor(orig_key, { ESCAPE = true }, nil, k, s, r)
@@ -3235,6 +3243,28 @@ function PAUSE.resume()
   game.g.highlighted_ui = nil
 end
 
+-- the system menus that can be open while paused in game
+local SYSTEM_MENUS = { 'settings', 'a11y', 'controls', 'achievements', 'modding' }
+local function anyPauseMenuOpen()
+  if PAUSE.menu and PAUSE.menu.is_open then return true end
+  if SET.isOpen and SET.isOpen() then return true end
+  local c = game.g.controller and game.g.controller.props
+  for _, name in ipairs(SYSTEM_MENUS) do
+    if c and c[name] and c[name].is_open then return true end
+  end
+  return false
+end
+
+-- close every menu opened from the pause menu, and resume
+function PAUSE.closeAll()
+  if SET.close then SET.close() end
+  local c = game.g.controller and game.g.controller.props
+  for _, name in ipairs(SYSTEM_MENUS) do
+    if c and c[name] and c[name].is_open then c[name]:close() end
+  end
+  PAUSE.resume()
+end
+
 -- five buttons 21 apart, each 18 tall (13 slice + 5): 102 px, centred on screen
 local PAUSE_H = 4 * 21 + 18
 local function pausePos()
@@ -3359,6 +3389,10 @@ local function stepPause()
   if not PAUSE.menu then return end
   -- left the game (Save & Quit) or unpaused some other way (gamepad)
   if PAUSE.menu.is_open and (game.g.game_state ~= 'GAME' or not game.g.paused) then PAUSE.menu:close() end
+  -- safety net: paused in game with no menu open (nothing could unpause it)
+  if game.g.game_state == 'GAME' and game.g.paused and not game.g.game_savequit and not anyPauseMenuOpen() then
+    PAUSE.resume()
+  end
   local rx, ry = pausePos()
   if PAUSE.menu.rel_x ~= rx or PAUSE.menu.rel_y ~= ry then PAUSE.menu:relative(rx, ry) end
 end
@@ -3994,6 +4028,19 @@ do
     placeSettings()
     set_menu:open()
   end
+
+  -- close Core's Settings window (and the Keybinds window) without going anywhere
+  SET.close = function()
+    set_key_wait, set_mod = nil, nil
+    PAD.wait = nil
+    if set_menu and set_menu.is_open then set_menu:close() end
+    local c = game.g.controller and game.g.controller.props
+    if c and c.controls and c.controls.is_open then
+      c.controls:close()
+      CTRL.cancelRebind()
+    end
+  end
+  SET.isOpen = function() return set_menu ~= nil and set_menu.is_open end
 
   leaveSettings = function()
     local c = game.g.controller.props
