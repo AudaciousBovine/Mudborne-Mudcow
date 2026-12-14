@@ -159,7 +159,7 @@ Decisions and ideas from planning sessions. Stable facts live in `CLAUDE.md`; cu
 
 Her whole new control scheme, planned action by action. Nothing here is built yet. Where a default differs from today's, the new one is the default.
 
-**Priority rule:** if an interface is hovered (a menu or slot under the cursor / gamepad highlight), interface actions come first; if not, gameplay actions come first. Menu actions always come first, and they swallow the press **only when they act** (e.g. Proceed only when the window has a Proceed button). So one key can hold a menu action and a gameplay action (Q = Menu Back in a menu, Quickstack in the world).
+**Priority rule: Menu > Gameplay > Interface, except that Interface comes before Gameplay while an interface is hovered / focused** (a menu or slot under the cursor or the gamepad highlight). Menu actions always come first, and they swallow the press **only when they act** (e.g. Proceed only when the window has a Proceed button). So one key can hold a menu action and a gameplay action (Q = Menu Back in a menu, Quickstack in the world).
 
 ### Locked (never rebindable)
 
