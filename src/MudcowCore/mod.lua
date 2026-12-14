@@ -1160,7 +1160,21 @@ local DATA_FILE = 'dual_binds.json'
 -- window's slots for them read and write ACT's binds (1 = main, 2 = second)
 local SLOT_ACT = { TONGUE_MAIN = { 'tongue', 1 }, TONGUE = { 'tongue', 2 }, PROCEED_MAIN = { 'proceed', 1 },
   PROCEED = { 'proceed', 2 }, BACK_MAIN = { 'back', 1 }, BACK = { 'back', 2 }, INTERACT_MAIN = { 'interact', 1 },
-  INTERACT = { 'interact', 2 }, QSTACK_MAIN = { 'quickstack', 1 }, QSTACK = { 'quickstack', 2 }, PHOTO = { 'photo', 1 } }
+  INTERACT = { 'interact', 2 }, QSTACK_MAIN = { 'quickstack', 1 }, QSTACK = { 'quickstack', 2 }, PHOTO = { 'photo', 1 },
+  -- (step 3) the game's actions Core runs: their second column is ACT's second bind
+  INVENTORY = { 'inventory', 2 }, TARGET = { 'target', 2 }, RESPAWN = { 'respawn', 2 }, BOOK1 = { 'book1', 2 },
+  BOOK2 = { 'book2', 2 }, BOOK3 = { 'book3', 2 }, BOOK4 = { 'book4', 2 }, SHIFT = { 'snap', 2 },
+  TRASH = { 'trash', 2 }, SPACE = { 'ribbit', 2 } }
+-- the game's actions Core runs itself (controls rewrite step 3): [game
+-- action] = ACT id. Their main key in the game's input table follows ACT's
+-- (the game's own Keybinds buttons still edit it, until step 6); the game
+-- never acts on them by itself: Core hands it the action (runGame) when the
+-- dispatcher picks it. Movement, Escape and the arrows stay the game's.
+local GAME_ACT = { INVENTORY = 'inventory', TARGET = 'target', RESPAWN = 'respawn', BOOK1 = 'book1', BOOK2 = 'book2',
+  BOOK3 = 'book3', BOOK4 = 'book4', SHIFT = 'snap', TRASH = 'trash', SPACE = 'ribbit' }
+-- held between key presses (keyboard): Respawn (held to respawn) and SHIFT
+-- (Snap To Grid; Quick Move until step 4)
+local GAME_HELD = { RESPAWN = { 'respawn' }, SHIFT = { 'snap', 'quickmove' } }
 local RESERVED = { escape = true, ['/'] = true }
 
 local binds = {}          -- [ACTION] = 'key' or 'mouseN'
@@ -1254,11 +1268,31 @@ end
 
 local orig_held = nil
 
+-- is a key / mouse button down ('' and the wheel never are)
+local function tokenDown(t)
+  if t == nil or t == '' then return false end
+  if t:find('mouse') == 1 then return love.mouse.isDown(tonumber(t:sub(6)) or 0) end
+  local ok, down = pcall(love.keyboard.isDown, t)
+  return ok and down
+end
+KEYS.tokenDown = tokenDown
+
 local function patchInput()
   orig_held = tn.class.input.held
   tn.class.input.held = function(self, key)
+    -- an action Core hands the game (runGame) counts as held for that call
+    if self == game.g.input and KEYS.force and KEYS.force[key] then return true end
     -- while Core passes one key on for some actions only (KEYS.only / except)
     if self == game.g.input and ((KEYS.only and not KEYS.only[key]) or (KEYS.except and KEYS.except[key])) then
+      return false
+    end
+    -- the game's actions Core runs (keyboard): only the held ones, from ACT's
+    -- binds; the others never count by themselves
+    if self == game.g.input and self.mode == 1 and GAME_ACT[key] then
+      for _, id in ipairs(GAME_HELD[key] or {}) do
+        local k1, k2 = ACT.keys(id)
+        if tokenDown(k1) or tokenDown(k2) then return true end
+      end
       return false
     end
     -- a gamepad action on a trigger (e.g. Snap/Transfer bound to RT): the game
@@ -1311,12 +1345,6 @@ end
 ----------------------------------------------------------------------------
 local IA = { auto = nil, held = nil, aimed = false }
 KEYS.ia = IA
-
-local function tokenDown(t)
-  if t:find('mouse') == 1 then return love.mouse.isDown(tonumber(t:sub(6)) or 0) end
-  local ok, down = pcall(love.keyboard.isDown, t)
-  return ok and down
-end
 
 -- a left press / release as the engine makes them (main._mousepressed isn't
 -- in the mods' sandbox): the game's mouse event, then the hovered object's click
@@ -1394,6 +1422,26 @@ local function menuWindowOpen()
   return open
 end
 
+-- hand the game one of its actions (it reads it as held for the call)
+local function runGame(action)
+  KEYS.force = { [action] = true }
+  return U.with(function() KEYS.force = nil end, gameKeyFor, KEYS.orig_key, { [action] = true }, nil,
+    'mudcow_action', 'mudcow_action', false)
+end
+-- out in the game, not paused, no console
+local function playing()
+  local g = game.g
+  return g.game_state == 'GAME' and not g.paused and g.player ~= nil and (g.console or '') == ''
+end
+local function book(n)
+  return function()
+    local p = game.g.player
+    if not playing() or p.props.intro or p.props.dreaming then return false end
+    game.ui.openBooks('book' .. n)
+    return true
+  end
+end
+
 -- Core's actions: [ACT id] = function(token) that acts and returns true, or
 -- returns false when it can't act now (the press goes on to the next action)
 KEYS.ACTS = {
@@ -1420,7 +1468,60 @@ KEYS.ACTS = {
     PAD.togglePhoto()
     return true
   end,
+  -- (step 3) the game's own actions
+  inventory = function()
+    if not playing() then return false end
+    runGame('INVENTORY')
+    return true
+  end,
+  ribbit = function()
+    if not playing() then return false end
+    runGame('SPACE')
+    return true
+  end,
+  -- Set Target Menu: the hovered window becomes where quick moves go
+  target = function()
+    local m = game.g.highlighted_menu
+    if not playing() or m == nil then return false end
+    game.ui.setTarget(m)
+    return true
+  end,
+  trash = function()
+    local u = game.g.highlighted_ui
+    if not playing() or not u or u.type ~= 'slot' or not game.g.player.menu.is_open then return false end
+    runGame('TRASH')
+    return true
+  end,
+  -- held: the game respawns after a few ticks of it held (input.held)
+  respawn = function() return playing() end,
+  book1 = book(1), book2 = book(2), book3 = book(3), book4 = book(4),
 }
+
+-- the game's input table follows ACT for the actions Core runs: their main
+-- key (shown and edited by the game's own Keybinds buttons until step 6: an
+-- edit there goes into ACT). Escape is locked (Pause / Menu Close)
+local synced = {}
+function KEYS.syncConfig()
+  local cfg = game.g.input and game.g.input.config
+  if not cfg or game.g.remap ~= nil then return end
+  for action, id in pairs(GAME_ACT) do
+    local c = cfg[action]
+    if c then
+      local k1 = (ACT.keys(id))
+      if synced[action] ~= nil and c[1] ~= synced[action] then
+        ACT.setKey(id, 1, c[1])
+        k1 = c[1]
+      end
+      c[1], synced[action] = k1, k1
+    end
+  end
+  if cfg.ESCAPE then cfg.ESCAPE[1] = 'escape' end
+end
+function KEYS.resetGameActs()
+  for _, id in pairs(GAME_ACT) do ACT.reset(id) end
+  synced = {}
+  KEYS.syncConfig()
+end
 
 -- the actions on a key / mouse button, in priority order (menu, then gameplay
 -- or interface: interface first while a menu or UI is hovered); the first
@@ -1499,15 +1600,16 @@ local function patchEvents()
     if (k == primaryOf('ESCAPE') or k == binds.ESCAPE) and gameWindowOpen() then
       return gameKeyFor(orig_key, { ESCAPE = true }, nil, k, s, r)
     end
-    -- every action on this key. The game reads most as held (second binds
-    -- count); code that compares the pressed key itself (the books) gets each
-    -- action whose second bind this is as its main key, once each
+    -- the key goes on to the game for its own actions (movement, Escape, the
+    -- arrows, hotbar 1-0); the ones Core runs don't count. A second bind of
+    -- one of its own actions goes on as that action's main key, once each
     local forward, except = {}, {}
+    for action in pairs(GAME_ACT) do except[action] = true end
     for _, act in ipairs(ACTIONS) do
       local p = primaryOf(act)
       if binds[act] == k and p ~= '' and p ~= k then table.insert(forward, act); except[act] = true end
     end
-    local res = gameKeyFor(orig_key, nil, next(except) and except or nil, k, s, r)
+    local res = gameKeyFor(orig_key, nil, except, k, s, r)
     for _, act in ipairs(forward) do gameKeyFor(orig_key, { [act] = true }, nil, primaryOf(act), s, r) end
     return res
   end
@@ -1767,8 +1869,10 @@ local function patchControlsMenu()
     cm.reset.scripts.click = function(...)
       local res = orig_click(...)
       game.world.saveSettings()
-      -- Core's actions back to their defaults too
+      -- Core's actions back to their defaults too (and the game's that Core
+      -- runs: its input table follows them again)
       for _, id in ipairs({ 'tongue', 'quickstack', 'proceed', 'back', 'interact', 'photo' }) do ACT.reset(id) end
+      KEYS.resetGameActs()
       save()
       return res
     end
@@ -2262,12 +2366,22 @@ function KEYS.load()
   end
   patchInput()
   patchEvents()
+  -- the books open from Core's actions (and the book bar / gamepad, which
+  -- name the book), never from the game's own key check
+  local open_books = game.ui.openBooks
+  if open_books then
+    game.ui.openBooks = function(oid, ...)
+      if oid == nil then return nil end
+      return open_books(oid, ...)
+    end
+  end
   patchControlsMenu()
   CTRL.patchQuickStore()
   patchGameGlyphs()
 end
 
 function KEYS.step(dt)
+  KEYS.syncConfig()
   wrapEat()
   stepGameGlyphs()
   patchHelpList()     -- the player is made again when a save loads

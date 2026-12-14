@@ -26,9 +26,10 @@ Q.step(0.01)
 local function draws(fn) drawn = {}; fn(); return drawn end
 local function has(list, id) for _, d in ipairs(list) do if d.id == id or d.text == id then return d end end end
 
--- the game's E keycap: her small keycap with E, art where the game's was
+-- the game's E keycap (its texts mean Inventory): her small keycap with
+-- Inventory's key (B, her default), art where the game's was
 local d = draws(function() tn.draw.sprite('sp_key_e', 1, 50, 20) end)
-assert(has(d, 'sp_mudcow_key_s') and has(d, 'E'), 'sp_key_e not drawn as her keycap')
+assert(has(d, 'sp_mudcow_key_s') and has(d, 'B'), 'sp_key_e not drawn as her keycap with B')
 assert(not has(d, 'sp_key_e'), "the game's own E still drawn")
 -- it follows the bind: Inventory on Tab is the medium keycap, and texts make room
 G.input.config.INVENTORY = { 'tab', 'start' }

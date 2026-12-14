@@ -5,8 +5,10 @@ game.ui.getTooltip = function() end
 game.gamepad = { findJoysticks = function() end }
 game.event.gamepad = function() end
 game.world.pauseGame = function() end
-G.input = setmetatable({ config = { INVENTORY = { 'b', 'start' }, TARGET = { 'q', '' }, SHIFT = { 'lshift', 'leftshoulder' },
-  ESCAPE = { 'escape', 'b' } }, mode = 1 }, tn.class.input)
+-- (the game's own defaults: Core's binds replace them)
+G.input = setmetatable({ config = { INVENTORY = { 'e', 'start' }, TARGET = { 'q', '' }, SHIFT = { 'lshift', 'leftshoulder' },
+  ESCAPE = { 'tab', 'b' }, RESPAWN = { 'r', '' }, BOOK1 = { 'g', 'dpup' }, BOOK2 = { 'f', 'dpleft' }, BOOK3 = { 'n', 'dpdown' },
+  BOOK4 = { 'm', 'dpright' }, TRASH = { 'delete', '' }, SPACE = { 'space', '' }, UP = { 'w', 'leftyu' } }, mode = 1 }, tn.class.input)
 G.audio = { call = function() end }
 G.mods = {}
 G.mouse = { x = 0, y = 0, props = {}, call = function() end }
@@ -14,8 +16,16 @@ local store = _H.store
 -- old files are not read (reset to the new defaults)
 store['dual_binds.json'] = { BACK_MAIN = 'x' }
 -- (for the dispatcher below) the game's key handler logs what reaches it
-local keylog = {}
-game.event.key = function(k) table.insert(keylog, k) end
+local keylog, heldlog = {}, {}
+game.event.key = function(k)
+  table.insert(keylog, k)
+  heldlog = {}
+  for _, a in ipairs({ 'INVENTORY', 'SPACE', 'TRASH', 'TARGET', 'UP' }) do heldlog[a] = G.input:held(a) end
+end
+local books = {}
+game.ui.openBooks = function(oid, key) table.insert(books, oid or ('key:' .. tostring(key))) end
+local target = nil
+game.ui.setTarget = function(m) target = m end
 G.player = _H.mkobj('player', 100, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
 G.player.props.nom = false; G.player.props.can_nom = true
 local eats = 0
@@ -79,6 +89,7 @@ print('test_actions ok')
 -- step 2: the dispatcher. Core's actions on a key in priority order; the
 -- first that acts takes the press, otherwise it goes on to the game
 G.game_state = 'GAME'; G.paused = false
+Q.step(0.01)
 local function press(k) keylog = {}; game.event.key(k, k, false) end
 -- Q out in the world: Menu Back can't act, Quickstack does and takes the key
 press('q')
@@ -113,3 +124,64 @@ press('f1')
 assert(G.dev_photo_mode == true and #keylog == 0, 'F1 did not toggle photo mode')
 press('f1')
 print('dispatcher ok')
+
+-- step 3: the game's actions run from Core. The game's input table follows
+-- ACT (her defaults replace the game's), Escape is locked
+Q.step(0.01)
+local cfg = G.input.config
+assert(cfg.INVENTORY[1] == 'b' and cfg.BOOK2[1] == 'n' and cfg.SPACE[1] == 'r' and cfg.RESPAWN[1] == 'z'
+  and cfg.TARGET[1] == 't' and cfg.ESCAPE[1] == 'escape', 'game input table not synced: ' .. cfg.INVENTORY[1])
+-- B: the game's Inventory, handed on alone (only INVENTORY held for the call)
+local opened = 0
+G.player.scripts.openInventory = function() opened = opened + 1 end
+press('b')
+assert(keylog[1] == 'mudcow_action' and heldlog.INVENTORY and not heldlog.UP, 'B did not run Inventory alone')
+-- E (the game's old Inventory key) is Interact / Proceed only now: nothing to
+-- act on, so it goes on to the game with none of Core's actions held
+press('e')
+assert(keylog[1] == 'e' and not heldlog.INVENTORY, 'E still the game inventory')
+-- R: Ribbit (the game's SPACE); Space no longer ribbits (Hop, step 7)
+press('r')
+assert(keylog[1] == 'mudcow_action' and heldlog.SPACE, 'R did not ribbit')
+press('space')
+assert(keylog[1] == 'space' and not heldlog.SPACE, 'Space still ribbits')
+-- books: G N J M open books 1-4 by name; the game's own key check never does
+books = {}
+press('g'); press('n'); press('j'); press('m')
+assert(table.concat(books, ',') == 'book1,book2,book3,book4', 'books: ' .. table.concat(books, ','))
+books = {}
+press('f')     -- (Tongue now; F was the game's book 2)
+assert(#books == 0 or books[1] ~= 'book2', 'F opened book 2')
+-- T over a window: Set Target Menu; not over one: nothing
+local win = {}
+G.highlighted_menu = win
+press('t')
+assert(target == win and #keylog == 0, 'T did not set the target')
+G.highlighted_menu = nil
+target = nil
+press('t')
+assert(target == nil and keylog[1] == 't', 'T acted with nothing hovered')
+-- Delete over an inventory slot: Trash
+G.player.menu = { is_open = true }
+G.highlighted_ui = { type = 'slot' }
+press('delete')
+assert(heldlog.TRASH, 'Delete did not trash')
+G.highlighted_ui = nil
+-- held Respawn (Z) reads as the game's RESPAWN; SHIFT is Snap's key
+local down = {}
+local isdown = love.keyboard.isDown
+love.keyboard.isDown = function(k) return down[k] == true end
+down.z = true
+assert(G.input:held('RESPAWN') and not G.input:held('INVENTORY'), 'Z not held as Respawn')
+down.z = nil; down.lshift = true
+assert(G.input:held('SHIFT'), 'Shift not held as Snap')
+down.lshift = nil
+love.keyboard.isDown = isdown
+-- an edit in the game's own Keybinds buttons goes into ACT
+cfg.INVENTORY[1] = 'i'
+Q.step(0.01)
+assert(A.keys('inventory') == 'i' and cfg.INVENTORY[1] == 'i', 'game button edit not in ACT')
+A.reset('inventory')
+Q.step(0.01)
+assert(cfg.INVENTORY[1] == 'b', 'ACT reset not in the game table')
+print('game actions ok')

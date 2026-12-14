@@ -136,17 +136,17 @@ tn.draw.sprite = os3
 G.gamepad = false
 assert(tabs_drawn == 9, 'tab column + subtabs not drawn on a gamepad: ' .. tabs_drawn)   -- her one tab slot: 6 tabs, 3 subtabs
 G.input.mode = 1
+local function B(id, f) local b = H.store['mudcow_binds.json'] return b and b[id] and b[id][f] end
 -- an empty slot is the large keycap, right-aligned in its column (ends at 246)
 D.setControlsTab('inventory')
 G.mouse.x, G.mouse.y = 100+246-40, 50+84+3
 game.event.mouse('pressed',0,0,1); game.event.key('k')
-assert(H.store['dual_binds.json'].SHIFT == 'k', 'empty slot not the large keycap')
+assert(B('snap', 'key2') == 'k', 'empty slot not the large keycap')
 G.mouse.x, G.mouse.y = 100+173+60+3, 50+84+3
 game.event.mouse('pressed',0,0,2)
-assert(H.store['dual_binds.json'].SHIFT == nil)
+assert(B('snap', 'key2') == nil)
 -- Quickstack (Core's action, in ACT: Q and middle click by default) may share
 -- Q with Set Target Menu
-local function B(id, f) local b = H.store['mudcow_binds.json'] return b and b[id] and b[id][f] end
 G.input.config.TARGET = { 'q', '' }
 G.mouse.x, G.mouse.y = 100+173+3, 50+66+3       -- first column (Q: small slot)
 game.event.mouse('pressed',0,0,1); game.event.key('z')
