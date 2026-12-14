@@ -2031,11 +2031,7 @@ function KEYS.back()
     local m = c and c[name]
     if m and m.is_open and press(m.back) then return true end
   end
-  if PAUSE.menu and PAUSE.menu.is_open then
-    game.g.audio:call('play', 'click')
-    PAUSE.resume()
-    return true
-  end
+  -- the pause menu isn't Back's (her call): Close Menu/s or Resume closes it
   return false
 end
 
@@ -4206,10 +4202,18 @@ do
         return true
       end
     end
-    -- B backs out; the Pause button (wherever it's bound) closes the pause menu
-    if button == 'b' or (kind == 'pause' and button == PAD.bindOf('pause')) then
+    -- the Pause button (wherever it's bound) closes the pause menu; B (Back)
+    -- doesn't (her call), it backs out of Settings
+    if kind == 'pause' and button == PAD.bindOf('pause') then
       game.g.audio:call('play', 'click')
-      if kind == 'pause' then PAUSE.resume() else leaveSettings() end
+      PAUSE.resume()
+      return true
+    end
+    if button == 'b' then
+      if kind ~= 'pause' then
+        game.g.audio:call('play', 'click')
+        leaveSettings()
+      end
       return true
     end
     return false

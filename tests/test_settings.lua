@@ -231,7 +231,9 @@ do
   game.event.gamepad('pressed', pad, 'dpdown2')   -- stick held: moves once
   game.event.gamepad('released', pad, 'dpdown2')
   game.event.gamepad('pressed', pad, 'b')
-  assert(not G.paused, 'B did not resume')
+  assert(G.paused, 'B (Back) closed the pause menu')
+  game.event.gamepad('pressed', pad, 'back')      -- the Pause button does
+  assert(not G.paused, 'Pause button did not resume')
   assert(_PAD_GAME == 0, 'the game handled presses meant for the pause menu')
   -- Pause moved to Start: Start closes the pause menu, Back/View no longer does
   Q.setPadBind('pause', 'start')
@@ -264,14 +266,14 @@ assert(not C.modding.is_open, 'Modding Back did not return')
 G.player.menu.open_ = false
 esc()
 assert(not G.paused and G.player.menu.open_, 'Escape did not resume')
--- Back is its own action (her call): moved to Backspace, Backspace resumes;
--- Escape (Close Menu/s) while paused closes every menu and resumes too (the
--- game's own Escape left it paused with no menu and no HUD)
+-- Back is its own action (her call): moved to Backspace, it doesn't close the
+-- pause menu (only Close Menu/s or Resume do); Escape (Close Menu/s) while
+-- paused closes every menu and resumes (the game's own Escape left it paused
+-- with no menu and no HUD)
 Q.setKeyBind('BACK_MAIN', 'backspace')
 game.world.pauseGame()
 game.event.key('backspace')
-assert(not G.paused, 'Backspace (Back) did not resume')
-game.world.pauseGame()
+assert(G.paused, 'Back closed the pause menu')
 pbtn('ui_menu_settings').scripts.click()
 Q.step(0.01)
 esc()
