@@ -154,3 +154,83 @@ Decisions and ideas from planning sessions. Stable facts live in `CLAUDE.md`; cu
 
 - **PersistentNature: cultivator mushrooms (idea, 2026-12-12, not wanted yet):** vanilla `mo_cultivator.lua` un-blooms when conditions stop matching and clears the spore 60 s later (`alarm104`), losing the species. A "Cultivator mushrooms stay" toggle could skip that clear so the same species re-blooms when conditions return; compost and harvesting stay vanilla. Check `mo_scultivator.lua` (second cultivator type) before designing.
 - **Core: Gamepad keybinds (decided 2026-12-12, built 2026-12-12; see CLAUDE.md "Gamepad binds"):** rename the Settings tab "Controls" to **Keybinds** (banner "Keybinds Settings") and add a **Gamepad** tab right under it, built like Keybinds (subtabs General / Gameplay / Inventory along the top, slots showing the game's own button icons for the controller type, `sp_gp_<button><type>`). Every gamepad job is rebindable on its own, and one button may hold several jobs. Core checks each job's situation with the game's own conditions (ev_gamepad.lua) and hands the game only the jobs bound to the pressed button. Jobs (defaults = the game's buttons): Interact / click (A), Close / back (B), Eat (X), Quick-move slot / drop half (X), Claim quest (X), Shop trade (X), Quick Store (Y), Ribbit (right-stick click), Sort slot / use pocket item (right-stick click), Trash item (left-stick click), Pause (View/Back), Inventory (Start), Hotbar left / right (LB / RB), Snap/Transfer (LB held), Expand tooltips (LT / RT), Books (d-pad, in the world). Stay fixed: menu navigation (d-pad, A, B in menus), both sticks' movement. Lily pad stones are already on the d-pad (built). Needs a Gamepad tab icon (placeholder in mudcow_icons.png row 1, for her to draw).
+
+## Controls redesign (planned 2026-12-13, not built)
+
+Her whole new control scheme, planned action by action. Nothing here is built yet. Where a default differs from today's, the new one is the default.
+
+**Priority rule:** if an interface is hovered (a menu or slot under the cursor / gamepad highlight), interface actions come first; if not, gameplay actions come first. Menu actions always come first, and they swallow the press **only when they act** (e.g. Proceed only when the window has a Proceed button). So one key can hold a menu action and a gameplay action (Q = Menu Back in a menu, Quickstack in the world).
+
+### Locked (never rebindable)
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Pause / Menu Close | Esc | Select/Back (View) |
+| Selection Press (Menu Press, Pick Up Stack) | Left click | A |
+| Movement | WASD (the game's own keys) | Left stick |
+| Target Direction / scrolling | Mouse aim | Right stick |
+| Hotbar slots | 1-9, 0 | none |
+
+- **Swap Gamepad Sticks** (true/false): a setting at the top of the Gamepad settings.
+
+### Menu
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Menu Back | Q | B |
+| Menu Proceed | E | X |
+| Menu Tabs (prev / next) | unbound (bindable) | LB / RB |
+| Menu Subtabs (prev / next) | unbound (bindable) | LT / RT |
+
+- **Menu Back** closes menus but **never the pause menu** (only Pause / Menu Close or Resume do).
+- **Menu Proceed** comes first in shops and on the Crafting Bench, so X there presses Trade, not Pick Up Half ("if you have a shop open you shouldn't be playing with inventory management").
+
+### Interface (Keybinds / Gamepad subtab renamed from "Inventory")
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Set Target Menu | T | none (one menu at a time on a gamepad) |
+| Hotbar left / right | Scroll wheel | LB / RB |
+| Quick Move (hold) | Shift | LT |
+| Quick Move All But One (hold, new) | Ctrl | RT |
+| Pick Up Stack | Left click (locked) | A (locked) |
+| Pick Up Half / Place One | Right click | X |
+| Sort | Middle click | Y |
+| Gather | unbound | unbound |
+| Use Inventory Item (open backpack) | Middle click | Y |
+| Trash Item | Delete | R press |
+| Clear Choice | unbound | X |
+| Menu Help | unbound | L press |
+| Expand Tooltips (hold, own bind) | Shift | LT |
+
+- Shared buttons split by what is hovered: Sort = empty slot, Use Item = a usable item; Pick Up Half = slot, Clear Choice = a pick. Place One = Pick Up Half while holding a stack.
+- Expand Tooltips and Quick Move both act on Shift / LT (neither is a menu action), as Shift does today.
+- Tabs / Subtabs only act in menus that have them, so LB / RB and LT / RT still do the hotbar and Quick Move in the inventory.
+
+### Gameplay
+
+| Action | Keyboard / mouse | Gamepad |
+|---|---|---|
+| Interact / Use | E | A |
+| Snap To Grid (hold; split from Transfer) | Shift | LT |
+| Ribbit | R | R press |
+| Tongue | F, right click | X |
+| Hop (new) | Space | B |
+| Quickstack (own bind; no longer follows Set Target Menu) | Q, middle click | Y |
+| Inventory | B | Start |
+| Respawn | Z | L press |
+| Books 1-4 | G, N, J, M | d-pad (see setting) |
+| Focus Book Bar (hold, new) | unbound | RT |
+| Photo Mode | F1 | none |
+
+- **Gamepad Book Navigation** (setting): **Shortcut** (d-pad opens books directly) / **Book Bar** (hold Focus Book Bar: d-pad cycles the book bar, A opens the hovered book; for when mods add more books).
+- **Gamepad: move down from the inventory to the book bar** (vanilla can't); new.
+- **Lily pads:** stones use the d-pad by default and come before the books.
+
+### Hop (new action, in Core)
+
+- **Tap** (under 0.25 s): hops the way you're moving. Standing still: hops in place, **no hunger cost**.
+- **Hold** (0.25 s or more, as long as you like): aims; **hops on release** towards the mouse (keyboard) or the right stick's direction (gamepad). Released with the cursor on the frog / the stick at rest = **hop cancelled**.
+- A quick jump of a set distance (to be decided; other mods can change it).
+- Costs about **10 hunger** (bar 600, drains 1/s, a bug gives 30), changeable by other mods. With too little hunger it does the **minimum distance**.
+- For now it stops at obstacles like walking; no ledges, no water tricks (the 2026-12-11 hop idea above is for later mods).
