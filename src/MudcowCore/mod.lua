@@ -2504,8 +2504,9 @@ end -- KEYS
 -- cancelled), charging from distance up to max_distance meanwhile. A hop
 -- costs hunger; with too little it does min_distance for free. It stops at
 -- walls and at deep water like walking, can't start in deep water or on a
--- lily pad, and never during a hop. It reuses the game's lily pad hop (its
--- curve, crouch and pose; no landing sound). Other mods change it in
+-- lily pad, and never during a hop. It moves like the game's lily pad hop
+-- (the same curve, speed, crouch and pose; no landing sound), done by Core
+-- itself (her call, 2026-12-15: no stand-in pad). Other mods change it in
 --   game.g.mudcow.hop = { cost = 10, distance = 48, min_distance = 16,
 --                         max_distance = 48, increase_rate = 32 }
 -- (px; increase_rate in px per second while held).
@@ -2520,8 +2521,10 @@ function HOP.cfg()
   for k, v in pairs(DEFAULTS) do if type(c[k]) ~= 'number' then c[k] = v end end
   return c
 end
--- the game's lily pad hop reads the pad it lands on: a stand-in (no splash)
-local NO_PAD = { oid = 'centralpad', props = {} }
+-- the hop in the air: { curve, v (-0.5 .. 1, the game's curvev: below 0 =
+-- crouching before take-off), x, y (where Core last put the frog) }
+HOP.flight = nil
+HOP.SPEED = 3   -- the game's lily pad hop: curvev + 3 per second
 
 -- is (x, y) (the frog's position) in deep water, as the frog's own check
 local function deepAt(x, y, layer)
@@ -2556,7 +2559,7 @@ function HOP.can(p)
   if g.game_state ~= 'GAME' or g.paused or g.cutscene or (g.console or '') ~= '' or g.book ~= nil then return false end
   local pp = p.props
   if pp.intro or pp.dreaming or pp.hopping or pp.curve ~= nil or pp.on_lift ~= nil or pp.talking or pp.disco ~= nil
-    or pp.sleeping then return false end
+    or pp.sleeping or HOP.flight then return false end
   if pp.onpad ~= nil then return false end                       -- lily pads: the stones' own hop
   if pp.ground == 'deep' and not pp.on_ice then return false end  -- deep water
   if g.gamepad and PAD.menuCtx() then return false end            -- the game freezes the frog there
@@ -2577,21 +2580,18 @@ function HOP.press(token)
   return true
 end
 
--- launch: a hop from the frog's spot to (tx, ty) along the game's curve
+-- launch: a hop from the frog's spot to (tx, ty) along the lily pad hop's curve
 local function launch(p, tx, ty, crouch)
   if tx ~= p.x then
     p.scale_x = tx > p.x and 1 or -1
     p.scale_ox = p.scale_x == 1 and 0 or 16
   end
   local top = math.min(p.y, ty) - love.math.random(4, 8) - 10
-  p.props.curve = love.math.newBezierCurve(p.x, p.y, (p.x + tx) / 2, top, tx, ty)
-  p.props.curvev = crouch and -0.5 or 0
+  HOP.flight = { curve = love.math.newBezierCurve(p.x, p.y, (p.x + tx) / 2, top, tx, ty),
+    v = crouch and -0.5 or 0, x = p.x, y = p.y }
   p.props.hopping = true
-  p.props.hopping_target = nil
-  p.props.hopped = false
   p.props.sitting = false
-  p.props.onpad = NO_PAD
-  HOP.flying = true
+  p.props.ovx, p.props.ovy = 0, 0   -- no ice slide afterwards
 end
 
 -- the hop's direction on release after aiming: towards the mouse / the
@@ -2616,10 +2616,7 @@ end
 
 -- the frog stops aiming: back to normal
 local function stopAiming(p, st)
-  if st and st.aiming and p then
-    p.props.hopping = false
-    p.props.curvev = 0
-  end
+  if st and st.aiming and p then p.props.hopping = false end
 end
 
 local function release(p, st, now)
@@ -2649,24 +2646,49 @@ local function release(p, st, now)
   launch(p, tx, ty, not st.aiming)
 end
 
--- the player's step: frozen and crouching while aiming, and the hop's end
+local function pose(self, spr)
+  self.sprite_id = spr
+  self.props.reflection_spr = spr
+end
+
+-- the player's step: frozen and crouching while aiming; in the air the
+-- frog follows the hop's curve (the game's step runs with walking blocked
+-- by `hopping`, then Core places the frog and its pose, as the game's own
+-- lily pad hop does)
 local function patchPlayer(p)
   local sc = p.scripts
   if not sc or not sc.step or sc.mudcow_hop then return end
   sc.mudcow_hop = true
   local orig = sc.step
-  sc.step = function(self, ...)
-    if HOP.state and HOP.state.aiming then
-      self.props.hopping = true    -- no walking
-      self.props.curvev = -1       -- the game's crouch before a hop
-    end
-    if HOP.flying and self.props.curve ~= nil and self.props.onpad == nil then self.props.onpad = NO_PAD end
-    local r = orig(self, ...)
-    if HOP.flying and self.props.curve == nil then
-      HOP.flying = false
-      if self.props.onpad == NO_PAD then self.props.onpad = nil end
+  sc.step = function(self, dt, ...)
+    local f = HOP.flight
+    -- moved by something else (respawn, a teleport): the hop is over
+    if f and (math.abs(self.x - f.x) > 1 or math.abs(self.y - f.y) > 1) then
+      HOP.flight, f = nil, nil
       self.props.hopping = false
-      self.props.hopped = false
+    end
+    local aiming = HOP.state and HOP.state.aiming
+    if aiming or f then self.props.hopping = true end   -- no walking
+    local r = orig(self, dt, ...)
+    if aiming then
+      self.props.hopping = true   -- the game frees it on open ground
+      pose(self, 'sp_player_crouch')
+    elseif f then
+      self.props.hopping = true   -- (also hides the game's "stuck" bubble over deep water)
+      f.v = math.min(1, f.v + HOP.SPEED * (dt or 0))
+      if f.v < 0 then
+        pose(self, 'sp_player_crouch')
+      else
+        local bx, by = f.curve:evaluate(f.v)
+        self.x, self.y = bx, by
+        self.depth = by + 32
+        f.x, f.y = bx, by
+        pose(self, 'sp_player_idle')
+        if f.v >= 1 then
+          HOP.flight = nil
+          self.props.hopping = false
+        end
+      end
     end
     return r
   end
@@ -2674,9 +2696,8 @@ end
 
 function HOP.step()
   local p = game.g.player
-  if not p then HOP.state, HOP.flying = nil, false return end
+  if not p then HOP.state, HOP.flight = nil, nil return end
   patchPlayer(p)
-  if HOP.flying and p.props.curve == nil and p.props.onpad == NO_PAD then p.props.onpad = nil end
   local st = HOP.state
   if not st then return end
   local now = love.timer.getTime()
@@ -5094,6 +5115,7 @@ end
 -- button's glyph sprite, set a job's button (nil = its default), pick a
 -- Keybinds subtab
 M.act = ACT
+M.hop = KEYS.HOP
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end
