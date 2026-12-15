@@ -6,6 +6,7 @@ game.world.resetGame=function() end; game.world.saveSettings=function() end
 game.ui.getTooltip=function() _TT_OBJ = game.g.highlighted_obj end
 game.gamepad = { findJoysticks = function() end }
 game.event.gamepad = function() _PAD_GAME = (_PAD_GAME or 0) + 1 end
+game.event.scroll = function() _SCROLLS = (_SCROLLS or 0) + 1 end
 game.world.pauseGame=function() G.paused = true; G.controller.props.settings.back.props.label = 'ui_menu_savequit'; G.controller.props.settings:open() end
 game.world.setWorld=function() end; game.world.loadFromSave=function() end
 game.world.spawnCritters=function() end; game.world.spawnMushrooms=function() end
@@ -419,17 +420,103 @@ assert(G.mudcow.settings.TestMod.cfg.fast == true and H.store['mudcow_settings_T
 -- other mods add tabs
 G.mudcow.settings_tabs.TestTab = { title = 'Test Tab', icon = 'log' }
 Q.step(0.01)
-assert(#live('mudcow_set_tab', SM) == 7 and #live('mudcow_set_tab', C.controls) == 7, 'mod tab not added')
--- Controls tab: our window closes, the Controls window opens with the tabs
+assert(#live('mudcow_set_tab', SM) == 7, 'mod tab not added')
+-- Keybinds tab (step 6): Core's own, built from the action table
+local function B(id, f) local b = H.store['mudcow_binds.json'] return b and b[id] and b[id][f] end
 live('mudcow_set_tab', SM)[4].scripts.click()
-assert(C.controls.is_open and not SM.is_open, 'Controls tab')
+assert(SM.is_open and not C.controls.is_open, 'Keybinds not our own tab')
+local function keySlots()
+  local out = {}
+  for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.mudcow_key_slot then table.insert(out, b) end end
+  return out
+end
+local function subtabBtns()
+  local out = {}
+  for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.mudcow_subtab then table.insert(out, b) end end
+  return out
+end
+-- Menu subtab: Pause, Select (locked: a (?) only), Back, Proceed, the tab and subtab actions
+assert(#subtabBtns() == 3, 'subtabs: ' .. #subtabBtns())
+assert(#live('mudcow_set_help', SM) == 8, 'menu rows: ' .. #live('mudcow_set_help', SM))
+local ks = keySlots()
+assert(#ks == 12 and ks[1].mudcow_key_slot[1] == 'back' and ks[1].mudcow_key_slot[2] == 1, 'key slots: ' .. #ks)
+-- click waits; a key binds it (any key, even one in use)
+ks[1].scripts.click(ks[1], 1)
+game.event.key('k')
+assert(B('back', 'key1') == 'k', 'Back not bound to K')
+ks[2].scripts.click(ks[2], 1)
+game.event.mouse('pressed', 0, 0, 5)
+assert(B('back', 'key2') == 'mouse5', 'mouse 5 not bound while waiting')
+ks[2].scripts.click(ks[2], 1)
+game.event.scroll(0, 1)
+assert(B('back', 'key2') == 'wheel', 'the wheel not bound while waiting')
+ks[2].scripts.click(ks[2], 3)      -- middle click: unbound
+assert(select(2, Q.act.keys('back')) == '', 'middle click did not unbind')
+ks[1].scripts.click(ks[1], 2)      -- right click: its default
+assert(B('back', 'key1') == nil, 'right click did not reset')
+-- Escape while waiting cancels; Delete binds like any other key
+ks[3].scripts.click(ks[3], 1)
+game.event.key('escape')
+assert(B('proceed', 'key1') == nil and SM.is_open, 'Escape while waiting did not just cancel')
+ks[3].scripts.click(ks[3], 1)
+game.event.key('delete')
+assert(B('proceed', 'key1') == 'delete', 'Delete not bindable')
+-- Reset Mappings: every keyboard bind back (gamepad buttons stay)
+Q.act.setPad('proceed', 'y')
+for _, b in ipairs(made_btns) do if b.type == 'mudcow_set_reset' and not b.destroyed then b.scripts.click() end end
+assert(B('proceed', 'key1') == nil and B('proceed', 'pad') == 'y', 'Reset Mappings (keyboard)')
+Q.act.setPad('proceed', nil)
+-- Gameplay subtab: 16 rows, 10 fit; the wheel scrolls the list
+subtabBtns()[2].scripts.click()
+Q.step(0.01)
+assert(#live('mudcow_set_help', SM) == 10, 'rows shown: ' .. #live('mudcow_set_help', SM))
+assert(keySlots()[1].mudcow_key_slot[1] == 'interact', 'first slot: ' .. keySlots()[1].mudcow_key_slot[1])
+local scrolls0 = _SCROLLS or 0
+for _ = 1, 9 do game.event.scroll(0, -1) end
+assert((_SCROLLS or 0) == scrolls0, 'the wheel reached the game over Settings')
+assert(keySlots()[1].mudcow_key_slot[1] == 'hop' and #live('mudcow_set_help', SM) == 10, 'scrolled to: ' .. keySlots()[1].mudcow_key_slot[1])
+game.event.scroll(0, 1)
+assert(keySlots()[1].mudcow_key_slot[1] == 'tongue', 'scroll up: ' .. keySlots()[1].mudcow_key_slot[1])
+-- locked rows draw a dimmed slot (Movement: W A S D)
+for _ = 1, 9 do game.event.scroll(0, 1) end
+local keys_drawn = 0
+local os4 = tn.draw.sprite
+tn.draw.sprite = function(id) if id == 'sp_mudcow_key_s' then keys_drawn = keys_drawn + 1 end end
+SM.scripts.draw(SM, 0, 0, true)
+tn.draw.sprite = os4
+assert(keys_drawn == 4, 'Movement not drawn as W A S D: ' .. keys_drawn)
+-- Gamepad tab: its two settings at the top of the Menu subtab, then a slot per action
+live('mudcow_set_tab', SM)[5].scripts.click()
+subtabBtns()[1].scripts.click()
+Q.step(0.01)
+local pslots = {}
+for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.mudcow_pad_job then table.insert(pslots, b) end end
+-- (2 settings rows of 21 and 8 of 18 don't all fit: the last is scrolled off)
+assert(#pslots == 5 and pslots[1].mudcow_pad_job == 'back', 'pad slots: ' .. #pslots)
+assert(#live('mudcow_set_help', SM) == 9, 'gamepad menu rows: ' .. #live('mudcow_set_help', SM))
+local tick = nil
+for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.sprite_id == 'sp_button_check_tick' then tick = tick or b end end
+tick.scripts.click()
+assert(H.store['mudcow_settings_MudcowCore.json'].swap_sticks == true, 'Swap Gamepad Sticks not on the Gamepad tab')
+G.mudcow.settings.MudcowCore.cfg.swap_sticks = false
+pslots[2].scripts.click(pslots[2], 1)
+local pad = { getGUID = function() return 'PAD1' end }
+game.event.gamepad('pressed', pad, 'y'); game.event.gamepad('released', pad, 'y')
+assert(B('proceed', 'pad') == 'y', 'Proceed not bound to Y: ' .. tostring(B('proceed', 'pad')))
+for _, b in ipairs(made_btns) do if b.type == 'mudcow_set_reset' and not b.destroyed then b.scripts.click() end end
+assert(B('proceed', 'pad') == nil, 'Reset Mappings (gamepad)')
+-- the game's Controls window opens our Keybinds tab
+SM:close(); C.controls.is_open = true
+Q.step(0.01)
+assert(SM.is_open and not C.controls.is_open, 'the game Controls window not replaced')
+print('keybinds tabs ok')
 -- Escape leaves Settings: title screen -> home
 G.input.config.ESCAPE = { 'escape', '' }
 local orig_isdown2 = love.keyboard.isDown
 love.keyboard.isDown = function(k) return k == 'escape' end
 game.event.key('escape')
 love.keyboard.isDown = orig_isdown2
-assert(not C.controls.is_open and C.home.is_open, 'Escape did not leave Settings to the title menu')
+assert(not SM.is_open and C.home.is_open, 'Escape did not leave Settings to the title menu')
 -- Back in game -> pause menu
 G.game_state = 'GAME'; G.paused = true
 C.settings.is_open = true
@@ -496,18 +583,9 @@ game.event.key('escape')
 love.keyboard.isDown = oid
 assert(not SM.is_open and menu.is_open, 'Escape did not return to the Modding menu')
 pn.items[1].label = old_label
--- Core's wrench keeps only the settings without a tab, and the ones in both
--- (Auto Target; Swap Gamepad Sticks and Gamepad Book Navigation until the
--- Gamepad tab shows them)
+-- Core's wrench keeps only the settings without a tab, and the ones in both (Auto Target)
 gearOf('MudcowCore').scripts.click()
-assert(#live('mudcow_set_help', SM) == 5, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
-live('mudcow_set_btn', SM)[7].scripts.click()
-assert(H.store['mudcow_settings_MudcowCore.json'].swap_sticks == true, 'Swap Gamepad Sticks not set from the wrench')
-live('mudcow_set_btn', SM)[8].scripts.click()
-assert(H.store['mudcow_settings_MudcowCore.json'].swap_sticks == false, 'Swap Gamepad Sticks not put back')
-live('mudcow_set_btn', SM)[9].scripts.click()
-assert(H.store['mudcow_settings_MudcowCore.json'].pad_books == 'bookbar', 'Gamepad Book Navigation not switched')
-live('mudcow_set_btn', SM)[9].scripts.click()
+assert(#live('mudcow_set_help', SM) == 3, 'Core wrench rows: ' .. #live('mudcow_set_help', SM))
 live('mudcow_set_btn', SM)[6].scripts.click()   -- Auto Target: cross
 assert(H.store['mudcow_settings_MudcowCore.json'].auto_target == false, 'Auto Target not set from the wrench')
 live('mudcow_set_btn', SM)[5].scripts.click()   -- and back on

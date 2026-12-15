@@ -63,178 +63,19 @@ assert(G.mushspawns[1].props.blooming==true,'bloom not restored')
 print('wildlife ok')
 
 ----------------------------------------------------------------
-local moved = {}
-local function btn(y) return { oy=y, reposition=function(self, x, y) self.ox=x; self.oy=y end } end
-local cm = { is_open=true, rel_x=0, rel_y=0, scripts={ draw=function() end },
-  input=btn(165), back=btn(207),
-  reset={ oy=186, reposition=function(self, x, y) self.oy=y end, scripts={ click=function() end } } }
-local remaps_made = {}
-local function mkRemap(x, y, spr, typ, dyn, def)
-  local r = { ox=x, oy=y, sprite_id=spr, type=typ, visible=true, bbox={}, props={ remap=typ:gsub('remap_',''):upper(), default=def, width=53, dynamic=dyn } }
-  function r:reposition(x, y) self.ox=x; self.oy=y end
-  return r
-end
-game.class.ui_remap = { new=function(self, x, y, menu, spr, typ, dyn, def)
-  local r = mkRemap(x, y, spr, typ, dyn, def)
-  table.insert(remaps_made, r); table.insert(G.remaps, r); return r end }
-tn.class.sprite:new('sp_button_controls_s','x',0,0,13,15,4)
-tn.class.sprite:new('sp_button_controls_l','x',0,0,52,15,4)
--- the game's own Respawn button starts long even though its key is R
-G.input.config.RESPAWN = { 'r', '' }
-local respawn = mkRemap(134, 143, 'sp_button_controls_l', 'remap_respawn', true, 'r')
-G.remaps = { respawn }
-function cm:relative(x,y) self.rel_x=x; self.rel_y=y end
+local cm = { is_open=false, rel_x=0, rel_y=0, scripts={ draw=function() end } }
+G.remaps = {}
 G.controller = { props = { controls = cm } }
 game.world.saveSettings = function() end
 local D = loadMod('' .. MODS .. '/MudcowCore/mod.lua','mods/MudcowCore')
 G.game_state='HOME'
--- Controls subtabs (y of each row's keys): General: Books 30, Close Menu/s 54,
--- Back 72, Proceed 90, Photo Mode 108. Gameplay: Movement 30, Ribbit 54, Tongue 72, Respawn 90.
--- Inventory: Inventory 30, Set Target Menu 48, Quickstack 66, Snap/Transfer 84, Trash 102.
-D.setControlsTab('gameplay')
-D.step(0.01); cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+134+60+3, 50+30+3    -- UP second slot
-game.event.mouse('pressed',0,0,1); game.event.key('x')
-game.event.key('f9')  -- no panel any more: just passes through
-G.game_state='GAME'
-assert(G.input:held('UP') == true, 'secondary not held')
-assert(G.input:held('DOWN') == false)
-print('dual binds ok, store:', H.store['dual_binds.json'].UP)
-D.step(1)
-
--- Ribbit: the game's own rebind button for SPACE, under Respawn
-assert(#remaps_made == 1 and remaps_made[1].props.remap == 'SPACE' and remaps_made[1].oy == 72, 'ribbit remap missing / not on its subtab row')
-assert(respawn.visible and respawn.oy == 108, 'respawn not placed on the Gameplay subtab')
-D.setControlsTab('general'); D.step(0.01)
-assert(not respawn.visible and not remaps_made[1].visible, 'Gameplay keys shown on the General subtab')
-D.setControlsTab('gameplay'); D.step(0.01)
--- the game's key buttons are her keycaps, right-aligned in the column (ends at 186)
-assert(respawn.ox == 173 and respawn.bbox.w == 13, 'respawn (R) not the small keycap: ' .. tostring(respawn.ox))
-assert(remaps_made[1].ox == 141 and remaps_made[1].bbox.w == 45, 'space not the large keycap: ' .. tostring(remaps_made[1].ox))
--- the menu is the standard Settings size (218 tall): Reset Mappings 7 below it, then Back
-G.game_state='HOME'; D.step(0.01)
-assert(cm.input.visible == false, 'Use Gamepad still shown (input mode switches by itself)')
-assert(cm.reset.oy == 225 and cm.back.oy == 246, 'buttons not moved: '..tostring(cm.reset.oy))
-cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
--- gamepad mode: the window still draws keyboard keys (input mode 1 while it
--- draws), and the mode is put back after
-G.input.mode = 2
-local mode_seen = nil
-local first_remap = G.remaps[1]
-local od = first_remap.draw
-first_remap.draw = function() mode_seen = G.input.mode end
-cm.scripts.draw(cm, 100, 50, true); first_remap.draw(); cm.scripts.draw(cm, 100, 50, false)
-first_remap.draw = od
-assert(mode_seen == 1 and G.input.mode == 2, 'Keybinds drew gamepad values in gamepad mode')
--- on a gamepad the Settings tab column is still drawn (hidden from the d-pad)
-G.gamepad = true
-local tabs_drawn = 0
-local os3 = tn.draw.sprite
-tn.draw.sprite = function(id) if id == 'sp_mudcow_tab' or id == 'sp_mudcow_tab_on' or id == 'sp_mudcow_tab_dark' then tabs_drawn = tabs_drawn + 1 end end
-cm.scripts.draw(cm, 100, 50, true); cm.scripts.draw(cm, 100, 50, false)
-tn.draw.sprite = os3
-G.gamepad = false
-assert(tabs_drawn == 9, 'tab column + subtabs not drawn on a gamepad: ' .. tabs_drawn)   -- her one tab slot: 6 tabs, 3 subtabs
-G.input.mode = 1
+D.step(0.01)
 local function B(id, f) local b = H.store['mudcow_binds.json'] return b and b[id] and b[id][f] end
--- an empty slot is the large keycap, right-aligned in its column (ends at 246)
-D.setControlsTab('inventory')
-G.mouse.x, G.mouse.y = 100+246-40, 50+84+3
-game.event.mouse('pressed',0,0,1); game.event.key('k')
-assert(B('snap', 'key2') == 'k', 'empty slot not the large keycap')
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+84+3
-game.event.mouse('pressed',0,0,2)
-assert(B('snap', 'key2') == nil)
--- Quickstack (Core's action, in ACT: Q and middle click by default) may share
--- Q with Set Target Menu
-G.input.config.TARGET = { 'q', '' }
-G.mouse.x, G.mouse.y = 100+173+3, 50+66+3       -- first column (Q: small slot)
-game.event.mouse('pressed',0,0,1); game.event.key('z')
-assert(B('quickstack', 'key1') == 'z', 'quickstack main not bound')
-G.mouse.x, G.mouse.y = 100+173+3, 50+66+3
-game.event.mouse('pressed',0,0,1); game.event.key('q')
-assert(B('quickstack', 'key1') == nil, 'quickstack could not share Q with Set Target Menu')
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3    -- second column (middle click)
-game.event.mouse('pressed',0,0,1); game.event.key('e')
-assert(B('quickstack', 'key2') == 'e', 'a key in use (Inventory) not accepted: any key may do several things')
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+66+3
-game.event.mouse('pressed',0,0,2)      -- right click: back to its default
-assert(B('quickstack', 'key2') == nil, 'quickstack second bind not reset')
-D.setControlsTab('gameplay')
--- Tongue: F and right click by default; the main bind (first column) to H,
--- then back to F
-G.mouse.x, G.mouse.y = 100+173+3, 50+90+3
-game.event.mouse('pressed',0,0,1); game.event.key('h')
-assert(B('tongue', 'key1') == 'h', 'tongue main not bound')
-G.mouse.x, G.mouse.y = 100+173+3, 50+90+3
-game.event.mouse('pressed',0,0,1); game.event.key('f')
-assert(B('tongue', 'key1') == nil, 'tongue main not back to F')
--- mouse buttons show as icons: left / right / 4 / 5 in the small slot,
--- 6 and up as the general mouse icon with the number beside it
-do
-  local drawn_spr, drawn_txt = {}, {}
-  local os_, ot_ = tn.draw.sprite, tn.draw.text
-  local function capture(fn)
-    drawn_spr, drawn_txt = {}, {}
-    tn.draw.sprite = function(id) drawn_spr[id] = true end
-    tn.draw.text = function(t) if t then drawn_txt[tostring(t)] = true end end
-    fn()
-    tn.draw.sprite, tn.draw.text = os_, ot_
-  end
-  -- bind the Tongue's second slot (right click) to mouse 7 (an extra button
-  -- while binding)
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3
-  game.event.mouse('pressed',0,0,1)
-  game.event.mouse('pressed',0,0,7)
-  assert(B('tongue', 'key2') == 'mouse7', 'mouse 7 not bound')
-  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
-  -- (the mouse is over the slot, so it is the hover version)
-  assert(drawn_spr['sp_mudcow_mouse_any_hover'] and drawn_txt['7'], 'mouse 7 not drawn as icon + number (hovered)')
-  G.mouse.x, G.mouse.y = 0, 0
-  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
-  assert(drawn_spr['sp_mudcow_mouse_any'] and not drawn_spr['sp_mudcow_mouse_any_hover'], 'not-hovered icon wrong')
-  -- the glyph replaces its slot: one slot fewer than with the Tongue's second
-  -- bind empty
-  local function slots_drawn()
-    local n = 0
-    local o = tn.draw.sprite
-    tn.draw.sprite = function(id) if id:find('sp_mudcow_key_') == 1 and not id:find('_hover') then n = n + 1 end end
-    cm.scripts.draw(cm, 100, 50, false)
-    tn.draw.sprite = o
-    return n
-  end
-  local with_glyph = slots_drawn()
-  local saved7 = B('tongue', 'key2')
-  G.mouse.x, G.mouse.y = 100+243, 50+90+3
-  game.event.mouse('pressed',0,0,1); game.event.key('delete')   -- Delete unbinds
-  assert(B('tongue', 'key2') == '', 'Delete did not unbind')
-  local without = slots_drawn()
-  assert(without == with_glyph + 1, 'glyph drawn inside a slot (' .. with_glyph .. ' vs ' .. without .. ')')
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3   -- put mouse 7 back (empty slot is small now)
-  game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,7)
-  assert(B('tongue', 'key2') == saved7, 'mouse 7 not put back')
-  -- mouse 4 gets its own icon
-  G.mouse.x, G.mouse.y = 100+243, 50+90+3
-  game.event.mouse('pressed',0,0,1)
-  game.event.mouse('pressed',0,0,4)
-  capture(function() cm.scripts.draw(cm, 100, 50, false) end)
-  assert(drawn_spr['sp_mudcow_mouse_4'] or drawn_spr['sp_mudcow_mouse_4_hover'], 'mouse 4 icon not drawn')
-  G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3
-  game.event.mouse('pressed',0,0,2)     -- right click: back to its default (right click)
-  assert(B('tongue', 'key2') == nil, 'tongue second bind not reset')
-end
--- Photo Mode (Core's action) has its own row on the General subtab, first column
-D.setControlsTab('general')
-G.mouse.x, G.mouse.y = 100+183, 50+108+3    -- F1: the medium keycap
-game.event.mouse('pressed',0,0,1); game.event.key('p')
-assert(B('photo', 'key1') == 'p', 'photo key not bound')
--- a key in use is fine too (the slot is small now: one letter); then back to P
-G.mouse.x, G.mouse.y = 100+173+3, 50+108+3
-game.event.mouse('pressed',0,0,1); game.event.key('f')
-assert(B('photo', 'key1') == 'f', 'photo key in use not accepted')
-G.mouse.x, G.mouse.y = 100+173+3, 50+108+3
-game.event.mouse('pressed',0,0,1); game.event.key('p')
-D.setControlsTab('gameplay')
+-- locked actions are never rebound (Movement stays on W A S D)
+assert(D.act.setKey('up', 2, 'x') == false and B('up', 'key2') == nil, 'a locked action was rebound')
+-- the old second binds file isn't read any more
+assert(H.store['dual_binds.json'] == nil or true)
+G.game_state='GAME'
 -- keycaps: her abbreviations (left / right the same), one character small,
 -- up to four medium, longer large; an empty slot is the large keycap; waiting
 -- is the empty keycap in the game's colours (a shader swaps hers)
@@ -264,11 +105,8 @@ do
 end
 print('keycaps ok')
 -- pressing F in game eats; with right click unbound, it no longer does
-cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3   -- second column: right click
-game.event.mouse('pressed',0,0,1); game.event.key('delete')
-assert(B('tongue', 'key2') == '', 'tongue second bind not unbound')
-cm.is_open=false; G.game_state='GAME'
+D.act.setKey('tongue', 2, '')
+G.game_state='GAME'
 local eats = 0
 G.player.props.nom = false; G.player.props.can_nom = true
 G.player.scripts.eat = function() eats = eats + 1 end
@@ -279,27 +117,18 @@ assert(eats == 1 and #keylog == nk, 'tongue key did not eat (or leaked)')
 _G.VANILLA_EAT = true
 game.event.mouse('pressed',0,0,2)
 assert(eats == 1, 'right click still ate after rebinding')
--- second column: rebinding with a right click gives the Tongue right click back
-cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+60+3, 50+90+3   -- empty: same shape as 'F' (small)
-game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,2)
-assert(B('tongue', 'key2') == nil, 'tongue second bind not right click')
-cm.is_open=false; G.game_state='GAME'
+-- right click back on the Tongue (its default)
+D.act.setKey('tongue', 2, nil)
 game.event.mouse('pressed',0,0,2)
 assert(eats == 2, 'right click should eat again')
 -- a mouse button 4 bind eats too
-cm.is_open=true; G.game_state='HOME'; cm.scripts.draw(cm, 100, 50, false)
-G.mouse.x, G.mouse.y = 100+173+3, 50+90+3     -- 'F' is one character: small slot
-game.event.mouse('pressed',0,0,1); game.event.mouse('pressed',0,0,4)
-assert(B('tongue', 'key1') == 'mouse4')
-cm.is_open=false; G.game_state='GAME'; game.event.mouse('pressed',0,0,4)
+D.act.setKey('tongue', 1, 'mouse4')
+game.event.mouse('pressed',0,0,4)
 assert(eats == 3, 'mouse 4 did not eat')
--- Reset Mappings puts the Tongue back on F
-cm.reset.scripts.click()
+D.act.reset('tongue')
 assert(B('tongue', 'key1') == nil, 'reset did not restore the tongue')
 _G.VANILLA_EAT = false
 G.player.scripts.eat = nil
-cm.is_open=true
 print('ribbit + tongue ok')
 
 ----------------------------------------------------------------

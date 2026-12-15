@@ -455,8 +455,45 @@ for i = 1, 10 do
   table.insert(ACT.LIST, a('slot' .. i, 'interface', 'interface', 'Hotbar Slot ' .. i, tostring(i % 10), '', '', LOCKED))
 end
 
+-- each action's (?) in the Keybinds and Gamepad tabs
+local TIPS = {
+  pause = 'Opens the pause menu, or closes the open menu. Always Escape, or View / Back on a gamepad.',
+  select = 'Presses buttons in menus. Always left click, or A.',
+  aim = 'Where your frog aims and targets: the mouse, or the right stick.',
+  back = "Presses the open menu's Back button, and closes books, dialogues and windows. Never the pause menu or the inventory.",
+  proceed = "Presses the open window's main button: Trade in a shop or on the Crafting Bench, Next / Claim in the quest book.",
+  tabprev = 'Moves to the previous tab of the Settings window.',
+  tabnext = 'Moves to the next tab of the Settings window.',
+  subprev = 'Moves to the previous subtab (Keybinds, Gamepad).',
+  subnext = 'Moves to the next subtab (Keybinds, Gamepad).',
+  interact = 'Uses what you hold, or interacts with what is targeted.',
+  snap = 'Hold while placing to snap to the grid.',
+  ribbit = 'Ribbit! Nearby frogs answer.',
+  tongue = 'Catches and eats a bug in front of you.',
+  hop = 'Hops.',
+  quickstack = 'With nothing under the cursor: stores your inventory into the crates nearby.',
+  inventory = 'Opens and closes your inventory.',
+  respawn = 'Hold to respawn.',
+  book1 = 'Opens the first book.', book2 = 'Opens the second book.', book3 = 'Opens the third book.', book4 = 'Opens the fourth book.',
+  focusbooks = 'Hold to move along the book bar with the d-pad; A opens a book.',
+  photo = 'Hides the HUD, the cursor and your frog for screenshots. Press it again to bring them back.',
+  target = 'Over a window: makes it the target of your quick moves.',
+  hotbarl = 'Selects the hotbar slot to the left. The wheel follows the Hotbar Scroll setting.',
+  hotbarr = 'Selects the hotbar slot to the right. The wheel follows the Hotbar Scroll setting.',
+  quickmove = 'Hold while clicking a slot to move it to the other window.',
+  quickmoveall = 'Hold while clicking a slot to move all of it but one.',
+  pickup = 'Picks up or places a whole stack. Always left click, or A.',
+  pickhalf = 'On a slot: picks up half of it, or places one of what you hold.',
+  sort = 'On an empty slot: sorts the window.',
+  gather = 'On an item: gathers all of it from the window into that slot.',
+  useitem = 'On a backpack or pouch: opens it.',
+  trash = 'On a slot in your inventory: trashes it.',
+  clearpick = 'Clears a picked option (Predictor, Projector).',
+  menuhelp = 'Shows the help of the window you are in.',
+  tooltips = 'Hold to see the long tooltips.',
+}
 ACT.BY = {}
-for i, t in ipairs(ACT.LIST) do t.order = i ACT.BY[t.id] = t end
+for i, t in ipairs(ACT.LIST) do t.order = i ACT.BY[t.id] = t t.tip = TIPS[t.id] end
 
 -- the player's changes: [id] = { key1 =, key2 =, pad = }, only what
 -- differs from the defaults ('' = unbound on purpose)
@@ -512,6 +549,14 @@ end
 -- back to the defaults: one action, or every one
 function ACT.reset(id)
   if id then ACT.binds[id] = nil else ACT.binds = {} end
+  ACT.save()
+end
+-- every action's keyboard binds back to their defaults (gamepad buttons stay)
+function ACT.resetKeys()
+  for id in pairs(ACT.binds) do
+    ACT.binds[id].key1, ACT.binds[id].key2 = nil, nil
+    tidy(id)
+  end
   ACT.save()
 end
 -- every action's gamepad button back to its default (keyboard binds stay)
@@ -1241,7 +1286,6 @@ local STD_H = 218
 -- the Settings tab column sits inside the panel, on its left: the panel is
 -- drawn TABW wider to the left, the contents stay where they were
 local TABW = 26
-local COL2 = 60              -- second column sits this far right of the first
 
 -- menu centring: the Settings, Controls, Accessibility, Achievements and
 -- Modding menus (title screen and pause) all share Settings' top edge and grow
@@ -1401,6 +1445,11 @@ end
 local function tryBind(token)
   local act = binding
   if not act then return end
+  if type(act) == 'table' then
+    ACT.setKey(act.id, act.n, token)   -- nil = its default
+    binding = nil
+    return
+  end
   local sa = SLOT_ACT[act]
   if sa then
     ACT.setKey(sa[1], sa[2], token)   -- nil = its default
@@ -1798,6 +1847,12 @@ function KEYS.syncConfig()
   end
   if cfg.ESCAPE then cfg.ESCAPE[1] = 'escape' end
 end
+-- every keyboard bind back to its default (Keybinds' Reset Mappings)
+function KEYS.resetKeys()
+  ACT.resetKeys()
+  synced = {}
+  KEYS.syncConfig()
+end
 function KEYS.resetGameActs()
   for _, id in pairs(GAME_ACT) do ACT.reset(id) end
   synced = {}
@@ -1842,10 +1897,8 @@ local function patchEvents()
     if binding then
       if k == 'escape' then
         binding = nil
-      elseif k == 'delete' or k == 'backspace' then
-        tryBind(SLOT_ACT[binding] and '' or nil)   -- Core's actions: unbound ('' ; right click = default)
       elseif RESERVED[k] then
-        flash[binding] = 0.6
+        flash[type(binding) == 'table' and (binding.id .. ':' .. binding.n) or binding] = 0.6
         binding = nil
       else
         tryBind(k)
@@ -1854,6 +1907,8 @@ local function patchEvents()
     end
     -- a key for a row of the Settings window (a mod's key, the Gamepad tab)
     if SET.keyWait(k) then return nil end
+    -- the Settings window's tab keys (Previous / Next Tab, Subtab)
+    if SET.tabKey and SET.tabKey(k) then return nil end
     -- Back's system menus first (the title screen too); on the title screen
     -- Escape (Pause / Menu Close, locked) closes them the same way
     if (ACT.isKey('back', k) or (k == 'escape' and game.g.game_state ~= 'GAME'))
@@ -1942,83 +1997,26 @@ local function patchEvents()
 end
 
 ----------------------------------------------------------------------------
--- second column in the game's Controls menu
+-- the Keybinds tab's slots (drawn by SET): a slot waits for a key or mouse
+-- button for one of an action's two binds
 ----------------------------------------------------------------------------
-
--- Core's key slots (the row's y comes from CTRL.rowY). size: 's' small, or
--- 'd' sized to its key. first: drawn in the first column (Core's own binds),
--- otherwise the second column beside the game's own button
-local function slot(act, x, size, first) return { act = act, x = x, size = size, first = first } end
-local MENU_SLOTS = {
-  slot('UP', 134, 's'), slot('DOWN', 147, 's'), slot('LEFT', 160, 's'), slot('RIGHT', 173, 's'),
-  slot('BOOK1', 134, 's'), slot('BOOK2', 147, 's'), slot('BOOK3', 160, 's'), slot('BOOK4', 173, 's'),
-  slot('INVENTORY', 134, 'd'), slot('TARGET', 134, 'd'), slot('ESCAPE', 134, 'd'), slot('SHIFT', 134, 'd'),
-  slot('TRASH', 134, 'd'), slot('RESPAWN', 134, 'd'), slot('SPACE', 134, 'd'),
-  slot('TONGUE', 134, 'd'), slot('TONGUE_MAIN', 134, 'd', true),
-  slot('PHOTO', 134, 'd', true),
-  slot('QSTACK', 134, 'd'), slot('QSTACK_MAIN', 134, 'd', true),
-  slot('PROCEED', 134, 'd'), slot('PROCEED_MAIN', 134, 'd', true),
-  slot('BACK', 134, 'd'), slot('BACK_MAIN', 134, 'd', true),
-  slot('INTERACT', 134, 'd'), slot('INTERACT_MAIN', 134, 'd', true),
-}
-
--- Controls subtabs along the top (her layout, 2026-12-12). Rows are placed per
--- subtab; the game's own key buttons of other subtabs are hidden. y = the row's
--- key buttons; its label is 1 lower, its divider 2 higher, deco icons 14 lower.
-CTRL = {
-  TAB_Y = 5, TOP = 30,
-  ROWS = {
-    movement = { label = 'ui_control_label1', h = 24, acts = { 'UP', 'DOWN', 'LEFT', 'RIGHT' }, deco = 1 },
-    inventory = { label = 'ui_control_label2', acts = { 'INVENTORY' } },
-    target = { label = 'ui_control_label3', acts = { 'TARGET' } },
-    quickstack = { label = 'mudcow_qstack_label', acts = { 'QSTACK', 'QSTACK_MAIN' } },
-    books = { label = 'ui_control_label4', h = 24, acts = { 'BOOK1', 'BOOK2', 'BOOK3', 'BOOK4' }, deco = 2 },
-    escape = { label = 'ui_control_label5', acts = { 'ESCAPE' } },
-    shift = { label = 'ui_control_label6', acts = { 'SHIFT' } },
-    trash = { label = 'ui_control_label7', acts = { 'TRASH' } },
-    respawn = { label = 'control_map_respawn', acts = { 'RESPAWN' } },
-    ribbit = { label = 'Ribbit', acts = { 'SPACE' } },
-    tongue = { label = 'Tongue', acts = { 'TONGUE', 'TONGUE_MAIN' } },
-    photo = { label = 'mudcow_photo_label', acts = { 'PHOTO' } },
-    proceed = { label = 'mudcow_proceed_label', acts = { 'PROCEED', 'PROCEED_MAIN' } },
-    back = { label = 'mudcow_back_label', acts = { 'BACK', 'BACK_MAIN' } },
-    interact = { label = 'mudcow_interact_label', acts = { 'INTERACT', 'INTERACT_MAIN' } },
-  },
-  TABS = {
-    { id = 'general', title = 'General', icon = 'sp_mudcow_ctrltab_general', rows = { 'books', 'escape', 'back', 'proceed', 'photo' } },
-    { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { 'movement', 'interact', 'ribbit', 'tongue', 'respawn' } },
-    { id = 'inventory', title = 'Inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { 'inventory', 'target', 'quickstack', 'shift', 'trash' } },
-  },
-  tab = 'general',
-  rowY = {},          -- [action] = y of its key buttons on the current subtab
-  layout = {},        -- { def, y } of the current subtab
-  buttons = {},       -- the subtab buttons in the Controls window
-  orig = nil,         -- the game's key buttons' own y, while we move them
-}
--- stop any rebind waiting for a key (ours or the game's own)
+CTRL = {}
+-- stop any rebind waiting for a key
 function CTRL.cancelRebind()
   binding = nil
-  for _, r in ipairs(game.g.remaps or {}) do r.props.remapping = false end
   game.g.remap = nil
 end
-function CTRL.pick(id)
-  CTRL.cancelRebind()
-  CTRL.tab = id
-  CTRL.relayout()
+-- wait for a key / mouse button for action id's keyboard bind n (1 or 2)
+function KEYS.waitKey(id, n)
+  PAD.wait = nil
+  binding = { id = id, n = n }
 end
-function CTRL.relayout()
-  CTRL.rowY, CTRL.layout = {}, {}
-  local tab = CTRL.TABS[1]
-  for _, t in ipairs(CTRL.TABS) do if t.id == CTRL.tab then tab = t end end
-  local y = CTRL.TOP
-  for _, id in ipairs(tab.rows) do
-    local def = CTRL.ROWS[id]
-    table.insert(CTRL.layout, { def = def, y = y })
-    for _, a in ipairs(def.acts) do CTRL.rowY[a] = y end
-    y = y + (def.h or 18)
-  end
+-- a slot's look: 'wait' while it waits, 'error' after a reserved key
+function KEYS.keyState(id, n)
+  if type(binding) == 'table' and binding.id == id and binding.n == n then return 'wait' end
+  if flash[id .. ':' .. n] then return 'error' end
+  return nil
 end
-CTRL.relayout()
 
 -- Quickstack: the game quick-stores into crates nearby when Set Target Menu is
 -- pressed with nothing under the mouse. That call is blocked while the game
@@ -2049,214 +2047,16 @@ function CTRL.patchQuickStore()
     return CTRL.quickStore(...)
   end
 end
-local menu_mx, menu_my = nil, nil
-
-local function controlsMenu()
-  return game.g.controller and game.g.controller.props and game.g.controller.props.controls
-end
-
--- a slot's place: its right edge (rows of four: each slot is 13 wide; the
--- others are right-aligned in a 52-wide column), and its box for the bind
--- shown (GLYPH.slot)
-local function slotState(act)
-  if binding == act then return 'wait' end
-  if flash[act] and flash[act] > 0 then return 'error' end
-  return nil
-end
-local function slotRect(slot, draw, mx, my)
-  local ry = CTRL.rowY[slot.act]
-  if not ry then return nil end   -- not on this subtab
-  local small = slot.size == 's'
-  local rx = menu_mx + slot.x + (small and 13 or 52) + (slot.first and 0 or COL2)
-  return GLYPH.slot('key', bindOf(slot.act), rx, menu_my + ry,
-    { small = small, state = slotState(slot.act), dry = not draw, mx = mx, my = my })
-end
-
-local function slotAt(mx, my)
-  if not menu_mx then return nil end
-  for _, slot in ipairs(MENU_SLOTS) do
-    local x, y, w, h = slotRect(slot)
-    if x and inside(mx, my, x, y, w, h) then return slot end
-  end
-  return nil
-end
-
-local function drawSecondColumn()
-  for _, slot in ipairs(MENU_SLOTS) do slotRect(slot, true, game.g.mouse.x, game.g.mouse.y) end
-end
-
-local function drawWideBackground(menu, mx, my)
-  local L = game.g.locale
-  local grey = game.g.colors.font_lbgrey
-  local banner = (L['mudcow_set_controls'] or 'Keybinds') .. ' ' .. (L['ui_menu_settings'] or 'Settings')
-  U.drawPanel(menu, mx, my, MENU_W, STD_H, banner, TABW)
-  -- on a gamepad the Settings tabs and the subtab buttons are hidden from the
-  -- d-pad (bumpers / triggers switch them): draw them here
-  if game.g.gamepad and CTRL.allTabs then
-    for i, t in ipairs(CTRL.allTabs()) do
-      U.drawTabSlot('sp_mudcow_maintab', U.tabFrame(t.id == 'controls'), t.icon, mx + 5 - TABW, my + 4 + (i - 1) * 22)
-    end
-  end
-  if game.g.gamepad then
-    for i, t in ipairs(CTRL.TABS) do
-      U.drawTabSlot('sp_mudcow_subslot', U.tabFrame(CTRL.tab == t.id), t.icon, mx + 8 + (i - 1) * 22, my + CTRL.TAB_Y)
-    end
-  end
-  -- under the subtab buttons, then the current subtab's rows
-  tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + CTRL.TOP - 4, 0, MENU_W - 5, 1)
-  for i, e in ipairs(CTRL.layout) do
-    local ry = my + e.y
-    tn.draw.text(L[e.def.label] or e.def.label, mx + 8, ry + 1, grey)
-    if i > 1 then
-      tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry - 2, 0, MENU_W - 5, 1)
-    end
-    if e.def.deco then
-      tn.draw.sprite('sp_controls_key', e.def.deco, mx + 135, ry + 14)
-      tn.draw.sprite('sp_controls_key', e.def.deco, mx + 135 + COL2, ry + 14)
-    end
-  end
-  -- faint line between the two columns
-  tn.draw.sprite('sp_settings_divider', 1, mx + 190, my + CTRL.TOP - 1, 0, 1, STD_H - CTRL.TOP - 3)
-end
-
--- the game's own key buttons (first column) drawn as her keycaps / glyphs: the
--- rows of four keep their place, the others are right-aligned in the column
-local function remapState(r)
-  if r.props.remapping then return 'wait' end
-  if r.props.error then return 'error' end
-  return nil
-end
-local function remapRight(r)
-  r.mudcow_ox = r.mudcow_ox or r.ox
-  if r.props.dynamic then return 134 + 52 end
-  return r.mudcow_ox + 13
-end
-local function placeRemap(r)
-  if not r.reposition then return end
-  local small = not r.props.dynamic
-  local x, _, w = GLYPH.slot('key', primaryOf(r.props.remap), remapRight(r), r.oy, { small = small, state = remapState(r), dry = true })
-  if r.ox ~= x then r:reposition(x, r.oy) end
-  r.bbox.l, r.bbox.t, r.bbox.r, r.bbox.b, r.bbox.w, r.bbox.h = 0, 0, w - 1, 14, w, 15
-end
-local function drawRemap(r)
-  local sx = math.floor(r.x - tn.internals.view.draw_x) + (r.voffset_x or 0)
-  local sy = math.floor(r.y - tn.internals.view.draw_y) + (r.voffset_y or 0)
-  GLYPH.draw('key', primaryOf(r.props.remap), sx, sy, tn.highlighted.ui == r.id, remapState(r), not r.props.dynamic)
-end
-
-local function patchControlsMenu()
-  local cm = controlsMenu()
-  if not cm or cm.mb_dual_patched then return end
-  cm.mb_dual_patched = true
-
-  -- vanilla bug fix: Reset Mappings changed the binds but never saved them
-  if cm.reset and cm.reset.scripts and cm.reset.scripts.click then
-    local orig_click = cm.reset.scripts.click
-    cm.reset.scripts.click = function(...)
-      local res = orig_click(...)
-      game.world.saveSettings()
-      -- Core's actions back to their defaults too (and the game's that Core
-      -- runs: its input table follows them again)
-      for _, id in ipairs({ 'tongue', 'quickstack', 'proceed', 'back', 'interact', 'photo' }) do ACT.reset(id) end
-      KEYS.resetGameActs()
-      save()
-      return res
-    end
-  end
-  -- Ribbit uses the game's own rebind button (the game resets it with the rest)
-  if game.class.ui_remap and not cm.mb_ribbit then
-    cm.mb_ribbit = game.class.ui_remap:new(134, 161, cm, 'sp_button_controls_l', 'remap_space', true, 'space')
-  end
-  -- the game's key buttons draw as her keycaps (placed each step: CTRL.apply)
-  for _, r in ipairs(game.g.remaps or {}) do
-    if r.scripts then r.scripts.draw = drawRemap end
-    -- with Core, Inventory's default (Reset Mappings) is B: E is Proceed
-    if r.props.remap == 'INVENTORY' then r.props.default = 'b' end
-  end
-  -- our Keybinds layout shows in gamepad mode too (her call, 2026-12-12; the
-  -- game drew its own gamepad picture, so its draw is never used)
-  cm.scripts.draw = function(menu, mx, my, bg)
-    menu_mx, menu_my = mx, my
-    local input = game.g.input
-    if bg == true then
-      -- the game's key buttons (drawn between these two calls) show
-      -- input:value(), which follows the input mode: keyboard keys while this
-      -- window draws, even in gamepad mode
-      if input then CTRL.draw_mode = input.mode; input.mode = 1 end
-      drawWideBackground(menu, mx, my)
-    else
-      drawSecondColumn()
-      if input and CTRL.draw_mode then input.mode = CTRL.draw_mode; CTRL.draw_mode = nil end
-    end
-  end
-end
-
--- the subtab buttons (made once), and the game's key buttons placed for the
--- current subtab (the others hidden)
-function CTRL.apply(cm)
-  if #CTRL.buttons == 0 and game.class.ui_button and tn.internals.sprites['sp_mudcow_subslot'] then
-    U.subtabs(cm, CTRL.TABS, 'mudcow_ctrl_tab', function(id) return CTRL.tab == id end, CTRL.pick, CTRL.buttons)
-  end
-  -- on a gamepad the subtab buttons aren't d-pad targets (LT / RT switch them;
-  -- drawn by drawWideBackground instead)
-  for _, b in ipairs(CTRL.buttons) do b.visible = not game.g.gamepad end
-  if cm.reset then cm.reset.visible = true end
-  for _, r in ipairs(game.g.remaps or {}) do
-    local y = CTRL.rowY[r.props.remap]
-    r.visible = y ~= nil
-    if y and r.oy ~= y and r.reposition then r:reposition(r.ox, y) end
-    placeRemap(r)
-  end
-end
-
--- keep the widened menu centred and its bottom buttons centred under it
-local function layoutControlsMenu()
-  local cm = controlsMenu()
-  if not cm then return end
-  CTRL.apply(cm)
-  local rx = U.centredX(MENU_W + TABW) + TABW
-  local ry = U.baseMenuY() or math.floor((game.g.game_height - STD_H) / 2)
-  if cm.rel_x ~= rx or cm.rel_y ~= ry then cm:relative(rx, ry) end
-  -- no Use Gamepad button: the input mode switches by itself (PAD)
-  if cm.input then cm.input.visible = false end
-  -- bottom buttons: same screen x as Settings' buttons (checked every step,
-  -- since the menu moves on resize)
-  local bx = U.buttonOff(cm.rel_x, MENU_W)
-  for name, y in pairs({ reset = STD_H + 7, back = STD_H + 28 }) do
-    local b = cm[name]
-    if b and b.reposition and (b.ox ~= bx or b.oy ~= y) then b:reposition(bx, y) end
-  end
-end
-
+-- while a slot waits: another mouse button binds it, a left click cancels
+-- (on a slot it then waits again)
 menuMouse = function(mtype, btn)
-  local cm = controlsMenu()
-  if not cm or not cm.is_open or not menu_mx then return false end
-  if mtype ~= 'pressed' then return false end
-  -- right click while rebinding the Tongue binds right click
-  if btn == 2 and (binding == 'TONGUE' or binding == 'TONGUE_MAIN') then
-    blockEngineClick()
-    tryBind('mouse2')
-    return true
-  end
-  -- an extra mouse button while rebinding binds it, even over the slot itself
-  if binding and btn >= 3 then
+  if mtype ~= 'pressed' or type(binding) ~= 'table' then return false end
+  if btn and btn >= 2 then
     blockEngineClick()
     tryBind('mouse' .. tostring(btn))
     return true
   end
-  local slot = slotAt(game.g.mouse.x, game.g.mouse.y)
-  if slot then
-    blockEngineClick()
-    CTRL.cancelRebind()
-    if btn == 1 then
-      binding = slot.act
-    elseif btn == 2 then
-      binding = slot.act
-      tryBind(nil)
-    end
-    return true
-  end
-  binding = nil   -- any other click cancels a rebind in progress
+  binding = nil
   return false
 end
 
@@ -2642,28 +2442,28 @@ local function markBacks()
 end
 
 function KEYS.load()
-  -- only the slots shown in the Keybinds window can have a second bind
-  local stored = mod.load(DATA_FILE)
-  if type(stored) == 'table' then
-    for _, slot in ipairs(MENU_SLOTS) do
-      local v = stored[slot.act]
-      -- (Core's own actions' old binds aren't read: reset to the new defaults)
-      if type(v) == 'string' and v ~= '' and not SLOT_ACT[slot.act] then binds[slot.act] = v end
-    end
-  end
+  -- (the old second binds, dual_binds.json, aren't read: her call, every
+  -- bind back to the new defaults; the binds live in ACT)
   patchInput()
   patchEvents()
   -- the wheel moves the hotbar (the game's, with its Hotbar Scroll setting)
   -- only while it is one of Hotbar Left / Right's binds
   local orig_scroll = game.event.scroll
   if orig_scroll then
-    game.event.scroll = function(...)
+    game.event.scroll = function(px, py, ...)
+      -- a Keybinds slot waiting: the wheel binds it
+      if type(binding) == 'table' then
+        tryBind('wheel')
+        return nil
+      end
+      -- Core's Settings window: the wheel (and the right stick) scrolls its list
+      if SET.wheel and SET.wheel(py) then return nil end
       local p = game.g.player
       if game.g.gamepad or game.g.book ~= nil or not p or ACT.isKey('hotbarl', 'wheel') or ACT.isKey('hotbarr', 'wheel') then
-        return orig_scroll(...)
+        return orig_scroll(px, py, ...)
       end
       local h = p.props.highlighted
-      return U.with(function() p.props.highlighted = h end, orig_scroll, ...)
+      return U.with(function() p.props.highlighted = h end, orig_scroll, px, py, ...)
     end
   end
   -- the books open from Core's actions (and the book bar / gamepad, which
@@ -2675,7 +2475,6 @@ function KEYS.load()
       return open_books(oid, ...)
     end
   end
-  patchControlsMenu()
   CTRL.patchQuickStore()
   patchGameGlyphs()
 end
@@ -2688,7 +2487,6 @@ function KEYS.step(dt)
   patchBook()
   markBacks()
   IA.step()
-  layoutControlsMenu()
   for k, v in pairs(flash) do
     flash[k] = v - dt
     if flash[k] <= 0 then flash[k] = nil end
@@ -4095,7 +3893,7 @@ do
     mudcow_pad_reset = 'Reset Mappings',
     mudcow_set_audio = 'Audio', mudcow_set_display = 'Display',
     mudcow_photo_label = 'Photo Mode', mudcow_qstack_label = 'Quickstack', mudcow_proceed_label = 'Proceed', mudcow_back_label = 'Back', mudcow_interact_label = 'Interact',
-    mudcow_ctrl_general = 'General', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_inventory = 'Inventory',
+    mudcow_ctrl_menu = 'Menu', mudcow_ctrl_gameplay = 'Gameplay', mudcow_ctrl_interface = 'Interface',
   }
 
   for k, v in pairs(SET_TEXT) do U.LOCALE[k] = v end
@@ -4127,9 +3925,9 @@ do
       a11yRow('expand_tooltips'),
       a11yRow('focus_mode', true),
     } },
-    { id = 'controls', title = 'mudcow_set_controls', icon = 'sp_mudcow_settab_controls', controls = true },
-    -- every gamepad job, rebindable on its own (PAD.JOBS); subtabs like Keybinds
-    { id = 'gamepad', title = 'mudcow_set_gamepad', icon = 'sp_mudcow_settab_gamepad', pad = true },
+    -- every action's binds, from the action table (ACT): keyboard / mouse, gamepad
+    { id = 'controls', title = 'mudcow_set_controls', icon = 'sp_mudcow_settab_controls', bind = 'key' },
+    { id = 'gamepad', title = 'mudcow_set_gamepad', icon = 'sp_mudcow_settab_gamepad', bind = 'pad' },
     { id = 'accessibility', title = 'mudcow_set_a11y', icon = 'sp_mudcow_settab_accessibility', rows = {
       a11yRow('hc_books'),
       a11yRow('hc_tooltips'),
@@ -4146,8 +3944,6 @@ do
   local set_h = 0              -- panel height of the current tab
   local set_sig = nil          -- what the current build was made from
   local set_key_wait = nil     -- { entry, item } waiting for a key press
-  local controls_tabs = {}     -- tab UI added to the Controls window
-  local controls_sig = nil
   local set_mod = nil          -- { entry, title } while showing one mod's settings (its wrench)
 
   -- a mod's own settings have no tab column
@@ -4171,7 +3967,6 @@ do
   local function tabById(id)
     for _, t in ipairs(allTabs()) do if t.id == id then return t end end
   end
-  CTRL.allTabs = allTabs   -- the Keybinds window draws the tab column on a gamepad
 
   -- other mods' rows for a tab, from the settings registry (items with tab =)
   local function modRows(tab_id)
@@ -4187,37 +3982,54 @@ do
     return rows
   end
 
-  -- the Gamepad tab's subtabs (rows of PAD.JOBS ids; books is one row of 4)
-  local PAD_SUBTABS = {
-    { id = 'general', icon = 'sp_mudcow_ctrltab_general', rows = { { 'pause' }, { 'close' }, { 'proceed' },
-      { 'book1', 'book2', 'book3', 'book4' }, { 'menuhelp' }, { 'clearpick' }, { 'photo' }, { 'tooltips' } } },
-    { id = 'gameplay', icon = 'sp_mudcow_ctrltab_gameplay', rows = { { fixed = 'movement' }, { 'interact' }, { 'eat' }, { 'ribbit' },
-      { 'quickstore' } } },
-    { id = 'inventory', icon = 'sp_mudcow_ctrltab_inventory', rows = { { 'inventory' }, { 'hotbarl' }, { 'hotbarr' }, { 'snap' },
-      { 'quickmove' }, { 'dropone' }, { 'sort' }, { 'trash' } } },
+  -- the Keybinds and Gamepad tabs (her layout, 2026-12-14): a row per action
+  -- of the action table (ACT), a subtab per group, in a list that scrolls
+  -- inside the standard panel (wheel / right stick; the d-pad scrolls with
+  -- the highlight). Locked actions are shown on a dimmed slot
+  local BIND_SUBTABS = {
+    { id = 'menu', title = 'Menu', icon = 'sp_mudcow_ctrltab_general' },
+    { id = 'gameplay', title = 'Gameplay', icon = 'sp_mudcow_ctrltab_gameplay' },
+    { id = 'interface', title = 'Interface', icon = 'sp_mudcow_ctrltab_inventory' },
   }
-  local PAD_FIXED = {
-    tooltips = { label = 'Expand Tooltips', icons = { 'lefttrigger', 'righttrigger' }, tip = 'Hold a trigger to see the long tooltips. Always the triggers.' },
-    movement = { label = 'Movement', icons = { 'lstick' }, tip = 'Walk with the left stick. In menus the d-pad, A and B move around, select and go back.' },
-  }
-  local pad_subtab = 'general'
-  local function pickPadSubtab(id)
+  local BIND_TOP = 30              -- the list's top (under the subtab buttons)
+  local BIND_BOTTOM = STD_H - 4    -- and its bottom
+  local BIND_ROW = 18
+  local bind_sub = 'menu'
+  local bind_first = 1             -- the first row shown (the list's scroll)
+  local bind_max = 1               -- the last row that can be first
+  local bind_total, bind_shown = 0, 0
+  local function pickBindSubtab(id)
     PAD.wait = nil
-    pad_subtab = id
+    CTRL.cancelRebind()
+    bind_sub = id
+    bind_first = 1
     set_sig = nil   -- rebuild
   end
-  local function padRows()
+  -- locked actions: what their dimmed slot shows ('*mouse' = the mouse; '-'
+  -- a dash); Movement and the hotbar slots are one row each
+  local LOCKED_ROW = {
+    up = { label = 'Movement', tip = 'Walk. Always W A S D, or the left stick.', key = { 'w', 'a', 's', 'd' }, pad = { 'lstick' } },
+    slot1 = { label = 'Hotbar Slots', tip = 'Selects a hotbar slot. Always 1 to 9 and 0.', key = { '1', '-', '0' }, pad = {} },
+    aim = { key = { '*mouse' }, pad = { 'rstick' } },
+  }
+  local SKIP = { down = true, left = true, right = true }
+  for i = 2, 10 do SKIP['slot' .. i] = true end
+  local function bindRows(kind)
     local rows = {}
-    for _, t in ipairs(PAD_SUBTABS) do
-      if t.id == pad_subtab then
-        for _, ids in ipairs(t.rows) do
-          if ids.fixed then
-            local f = PAD_FIXED[ids.fixed]
-            table.insert(rows, { kind = 'padfixed', label = f.label, tip = f.tip, icons = f.icons })
-          else
-            local j = PAD.JOB[ids[1]]
-            table.insert(rows, { kind = 'pad', jobs = ids, label = j.label, tip = j.tip })
-          end
+    -- the Gamepad tab's own settings first (Swap Gamepad Sticks, Book Navigation)
+    if kind == 'pad' and bind_sub == 'menu' then
+      for _, r in ipairs(modRows('gamepad')) do table.insert(rows, r) end
+    end
+    for _, t in ipairs(ACT.LIST) do
+      if t.sub == bind_sub and not SKIP[t.id] then
+        local label = t.label .. (t.hold and ' (Hold)' or '')
+        if t.locked then
+          local lr = LOCKED_ROW[t.id] or {}
+          local tokens = lr[kind]
+          if not tokens then tokens = { kind == 'key' and (ACT.keys(t.id)) or ACT.pad(t.id) } end
+          table.insert(rows, { kind = 'bindlocked', bind = kind, label = lr.label or label, tip = lr.tip or t.tip, tokens = tokens })
+        else
+          table.insert(rows, { kind = 'bind', bind = kind, act = t, label = label, tip = t.tip })
         end
       end
     end
@@ -4225,7 +4037,7 @@ do
   end
 
   local function tabRows(tab)
-    if tab.pad then return padRows() end
+    if tab.bind then return bindRows(tab.bind) end
     local rows = {}
     for _, r in ipairs(tab.rows or {}) do
       if not (r.pad_hidden and padOnly()) then table.insert(rows, r) end
@@ -4248,6 +4060,7 @@ do
     end
     for _, t in ipairs(tabs) do table.insert(parts, tostring(rows[t.id] or 0)) end
     table.insert(parts, tostring(padOnly()))
+    table.insert(parts, bind_sub)
     if set_mod then table.insert(parts, 'mod' .. #MODMENU.panelItems(set_mod.entry)) end
     return table.concat(parts, ',')
   end
@@ -4370,12 +4183,107 @@ do
     for i = #list, 1, -1 do list[i] = nil end
   end
 
+  -- a bind slot's button: click waits for a key / button, right click puts
+  -- back the default, middle click unbinds (gamepad: Start unbinds)
+  local function bindSlot(m, r, i, x, y)
+    local t, pad = r.act, r.bind == 'pad'
+    local b = game.class.ui_button:new(x, y, 'sp_button_controls_l', m, 'mudcow_set_btn')
+    widen(b, SLOT_W)
+    if pad then b.mudcow_pad_job = t.id else b.mudcow_key_slot = { t.id, i } end
+    b.scripts.click = function(self, mbtn)
+      game.g.audio:call('play', 'click')
+      local right, middle = mbtn == 2 or mbtn == 'right', mbtn == 3 or mbtn == 'middle'
+      CTRL.cancelRebind()
+      PAD.wait = nil
+      if pad then
+        if right then ACT.setPad(t.id, nil) elseif middle then ACT.setPad(t.id, '') else PAD.wait = t.id end
+      else
+        if right then ACT.setKey(t.id, i, nil) elseif middle then ACT.setKey(t.id, i, '') else KEYS.waitKey(t.id, i) end
+      end
+    end
+    b.scripts.draw = function(self, bx, by)
+      local token, state
+      if pad then
+        token, state = ACT.pad(t.id), (PAD.wait == t.id) and 'wait' or nil
+      else
+        token, state = select(i, ACT.keys(t.id)), KEYS.keyState(t.id, i)
+      end
+      GLYPH.slot(r.bind, token, bx + SLOT_W, by, { state = state, hover = tn.highlighted.ui == self.id })
+    end
+    return b
+  end
+
+  -- make one laid-out row's UI (e: { row, y, h, cw, base })
+  local function makeRow(m, e)
+    local r, y, rh, cw = e.row, e.y, e.h, e.cw
+    local mtype = r.kind == 'mod' and r.item.type or nil
+    local opts = (mtype == 'choice') and (r.item.options or {}) or nil
+    if r.kind == 'header' then return end
+    if r.kind == 'language' then
+      for l, lang in ipairs(game.g.language_list or {}) do
+        table.insert(set_ui, game.class.ui_language:new(4 + (l - 1) * 18, y, m, lang))
+      end
+      return
+    end
+    local mid = math.floor((rh - e.base) / 2)
+    local by = y + 2 + mid
+    addHelp(m, set_ui, r, by)
+    if r.kind == 'number' or mtype == 'number' then
+      local step = (r.kind == 'mod' and r.item.step) or 1
+      local lo = (r.kind == 'mod' and r.item.min) or -math.huge
+      local hi = (r.kind == 'mod' and r.item.max) or math.huge
+      button(m, set_ui, CTRL_R - cw, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
+      button(m, set_ui, CTRL_R - ARROW_W, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
+    elseif r.kind == 'pair' then
+      local a = button(m, set_ui, SET_A_X, by, r.spr_a, function() setRow(r, r.a) end)
+      local b = button(m, set_ui, SET_B_X, by, r.spr_b, function() setRow(r, r.b) end)
+      a.mudcow_on = function() return rowValue(r) == r.a end
+      b.mudcow_on = function() return rowValue(r) == r.b end
+    elseif opts then
+      -- one button showing the current option; a click moves to the next
+      local function cur()
+        for i, o in ipairs(opts) do if o.value == rowValue(r) then return i end end
+        return 1
+      end
+      local c = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function()
+        local o = opts[cur() % #opts + 1]
+        if o then setRow(r, o.value) end
+      end)
+      widen(c, cw)
+      c.scripts.draw = function(self, x, yy)
+        wideButton(tn.highlighted.ui == self.id and 2 or 1, x, yy, cw)
+        local o = opts[cur()]
+        tn.draw.text(o and o.label or '', x, yy + 1, nil, nil, cw, 'center')
+      end
+    elseif mtype == 'key' then
+      local k = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function() set_key_wait = r end)
+      widen(k, cw)
+      k.scripts.draw = function(self, x, yy)
+        GLYPH.slot('key', rowValue(r), x + cw, yy,
+          { state = (set_key_wait == r) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
+      end
+    elseif r.kind == 'bind' then
+      -- keyboard: two slots (the action's two binds); gamepad: one
+      for i = 1, (r.bind == 'key') and 2 or 1 do
+        table.insert(set_ui, bindSlot(m, r, i, CTRL_R - cw + (i - 1) * (SLOT_W + 2), y + 1 + mid))
+      end
+    elseif r.kind == 'bindlocked' then
+      -- shown, not rebindable: the dimmed slot is drawn with the panel
+    else   -- toggles: window, a11y, mod toggle
+      local on = button(m, set_ui, SET_A_X, by, 'sp_button_check_tick', function() setRow(r, true) end)
+      local off = button(m, set_ui, SET_B_X, by, 'sp_button_check_cross', function() setRow(r, false) end)
+      on.mudcow_on = function() return rowValue(r) == true end
+      off.mudcow_on = function() return rowValue(r) ~= true end
+    end
+  end
+
   -- lay out and make the current tab's rows
   local function buildSettings()
     local m = set_menu
     destroyAll(set_ui)
     set_rows = {}
     local rows
+    local tab = not set_mod and (tabById(set_tab) or SET_TABS[1]) or nil
     if set_mod then
       rows = {}
       for _, it in ipairs(MODMENU.panelItems(set_mod.entry)) do
@@ -4383,11 +4291,11 @@ do
       end
     else
       addTabs(m, set_ui)
-      rows = tabRows(tabById(set_tab) or SET_TABS[1])
+      rows = tabRows(tab)
     end
-    local pad_tab = not set_mod and (tabById(set_tab) or {}).pad
-    if pad_tab then
-      U.subtabs(m, PAD_SUBTABS, 'mudcow_set_btn', function(id) return pad_subtab == id end, pickPadSubtab, set_ui)
+    local bind_tab = tab and tab.bind
+    if bind_tab then
+      U.subtabs(m, BIND_SUBTABS, 'mudcow_set_btn', function(id) return bind_sub == id end, pickBindSubtab, set_ui)
     end
     -- a long label wraps (as the game's printf does) before its row's control,
     -- and the row grows
@@ -4398,18 +4306,15 @@ do
       if font and font.getWidth then return font:getWidth(t) end
       return #t * 6
     end
-    local y = pad_tab and 30 or 5
-    for _, r in ipairs(rows) do
+    -- measure every row: its control's width, the room for its label, its height
+    local laid = {}
+    local y = bind_tab and BIND_TOP or 5
+    for i, r in ipairs(rows) do
       local mtype = r.kind == 'mod' and r.item.type or nil
-      -- the control's width decides where the label has to stop
       local cw = 0
       local opts = (mtype == 'choice') and (r.item.options or {}) or nil
-      if r.kind == 'pad' then
-        cw = #r.jobs > 1 and (#r.jobs * (SLOT_S + 2) - 2) or SLOT_W
-      elseif r.kind == 'padfixed' then
-        cw = 0
-        for _, ic in ipairs(r.icons) do cw = cw + GLYPH.box('pad', ic) + 2 end
-        cw = math.max(SLOT_W, cw - 2)
+      if r.kind == 'bind' or r.kind == 'bindlocked' then
+        cw = (r.bind == 'key') and (SLOT_W * 2 + 2) or SLOT_W
       elseif r.kind == 'number' or mtype == 'number' then
         cw = ARROW_W * 2 + VALUE_W
       elseif mtype == 'key' then
@@ -4426,98 +4331,45 @@ do
         local _, wrapped = font:getWrap(L(r.label, r.label), lw)
         lines = math.max(1, #wrapped)
       end
-      local rh = SET_ROW + math.floor((lines - 1) * lh + 0.5)
-      table.insert(set_rows, { row = r, y = y, h = rh, lw = lw, cw = cw })
-      if r.kind == 'header' then
-        y = y + SET_HEAD
-      elseif r.kind == 'language' then
-        for l, lang in ipairs(game.g.language_list or {}) do
-          table.insert(set_ui, game.class.ui_language:new(4 + (l - 1) * 18, y, m, lang))
-        end
-        y = y + SET_ROW
-      else
-        local by = y + 2 + math.floor((rh - SET_ROW) / 2)
-        addHelp(m, set_ui, r, by)
-        if r.kind == 'number' or mtype == 'number' then
-          local step = (r.kind == 'mod' and r.item.step) or 1
-          local lo = (r.kind == 'mod' and r.item.min) or -math.huge
-          local hi = (r.kind == 'mod' and r.item.max) or math.huge
-          button(m, set_ui, CTRL_R - cw, by, 'sp_button_left', function() setRow(r, math.max(lo, (rowValue(r) or 0) - step)) end)
-          button(m, set_ui, CTRL_R - ARROW_W, by, 'sp_button_right', function() setRow(r, math.min(hi, (rowValue(r) or 0) + step)) end)
-        elseif r.kind == 'pair' then
-          local a = button(m, set_ui, SET_A_X, by, r.spr_a, function() setRow(r, r.a) end)
-          local b = button(m, set_ui, SET_B_X, by, r.spr_b, function() setRow(r, r.b) end)
-          a.mudcow_on = function() return rowValue(r) == r.a end
-          b.mudcow_on = function() return rowValue(r) == r.b end
-        elseif opts then
-          -- one button showing the current option; a click moves to the next
-          local function cur()
-            for i, o in ipairs(opts) do if o.value == rowValue(r) then return i end end
-            return 1
-          end
-          local c = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function()
-            local o = opts[cur() % #opts + 1]
-            if o then setRow(r, o.value) end
-          end)
-          widen(c, cw)
-          c.scripts.draw = function(self, x, yy)
-            wideButton(tn.highlighted.ui == self.id and 2 or 1, x, yy, cw)
-            local o = opts[cur()]
-            tn.draw.text(o and o.label or '', x, yy + 1, nil, nil, cw, 'center')
-          end
-        elseif mtype == 'key' then
-          local k = button(m, set_ui, CTRL_R - cw, by, 'sp_button_controls_l', function() set_key_wait = r end)
-          widen(k, cw)
-          k.scripts.draw = function(self, x, yy)
-            GLYPH.slot('key', rowValue(r), x + cw, yy,
-              { state = (set_key_wait == r) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
-          end
-        elseif r.kind == 'pad' then
-          -- one slot per job; A / click waits for a gamepad button, right click
-          -- puts the job back on its default button
-          local n = #r.jobs
-          local sw = n > 1 and SLOT_S or SLOT_W
-          for i, id in ipairs(r.jobs) do
-            local x = CTRL_R - cw + (i - 1) * (SLOT_S + 2)
-            local b = game.class.ui_button:new(x, by, 'sp_button_controls_l', m, 'mudcow_set_btn')
-            b.mudcow_pad_job = id
-            widen(b, sw)
-            b.scripts.click = function(self, mbtn)
-              game.g.audio:call('play', 'click')
-              if mbtn == 2 or mbtn == 'right' then
-                PAD.wait = nil
-                PAD.setBind(id, nil)
-              else
-                PAD.wait = id
-              end
-            end
-            b.scripts.draw = function(self, bx, byy)
-              GLYPH.slot('pad', PAD.bindOf(id), bx + sw, byy, { small = n > 1,
-                state = (PAD.wait == id) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
-            end
-            table.insert(set_ui, b)
-          end
-        elseif r.kind == 'padfixed' then
-          -- shown, not rebindable: no button, just the slot art and icon(s)
-        else   -- toggles: window, a11y, mod toggle
-          local on = button(m, set_ui, SET_A_X, by, 'sp_button_check_tick', function() setRow(r, true) end)
-          local off = button(m, set_ui, SET_B_X, by, 'sp_button_check_cross', function() setRow(r, false) end)
-          on.mudcow_on = function() return rowValue(r) == true end
-          off.mudcow_on = function() return rowValue(r) ~= true end
-        end
-        y = y + rh
+      local base = (r.kind == 'bind' or r.kind == 'bindlocked') and BIND_ROW or SET_ROW
+      local rh = base + math.floor((lines - 1) * lh + 0.5)
+      local adv = (r.kind == 'header' and SET_HEAD) or (r.kind == 'language' and SET_ROW) or rh
+      table.insert(laid, { row = r, y = y, h = rh, adv = adv, lw = lw, cw = cw, base = base, idx = i })
+      y = y + adv
+    end
+    -- a bind tab's list scrolls: only the rows that fit are made
+    local off = 0
+    if bind_tab then
+      local bottom = (#laid > 0) and (laid[#laid].y + laid[#laid].adv) or BIND_TOP
+      bind_max = 1
+      for i, e in ipairs(laid) do
+        if e.y >= bottom - BIND_BOTTOM + BIND_TOP then bind_max = i break end
+      end
+      bind_first = math.max(1, math.min(bind_first, bind_max))
+      off = laid[bind_first] and (laid[bind_first].y - BIND_TOP) or 0
+      bind_total, bind_shown = #laid, 0
+    end
+    for _, e in ipairs(laid) do
+      e.y = e.y - off
+      if not bind_tab or (e.y >= BIND_TOP and e.y + e.adv <= BIND_BOTTOM) then
+        local n0 = #set_ui
+        makeRow(m, e)
+        for k = n0 + 1, #set_ui do set_ui[k].mudcow_row = e.idx end
+        table.insert(set_rows, e)
+        if bind_tab then bind_shown = bind_shown + 1 end
       end
     end
-    set_h = math.max(STD_H, y + 2)   -- one size for every tab
-    -- the Gamepad tab: Reset Mappings above Back (like Keybinds)
+    set_h = bind_tab and STD_H or math.max(STD_H, y + 2)   -- one size for every tab
+    -- the bind tabs: Reset Mappings above Back
     local back_y = set_h + 7
-    if pad_tab then
+    if bind_tab then
       local reset = game.class.controller.createButton(game.class.controller, U.buttonOff(m.rel_x, SET_W), set_h + 7, m,
         { label = 'mudcow_pad_reset', type = 'mudcow_set_reset' })
       reset.scripts.click = function()
         game.g.audio:call('play', 'click')
         PAD.wait = nil
-        ACT.resetPads()
+        CTRL.cancelRebind()
+        if bind_tab == 'pad' then ACT.resetPads() else KEYS.resetKeys() end
       end
       KEYS.adoptButton(reset, 'slate')
       m.pad_reset = reset
@@ -4539,6 +4391,49 @@ do
     set_sig = regSignature()
   end
 
+  -- scroll a bind tab's list by step rows (true if it moved)
+  local function scrollBy(step)
+    local n = math.max(1, math.min(bind_first + step, bind_max))
+    if n == bind_first then return false end
+    bind_first = n
+    buildSettings()
+    return true
+  end
+  local function bindTabOpen()
+    if not (set_menu and set_menu.is_open) or set_mod then return false end
+    return (tabById(set_tab) or {}).bind ~= nil
+  end
+  -- the wheel (the game fakes it from the right stick too) over Core's
+  -- Settings window scrolls a bind tab's list; it never reaches the game there
+  SET.wheel = function(py)
+    if not (set_menu and set_menu.is_open) then return false end
+    if bindTabOpen() and py and py ~= 0 then scrollBy(py > 0 and -1 or 1) end
+    return true
+  end
+  -- the d-pad from a row of a bind tab: the next row up / down with something
+  -- to press, scrolled into view; the button nearest the one it came from
+  local function shownRow(row)
+    for _, e in ipairs(set_rows) do if e.idx == row then return true end end
+    return false
+  end
+  local function rowStep(cur, step)
+    if not bindTabOpen() or not cur.mudcow_row then return nil end
+    local cx, row = cur.ox or 0, cur.mudcow_row + step
+    while row >= 1 and row <= bind_total do
+      while not shownRow(row) and scrollBy(row < bind_first and -1 or 1) do end
+      local best, bd
+      for _, u in ipairs(set_ui) do
+        if u.mudcow_row == row and u.visible ~= false and not u.destroyed then
+          local d = math.abs((u.ox or 0) - cx)
+          if not best or d < bd then best, bd = u, d end
+        end
+      end
+      if best then return best end
+      row = row + step
+    end
+    return nil
+  end
+
   -- tick / cross and scroll buttons show the current value (frame 3 = chosen)
   local function syncFrames()
     for _, u in ipairs(set_ui) do
@@ -4556,11 +4451,22 @@ do
       banner = (t.custom and t.title or L(t.title, SET_TEXT[t.title])) .. ' ' .. L('ui_menu_settings', 'Settings')
     end
     U.drawPanel(menu, mx, my, SET_W, set_h, banner, tabw())
-    if not set_mod and (tabById(set_tab) or {}).pad then
+    if not set_mod and (tabById(set_tab) or {}).bind then
       tn.draw.sprite('sp_settings_divider', 1, mx + 5, my + 26, 0, SET_W - 10, 1)
     end
     if set_mod and MODMENU.entryNeedsRestart(set_mod.entry) then MODMENU.drawRestartNote(mx + 8, my + set_h - 16) end
     local grey, white = game.g.colors.font_lbgrey, game.g.colors.font_white
+    -- a bind tab's scroll bar, down the right edge of the list
+    if bindTabOpen() and bind_max > 1 and love.graphics.rectangle and tn.draw.color then
+      local top, h = my + BIND_TOP - 2, BIND_BOTTOM - BIND_TOP + 2
+      local th = math.max(8, math.floor(h * bind_shown / math.max(1, bind_total)))
+      local ty = top + math.floor((h - th) * (bind_first - 1) / (bind_max - 1))
+      tn.draw.color(0x84, 0xaa, 0xb8, 0.25)
+      love.graphics.rectangle('fill', mx + SET_W - 2, top, 2, h)
+      tn.draw.color(0x84, 0xaa, 0xb8, 1)
+      love.graphics.rectangle('fill', mx + SET_W - 2, ty, 2, th)
+      tn.draw.color(255, 255, 255, 1)
+    end
     for i, e in ipairs(set_rows) do
       local r, ry = e.row, my + e.y
       if r.kind == 'header' then
@@ -4569,14 +4475,25 @@ do
         tn.draw.sprite('sp_settings_divider', 1, mx + 5, ry + 12, 0, SET_W - 10, 1)
       elseif r.kind ~= 'language' then
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
-        if r.kind == 'padfixed' then
-          -- right-aligned like the bind slots, 2 apart
-          local gx, cy = mx + CTRL_R, ry + 2 + math.floor((e.h - SET_ROW) / 2)
-          for i = #r.icons, 1, -1 do
-            local w = GLYPH.box('pad', r.icons[i])
-            gx = gx - w
-            GLYPH.draw('pad', r.icons[i], gx, cy)
-            gx = gx - 2
+        if r.kind == 'bindlocked' then
+          -- a dimmed slot across the option, its binds centred on it
+          local sx, sy = mx + CTRL_R - e.cw, ry + 1 + math.floor((e.h - e.base) / 2)
+          love.graphics.setColor(1, 1, 1, 0.4)
+          wideButton(1, sx, sy, e.cw)
+          love.graphics.setColor(1, 1, 1, 1)
+          local function itemW(tok)
+            if tok == '-' then local f = tn.internals.font_char_active return (f and f.getWidth) and f:getWidth('-') or 6 end
+            if tok == '*mouse' then return GLYPH.ART['sp_mudcow_mouse_any'][3] + 2 end
+            return (GLYPH.box(r.bind, tok))
+          end
+          local tw = 0
+          for k, tok in ipairs(r.tokens) do tw = tw + itemW(tok) + (k > 1 and 1 or 0) end
+          local gx = sx + math.floor((e.cw - tw) / 2)
+          for _, tok in ipairs(r.tokens) do
+            if tok == '-' then tn.draw.text('-', gx, sy + 2, grey)
+            elseif tok == '*mouse' then GLYPH.sprite('sp_mudcow_mouse_any', gx + 1, sy + 1)
+            else GLYPH.draw(r.bind, tok, gx, sy) end
+            gx = gx + itemW(tok) + 1
           end
         end
         if r.kind == 'number' or (r.kind == 'mod' and r.item.type == 'number') then
@@ -4618,15 +4535,9 @@ do
     local c = game.g.controller.props
     set_key_wait = nil
     set_mod = nil
-    if tab_id == 'controls' then
-      set_menu:close()
-      c.controls:open()
-      return
-    end
-    if c.controls.is_open then
-      c.controls:close()
-      CTRL.cancelRebind()
-    end
+    CTRL.cancelRebind()
+    if c.controls and c.controls.is_open then c.controls:close() end
+    if tab_id and tab_id ~= set_tab then bind_first = 1 end
     set_tab = tab_id or set_tab
     placeSettings()
     buildSettings()
@@ -4650,12 +4561,8 @@ do
   SET.close = function()
     set_key_wait, set_mod = nil, nil
     PAD.wait = nil
+    CTRL.cancelRebind()
     if set_menu and set_menu.is_open then set_menu:close() end
-    local c = game.g.controller and game.g.controller.props
-    if c and c.controls and c.controls.is_open then
-      c.controls:close()
-      CTRL.cancelRebind()
-    end
   end
   SET.isOpen = function() return set_menu ~= nil and set_menu.is_open end
 
@@ -4670,11 +4577,8 @@ do
       c.modding:open()
       return
     end
+    CTRL.cancelRebind()
     if set_menu then set_menu:close() end
-    if c.controls.is_open then
-      c.controls:close()
-      CTRL.cancelRebind()
-    end
     if game.g.game_state == 'GAME' then
       PAUSE.open()
     else
@@ -4712,7 +4616,7 @@ do
   M.drawSettingsTooltip = function()
     local c = game.g.controller and game.g.controller.props
     if game.g.game_state ~= 'HOME' or not c or not game.g.tooltip or not game.g.tooltip.visible then return end
-    if not ((set_menu and set_menu.is_open) or (c.controls and c.controls.is_open)) then return end
+    if not (set_menu and set_menu.is_open) then return end
     if c.a11y.is_open or c.achievements.is_open then return end
     local tw, th = game.g.tooltip:dimensions()
     local tx = game.g.camera.w - tw - 8
@@ -4760,35 +4664,37 @@ do
     openSettings(U.cycle(allTabs(), from, step).id)
   end
   local function cycleSubtab(step)
-    if not (tabById(set_tab) or {}).pad then return end
+    if not (tabById(set_tab) or {}).bind then return end
     game.g.audio:call('play', 'click')
-    pickPadSubtab(U.cycle(PAD_SUBTABS, pad_subtab, step).id)
+    pickBindSubtab(U.cycle(BIND_SUBTABS, bind_sub, step).id)
   end
-  local TAB_STEP_BTN = { leftshoulder = -1, rightshoulder = 1 }
-  local SUB_STEP_BTN = { triggerleft = -1, triggerright = 1 }
+  -- the tab / subtab actions' buttons (ACT: LB / RB, LT / RT by default)
+  local function tabStep(button)
+    if button == ACT.pad('tabprev') then return -1 end
+    if button == ACT.pad('tabnext') then return 1 end
+  end
+  local function subStep(button)
+    if button == ACT.pad('subprev') then return -1 end
+    if button == ACT.pad('subnext') then return 1 end
+  end
+  -- the same actions' keys (unbound by default)
+  SET.tabKey = function(k)
+    if not (set_menu and set_menu.is_open) or set_mod or PAD.wait then return false end
+    if ACT.isKey('tabprev', k) then cycleTab(-1, set_tab) return true end
+    if ACT.isKey('tabnext', k) then cycleTab(1, set_tab) return true end
+    if ACT.isKey('subprev', k) then cycleSubtab(-1) return true end
+    if ACT.isKey('subnext', k) then cycleSubtab(1) return true end
+    return false
+  end
   local DIRS = { dpup = 'up', dpdown = 'down', dpleft = 'left', dpright = 'right',
     dpup2 = 'up', dpdown2 = 'down', dpleft2 = 'left', dpright2 = 'right' }
   local pad_held = {}
   PAD.nav = function(gtype, button)
     local menu, kind = ourMenu()
-    -- the Controls window opened from Settings: the bumpers move on from it
-    local c = game.g.controller and game.g.controller.props
-    if not menu and c and c.controls and c.controls.is_open and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button]) then
-      if gtype == 'released' then pad_held[button] = nil return true end
-      if pad_held[button] then return true end
-      pad_held[button] = true
-      if TAB_STEP_BTN[button] then
-        cycleTab(TAB_STEP_BTN[button], 'controls')
-      else
-        game.g.audio:call('play', 'click')
-        CTRL.pick(U.cycle(CTRL.TABS, CTRL.tab, SUB_STEP_BTN[button]).id)
-      end
-      return true
-    end
     if not menu then return false end
     local dir = DIRS[button]
     -- no tab switching while a bind waits for its button
-    local tabbing = kind == 'settings' and not set_mod and not PAD.wait and (TAB_STEP_BTN[button] or SUB_STEP_BTN[button])
+    local tabbing = kind == 'settings' and not set_mod and not PAD.wait and (tabStep(button) or subStep(button))
     if gtype == 'released' then
       pad_held[button] = nil
       return dir ~= nil or tabbing ~= nil
@@ -4797,7 +4703,7 @@ do
       -- the triggers repeat 'pressed' every step while held: once per pull
       if pad_held[button] then return true end
       pad_held[button] = true
-      if TAB_STEP_BTN[button] then cycleTab(TAB_STEP_BTN[button], set_tab) else cycleSubtab(SUB_STEP_BTN[button]) end
+      if tabStep(button) then cycleTab(tabStep(button), set_tab) else cycleSubtab(subStep(button)) end
       return true
     end
     if dir then
@@ -4808,7 +4714,11 @@ do
       if not cur or not cur.getMenu or cur:getMenu() ~= menu then
         game.g.highlighted_ui = firstButton(menu, kind)
       else
-        local nxt = (kind == 'settings') and findNoTabs(menu, dir) or (game.ui.findUI and game.ui.findUI(menu, dir))
+        local nxt = nil
+        if kind == 'settings' and (dir == 'up' or dir == 'down') then nxt = rowStep(cur, dir == 'down' and 1 or -1) end
+        if not nxt and not (kind == 'settings' and dir == 'up' and cur.mudcow_row and bindTabOpen()) then
+          nxt = (kind == 'settings') and findNoTabs(menu, dir) or (game.ui.findUI and game.ui.findUI(menu, dir))
+        end
         if nxt then game.g.highlighted_ui = nxt end
       end
       game.g.highlighted_menu = menu
@@ -4819,7 +4729,12 @@ do
       local u = game.g.highlighted_ui
       if u and u.mudcow_pad_job then
         game.g.audio:call('play', 'click')
-        PAD.setBind(u.mudcow_pad_job, '')
+        ACT.setPad(u.mudcow_pad_job, '')
+        return true
+      end
+      if u and u.mudcow_key_slot then
+        game.g.audio:call('play', 'click')
+        ACT.setKey(u.mudcow_key_slot[1], u.mudcow_key_slot[2], '')
         return true
       end
     end
@@ -4858,47 +4773,18 @@ do
     -- whatever opens the game's Settings or Accessibility opens ours instead
     if c.settings and c.settings.is_open then
       c.settings:close()
-      openSettings(set_tab ~= 'controls' and set_tab or 'general')
+      openSettings(set_tab)
     end
     if c.a11y and c.a11y.is_open then
       c.a11y:close()
       openSettings('accessibility')
     end
-    -- the Controls window: the same tab column, and its Back leaves Settings
-    local cm = c.controls
+    -- the game's Controls window: our Keybinds tab instead
+    if c.controls and c.controls.is_open then
+      c.controls:close()
+      openSettings('controls')
+    end
     local sig = regSignature()
-    if cm then
-      if controls_sig ~= sig then
-        destroyAll(controls_tabs)
-        addTabs(cm, controls_tabs)
-        controls_sig = sig
-      end
-      -- on a gamepad the bumpers switch tabs; keep the game's d-pad off them
-      for _, u in ipairs(controls_tabs) do u.visible = not game.g.gamepad end
-      -- the Photo Mode row's (?) (in the empty second-column spot)
-    if not cm.mudcow_photo_help and game.class.ui_button then
-      local h = game.class.ui_button:new(134 + COL2, 0, 'sp_button_helpa11y', cm, 'mudcow_set_help')
-      h.scripts.click = function() end
-      h.scripts.tooltip = function()
-        local it = nil
-        for _, x in ipairs(MODMENU.registry().MudcowCore and MODMENU.registry().MudcowCore.items or {}) do if x.key == 'hud_key' then it = x end end
-        return { title = L('mudcow_photo_label', 'Photo Mode'), desc = it and it.tip or '', key = 'photo' }
-      end
-      cm.mudcow_photo_help = h
-    end
-    if cm.mudcow_photo_help then
-      local h, py = cm.mudcow_photo_help, CTRL.rowY.PHOTO
-      h.visible = py ~= nil
-      if py and h.oy ~= py + 1 and h.reposition then h:reposition(h.ox, py + 1) end
-    end
-    if cm.back and not cm.back.mudcow_set_back then
-        cm.back.mudcow_set_back = true
-        cm.back.scripts.click = function()
-          game.g.audio:call('play', 'click')
-          leaveSettings()
-        end
-      end
-    end
     placeSettings()
     if set_menu.is_open then
       if set_sig ~= sig then buildSettings() end
@@ -4964,9 +4850,6 @@ M.load = function(id)
         tip = 'Hopert sells the Crafting Bench in his Machines tab. Crafting Benches you have already placed always work.' },
       { key = 'hide_local_mark', label = 'Hide Non-Workshop Mod Alert', type = 'toggle',
         tip = 'Hides the yellow (!) the Modding menu shows on mods that were not installed from the Steam Workshop.' },
-      -- shown as a row in the Keybinds window (tab = 'controls' keeps it off the wrench)
-      { key = 'hud_key', label = 'Photo Mode', type = 'key', tab = 'controls',
-        tip = 'Key that hides the HUD, the cursor and your frog for screenshots. Press it again, or <sp_key_escape>, to bring them back.' },
       { key = 'inv_first', label = 'Inventory Fill Priority', type = 'choice', tab = 'gameplay',
         options = { { value = false, label = 'Hotbar' }, { value = true, label = 'Inventory' } },
         tip = 'Where new items go first. Inventory: they fill the inventory and only go to the hotbar once it is full (a hotbar stack with room is still topped up).' },
@@ -4975,10 +4858,10 @@ M.load = function(id)
       -- in the Gameplay tab and under the wrench (wrench = true)
       { key = 'auto_target', label = 'Auto Target', type = 'toggle', tab = 'gameplay', wrench = true,
         tip = 'With the keyboard and mouse: when the mouse is over nothing, the nearest thing from your frog towards the mouse is highlighted, and Interact acts on it. Clicks still act only on what is under the mouse.' },
-      -- (step 5b; their place is the top of the Gamepad tab, from step 6: under the wrench until then)
-      { key = 'swap_sticks', label = 'Swap Gamepad Sticks', type = 'toggle', tab = 'gamepad', wrench = true,
+      -- at the top of the Gamepad tab
+      { key = 'swap_sticks', label = 'Swap Gamepad Sticks', type = 'toggle', tab = 'gamepad',
         tip = 'Move with the right stick and aim / scroll with the left.' },
-      { key = 'pad_books', label = 'Gamepad Book Navigation', type = 'choice', tab = 'gamepad', wrench = true,
+      { key = 'pad_books', label = 'Gamepad Book Navigation', type = 'choice', tab = 'gamepad',
         options = { { value = 'shortcut', label = 'Shortcut' }, { value = 'bookbar', label = 'Book Bar' } },
         tip = 'Shortcut: the d-pad opens the books. Book Bar: hold Focus Book Bar, move along the bar with the d-pad and open a book with A.' },
     },
@@ -5010,10 +4893,6 @@ M.setKeyBind = function(act, key) KEYS.setBind(act, key) end
 M.markPrompt = function(ui, kind) KEYS.markPrompt(ui, kind) end
 M.glyphKey = function(k) local t = GLYPH.keyText(k) return t, GLYPH.keySize(t) end
 M.glyphSlot = function(kind, token, opts) return GLYPH.slot(kind, token, 100, 0, opts) end
-M.setControlsTab = function(id)
-  CTRL.tab = id
-  CTRL.relayout()
-end
 
 M.start = function()
   game.g.dev_photo_mode = false   -- never carry photo mode into a newly loaded world
