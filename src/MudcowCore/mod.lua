@@ -1280,9 +1280,9 @@ end
 function PAD.togglePhoto() U.setPhotoMode(not game.g.dev_photo_mode) end
 
 -- every Settings tab and the Keybinds window share one panel size (her rule,
--- 2026-12-12): 250 wide (the key columns end at 247) and 218 tall
+-- 2026-12-12): 250 wide (the key columns end at 247) and 220 tall
 local MENU_W = 250           -- vanilla panel is 185 wide
-local STD_H = 218
+local STD_H = 220             -- (2026-12-14: 218 -> 220, so the Gamepad tab's Menu subtab fits without scrolling)
 -- the Settings tab column sits inside the panel, on its left: the panel is
 -- drawn TABW wider to the left, the contents stay where they were
 local TABW = 26
@@ -4183,8 +4183,8 @@ do
     for i = #list, 1, -1 do list[i] = nil end
   end
 
-  -- a bind slot's button: click waits for a key / button, right click puts
-  -- back the default, middle click unbinds (gamepad: Start unbinds)
+  -- a bind slot's button: click waits for a key / button, middle click puts
+  -- back the default, right click unbinds (her call; gamepad: Start unbinds)
   local function bindSlot(m, r, i, x, y)
     local t, pad = r.act, r.bind == 'pad'
     local b = game.class.ui_button:new(x, y, 'sp_button_controls_l', m, 'mudcow_set_btn')
@@ -4196,9 +4196,9 @@ do
       CTRL.cancelRebind()
       PAD.wait = nil
       if pad then
-        if right then ACT.setPad(t.id, nil) elseif middle then ACT.setPad(t.id, '') else PAD.wait = t.id end
+        if middle then ACT.setPad(t.id, nil) elseif right then ACT.setPad(t.id, '') else PAD.wait = t.id end
       else
-        if right then ACT.setKey(t.id, i, nil) elseif middle then ACT.setKey(t.id, i, '') else KEYS.waitKey(t.id, i) end
+        if middle then ACT.setKey(t.id, i, nil) elseif right then ACT.setKey(t.id, i, '') else KEYS.waitKey(t.id, i) end
       end
     end
     b.scripts.draw = function(self, bx, by)

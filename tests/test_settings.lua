@@ -450,10 +450,10 @@ assert(B('back', 'key2') == 'mouse5', 'mouse 5 not bound while waiting')
 ks[2].scripts.click(ks[2], 1)
 game.event.scroll(0, 1)
 assert(B('back', 'key2') == 'wheel', 'the wheel not bound while waiting')
-ks[2].scripts.click(ks[2], 3)      -- middle click: unbound
+ks[2].scripts.click(ks[2], 2)      -- right click: unbound
 assert(select(2, Q.act.keys('back')) == '', 'middle click did not unbind')
-ks[1].scripts.click(ks[1], 2)      -- right click: its default
-assert(B('back', 'key1') == nil, 'right click did not reset')
+ks[1].scripts.click(ks[1], 3)      -- middle click: its default
+assert(B('back', 'key1') == nil, 'middle click did not reset')
 -- Escape while waiting cancels; Delete binds like any other key
 ks[3].scripts.click(ks[3], 1)
 game.event.key('escape')
@@ -491,9 +491,9 @@ subtabBtns()[1].scripts.click()
 Q.step(0.01)
 local pslots = {}
 for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.mudcow_pad_job then table.insert(pslots, b) end end
--- (2 settings rows of 21 and 8 of 18 don't all fit: the last is scrolled off)
-assert(#pslots == 5 and pslots[1].mudcow_pad_job == 'back', 'pad slots: ' .. #pslots)
-assert(#live('mudcow_set_help', SM) == 9, 'gamepad menu rows: ' .. #live('mudcow_set_help', SM))
+-- (2 settings rows of 21 and 8 of 18: all fit in the 220-tall panel)
+assert(#pslots == 6 and pslots[1].mudcow_pad_job == 'back', 'pad slots: ' .. #pslots)
+assert(#live('mudcow_set_help', SM) == 10, 'gamepad menu rows: ' .. #live('mudcow_set_help', SM))
 local tick = nil
 for _, b in ipairs(live('mudcow_set_btn', SM)) do if b.sprite_id == 'sp_button_check_tick' then tick = tick or b end end
 tick.scripts.click()
