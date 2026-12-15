@@ -150,7 +150,8 @@ assert(keylog[1] == 'e' and not heldlog.INVENTORY, 'E still the game inventory')
 press('r')
 assert(keylog[1] == 'mudcow_action' and heldlog.SPACE, 'R did not ribbit')
 press('space')
-assert(keylog[1] == 'space' and not heldlog.SPACE, 'Space still ribbits')
+assert(keylog[1] == nil, 'Space still goes to the game (it is Hop now)')
+Q.step(0.01)   -- (Space let go: a hop in place)
 -- books: G N J M open books 1-4 by name; the game's own key check never does
 books = {}
 press('g'); press('n'); press('j'); press('m')
@@ -329,3 +330,101 @@ assert(find_calls == n0 + 1, 'up from the bar not the game own search')
 G.player.props.open = false; G.highlighted_ui = nil
 G.gamepad = false; G.input.mode = 1; G.joystick = nil
 print('gamepad book bar ok')
+
+----------------------------------------------------------------
+-- Hop (step 7): tap / hold-to-aim, its cost, walls and deep water
+do
+  local T = 10
+  local oget, oisdown = love.timer.getTime, love.keyboard.isDown
+  love.timer.getTime = function() return T end
+  local kdown = {}
+  love.keyboard.isDown = function(k) return kdown[k] == true end
+  G.game_state, G.paused, G.book, G.gamepad = 'GAME', false, nil, false
+  G.camera = { draw_x = 0, draw_y = 0 }
+  G.mouse.x, G.mouse.y = 0, 0
+  G.highlighted_ui, G.highlighted_menu = nil, nil
+  local P = G.player
+  P.x, P.y, P.layer = 100, 100, 0
+  P.bbox = { l = 2, t = 10, w = 12, h = 8 }
+  P.props.floor_map = {}
+  P.props.vx, P.props.vy = 0, 0
+  P.props.ground = 'grass'
+  -- a stand-in for the game's player step: the curve runs out in one call
+  P.scripts.step = function(self) self.props.curve = nil end
+  Q.step(0.01)
+  P.scripts.step(P)      -- (ends the hop left from the Space test above)
+  P.props.hopping, P.props.curve, P.props.onpad, P.props.hp = false, nil, nil, 100
+  local function land() P.scripts.step(P); P.x, P.y = 100, 100 end
+  local function tap(vx, vy)
+    P.props.vx, P.props.vy = vx or 0, vy or 0
+    kdown.space = true; press('space'); T = T + 0.1; kdown.space = false
+    Q.step(0.01)
+  end
+  local function hold(secs, mx, my)
+    kdown.space = true; press('space')
+    T = T + secs; Q.step(0.01); P.scripts.step(P)
+    G.mouse.x, G.mouse.y = mx, my
+    kdown.space = false; Q.step(0.01)
+  end
+  -- tap while moving right: 3 tiles right, 10 hunger
+  tap(1.4, 0)
+  local c = P.props.curve
+  assert(c and c.pts[5] == 148 and c.pts[6] == 100 and P.props.hp == 90, 'tap hop')
+  assert(P.props.hopping and P.props.onpad ~= nil, 'not the game hop')
+  -- no hop during a hop
+  tap(1.4, 0)
+  assert(P.props.curve == c and keylog[1] == 'space', 'hopped during a hop')
+  land()
+  assert(not P.props.hopping and P.props.onpad == nil and P.props.curve == nil, 'landing not cleaned up')
+  -- standing still: in place, free
+  tap(0, 0)
+  assert(P.props.curve.pts[5] == 100 and P.props.curve.pts[6] == 100 and P.props.hp == 90, 'in-place hop')
+  land()
+  -- held: the frog stops and crouches, then hops towards the mouse on release
+  kdown.space = true; press('space'); T = T + 0.3; Q.step(0.01); P.scripts.step(P)
+  assert(P.props.hopping and P.props.curvev == -1, 'not crouching while aiming')
+  G.mouse.x, G.mouse.y = 108, 214     -- straight below the frog
+  kdown.space = false; Q.step(0.01)
+  assert(P.props.curve.pts[5] == 100 and P.props.curve.pts[6] == 148 and P.props.hp == 80, 'aimed hop')
+  land()
+  -- released on the frog: cancelled
+  hold(0.5, 108, 114)
+  assert(P.props.curve == nil and not P.props.hopping and P.props.hp == 80, 'hop on the frog not cancelled')
+  -- a mod raises max_distance: the hold charges at increase_rate (from 0.25 s)
+  G.mudcow.hop.max_distance = 80
+  hold(1.25, 300, 114)
+  assert(P.props.curve.pts[5] == 180, 'charged hop: ' .. P.props.curve.pts[5])
+  land()
+  G.mudcow.hop.max_distance = 48
+  -- too hungry: the short hop, free
+  P.props.hp = 5
+  tap(1.4, 0)
+  assert(P.props.curve.pts[5] == 116 and P.props.hp == 5, 'hungry hop')
+  land()
+  P.props.hp = 100
+  -- stops at a wall, and before deep water
+  local col = game.collision
+  local omx, otile = col.moveTileX, col.getTile
+  col.moveTileX = function(m, inst, vx) return math.min(inst.x + vx, 120) end
+  tap(1.4, 0)
+  assert(P.props.curve.pts[5] == 120, 'wall: ' .. P.props.curve.pts[5])
+  land()
+  col.moveTileX = omx
+  col.getTile = function(x) if x > 138 then return 'deep' end return 'grass' end
+  tap(1.4, 0)
+  assert(P.props.curve.pts[5] == 130, 'deep water: ' .. P.props.curve.pts[5])
+  land()
+  col.getTile = otile
+  -- can't start in deep water or on a lily pad
+  P.props.ground = 'deep'
+  tap(1.4, 0)
+  assert(P.props.curve == nil and keylog[1] == 'space', 'hopped in deep water')
+  P.props.ground = 'grass'
+  P.props.onpad = { oid = 'stepstone1' }
+  tap(1.4, 0)
+  assert(P.props.curve == nil, 'hopped on a lily pad')
+  P.props.onpad = nil
+  love.timer.getTime, love.keyboard.isDown = oget, oisdown
+  P.scripts.step = nil
+end
+print('hop ok')

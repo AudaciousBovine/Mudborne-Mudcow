@@ -43,7 +43,8 @@ love = {
   image = { newImageData = function(w,h) return mkImageData(w,h) end },
   mouse = { isDown=function(b) return false end },
   keyboard = { isDown=function(k) return k=='x' end },
-  math = { random=function(a,b) if b then return a end return 1 end },
+  math = { random=function(a,b) if b then return a end return 1 end,
+    newBezierCurve=function(...) local pts = {...} return { pts = pts, evaluate=function(self, t) return pts[1] + (pts[5]-pts[1])*t, pts[2] + (pts[6]-pts[2])*t end } end },
   timer = { getTime=function() return 1 end },
 }
 
@@ -80,6 +81,14 @@ local function mkobj(oid,x,y,extra)
 end
 
 game = { g = {}, class = {}, world = {}, event = {}, ui = {} }
+-- open ground everywhere (tests set walls / deep water themselves)
+game.collision = {
+  moveTileX = function(map, inst, vx) return inst.x + vx end,
+  moveTileY = function(map, inst, vy) return inst.y + vy end,
+  getTile = function() return 'grass' end,
+  getFloor = function() return '' end,
+  checkIce = function() return 0 end,
+}
 local G = game.g
 G.settings = { file='2', a11y={ remove_rng=false } }
 G.locale = { ui_label_key_lshift='LSHIFT' }

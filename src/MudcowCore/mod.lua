@@ -470,7 +470,7 @@ local TIPS = {
   snap = 'Hold while placing to snap to the grid.',
   ribbit = 'Ribbit! Nearby frogs answer.',
   tongue = 'Catches and eats a bug in front of you.',
-  hop = 'Hops.',
+  hop = 'Tap to hop the way you are moving. Hold to crouch and aim, then let go to hop towards the mouse or the right stick (let go on your frog, or with the stick at rest, to cancel). A hop costs hunger; when you are too hungry it is a short one.',
   quickstack = 'With nothing under the cursor: stores your inventory into the crates nearby.',
   inventory = 'Opens and closes your inventory.',
   respawn = 'Hold to respawn.',
@@ -1716,6 +1716,7 @@ end
 -- Core's actions: [ACT id] = function(token) that acts and returns true, or
 -- returns false when it can't act now (the press goes on to the next action)
 KEYS.ACTS = {
+  hop = function(token) return KEYS.HOP.press(token) end,
   -- Menu Back: the open system menu's Back button, else closes the open
   -- game window (the game's Close Menu/s there: the book, the hovered window
   -- or all of them; the inventory stays); never the pause menu
@@ -2494,6 +2495,214 @@ function KEYS.step(dt)
 end
 
 end -- KEYS
+
+----------------------------------------------------------------------------
+-- HOP: the Hop action (her design, 2026-12-14; docs/IDEAS.md "Hop").
+-- A tap hops the way you're moving (standing still: in place, free). Held
+-- 0.25 s or more the frog stops and crouches to aim; it hops on release
+-- towards the mouse / the right stick (on the frog / the stick at rest:
+-- cancelled), charging from distance up to max_distance meanwhile. A hop
+-- costs hunger; with too little it does min_distance for free. It stops at
+-- walls and at deep water like walking, can't start in deep water or on a
+-- lily pad, and never during a hop. It reuses the game's lily pad hop (its
+-- curve, crouch and pose; no landing sound). Other mods change it in
+--   game.g.mudcow.hop = { cost = 10, distance = 48, min_distance = 16,
+--                         max_distance = 48, increase_rate = 32 }
+-- (px; increase_rate in px per second while held).
+----------------------------------------------------------------------------
+do
+local HOP = { HOLD = 0.25, state = nil }
+KEYS.HOP = HOP
+local DEFAULTS = { cost = 10, distance = 48, min_distance = 16, max_distance = 48, increase_rate = 32 }
+-- the shared table, its missing fields filled in
+function HOP.cfg()
+  local c = U.shared('hop')
+  for k, v in pairs(DEFAULTS) do if type(c[k]) ~= 'number' then c[k] = v end end
+  return c
+end
+-- the game's lily pad hop reads the pad it lands on: a stand-in (no splash)
+local NO_PAD = { oid = 'centralpad', props = {} }
+
+-- is (x, y) (the frog's position) in deep water, as the frog's own check
+local function deepAt(x, y, layer)
+  local col = game.collision
+  local floor = col.getFloor(x + 8, y + 20, false, layer)
+  local ground = col.getTile(x + 8, y + 20, layer)
+  local def = game.g.dictionary[floor]
+  if def and def.ignore ~= nil then ground, floor = def.ignore, '' end
+  if ground ~= 'deep' or floor ~= '' then return false end
+  return not (layer == 0 and col.checkIce(x + 8, y + 20) > 1)
+end
+
+-- where a hop of dist px in direction (ux, uy) lands: stepped 1 px at a
+-- time the way walking moves (sliding along walls), stopping at a wall or
+-- before deep water
+function HOP.landing(p, ux, uy, dist)
+  local col, map = game.collision, p.props.floor_map
+  local x, y = p.x, p.y
+  for _ = 1, math.floor(dist) do
+    local nx = col.moveTileX(map, { x = x, y = y, bbox = p.bbox, oid = p.oid }, ux)
+    local ny = col.moveTileY(map, { x = nx, y = y, bbox = p.bbox, oid = p.oid }, uy)
+    if deepAt(nx, ny, p.layer) then break end
+    if math.abs(nx - x) < 0.01 and math.abs(ny - y) < 0.01 then break end
+    x, y = nx, ny
+  end
+  return x, y
+end
+
+-- can the frog start a hop now (the game's own reasons it can't walk, and hers)
+function HOP.can(p)
+  local g = game.g
+  if g.game_state ~= 'GAME' or g.paused or g.cutscene or (g.console or '') ~= '' or g.book ~= nil then return false end
+  local pp = p.props
+  if pp.intro or pp.dreaming or pp.hopping or pp.curve ~= nil or pp.on_lift ~= nil or pp.talking or pp.disco ~= nil
+    or pp.sleeping then return false end
+  if pp.onpad ~= nil then return false end                       -- lily pads: the stones' own hop
+  if pp.ground == 'deep' and not pp.on_ice then return false end  -- deep water
+  if g.gamepad and PAD.menuCtx() then return false end            -- the game freezes the frog there
+  return true
+end
+
+local function down(st)
+  if st.pad then return PAD.isDown(st.token) end
+  return KEYS.tokenDown(st.token)
+end
+
+-- Hop pressed (its handler): true when it took the press
+function HOP.press(token)
+  if HOP.state then return HOP.state.token == token end   -- a key repeat, or during a hop
+  local p = game.g.player
+  if not p or not HOP.can(p) then return false end
+  HOP.state = { token = token, pad = PAD.want == 'pad', t0 = love.timer.getTime() }
+  return true
+end
+
+-- launch: a hop from the frog's spot to (tx, ty) along the game's curve
+local function launch(p, tx, ty, crouch)
+  if tx ~= p.x then
+    p.scale_x = tx > p.x and 1 or -1
+    p.scale_ox = p.scale_x == 1 and 0 or 16
+  end
+  local top = math.min(p.y, ty) - love.math.random(4, 8) - 10
+  p.props.curve = love.math.newBezierCurve(p.x, p.y, (p.x + tx) / 2, top, tx, ty)
+  p.props.curvev = crouch and -0.5 or 0
+  p.props.hopping = true
+  p.props.hopping_target = nil
+  p.props.hopped = false
+  p.props.sitting = false
+  p.props.onpad = NO_PAD
+  HOP.flying = true
+end
+
+-- the hop's direction on release after aiming: towards the mouse / the
+-- right stick; nil = cancelled (the cursor on the frog, the stick at rest)
+local function aimDir(p, st)
+  local g = game.g
+  local dx, dy
+  if st.pad then
+    local j = g.joystick
+    if not j then return nil end
+    dx, dy = j:getGamepadAxis('rightx'), j:getGamepadAxis('righty')
+    if math.sqrt(dx * dx + dy * dy) < 0.3 then return nil end
+  else
+    if not g.camera then return nil end
+    dx = g.mouse.x + g.camera.draw_x - (p.x + 8)
+    dy = g.mouse.y + g.camera.draw_y - (p.y + 14)
+    if math.sqrt(dx * dx + dy * dy) < 8 then return nil end
+  end
+  local d = math.sqrt(dx * dx + dy * dy)
+  return dx / d, dy / d
+end
+
+-- the frog stops aiming: back to normal
+local function stopAiming(p, st)
+  if st and st.aiming and p then
+    p.props.hopping = false
+    p.props.curvev = 0
+  end
+end
+
+local function release(p, st, now)
+  local c = HOP.cfg()
+  local ux, uy, dist
+  if st.aiming then
+    ux, uy = aimDir(p, st)
+    stopAiming(p, st)
+    if not ux then return end   -- cancelled
+    dist = math.min(c.max_distance, c.distance + c.increase_rate * (now - st.t0 - HOP.HOLD))
+    dist = math.max(dist, c.distance)
+  else
+    local vx, vy = p.props.vx or 0, p.props.vy or 0
+    if vx == 0 and vy == 0 then
+      launch(p, p.x, p.y, true)   -- in place: free
+      return
+    end
+    local d = math.sqrt(vx * vx + vy * vy)
+    ux, uy, dist = vx / d, vy / d, c.distance
+  end
+  if (p.props.hp or 0) >= c.cost then
+    p.props.hp = p.props.hp - c.cost
+  else
+    dist = c.min_distance   -- too hungry: the short hop, free
+  end
+  local tx, ty = HOP.landing(p, ux, uy, dist)
+  launch(p, tx, ty, not st.aiming)
+end
+
+-- the player's step: frozen and crouching while aiming, and the hop's end
+local function patchPlayer(p)
+  local sc = p.scripts
+  if not sc or not sc.step or sc.mudcow_hop then return end
+  sc.mudcow_hop = true
+  local orig = sc.step
+  sc.step = function(self, ...)
+    if HOP.state and HOP.state.aiming then
+      self.props.hopping = true    -- no walking
+      self.props.curvev = -1       -- the game's crouch before a hop
+    end
+    if HOP.flying and self.props.curve ~= nil and self.props.onpad == nil then self.props.onpad = NO_PAD end
+    local r = orig(self, ...)
+    if HOP.flying and self.props.curve == nil then
+      HOP.flying = false
+      if self.props.onpad == NO_PAD then self.props.onpad = nil end
+      self.props.hopping = false
+      self.props.hopped = false
+    end
+    return r
+  end
+end
+
+function HOP.step()
+  local p = game.g.player
+  if not p then HOP.state, HOP.flying = nil, false return end
+  patchPlayer(p)
+  if HOP.flying and p.props.curve == nil and p.props.onpad == NO_PAD then p.props.onpad = nil end
+  local st = HOP.state
+  if not st then return end
+  local now = love.timer.getTime()
+  -- something took over (a menu, the pause menu, a cutscene): no hop
+  local g = game.g
+  if g.paused or g.cutscene or g.book ~= nil or g.game_state ~= 'GAME' then
+    stopAiming(p, st)
+    HOP.state = nil
+    return
+  end
+  if down(st) then
+    if not st.aiming and now - st.t0 >= HOP.HOLD then st.aiming = true end
+    if st.aiming then
+      -- face the aim
+      local ux = aimDir(p, st)
+      if ux and ux ~= 0 then
+        p.scale_x = ux > 0 and 1 or -1
+        p.scale_ox = p.scale_x == 1 and 0 or 16
+      end
+    end
+    return
+  end
+  HOP.state = nil
+  release(p, st, now)
+end
+end -- HOP
 
 ----------------------------------------------------------------------------
 -- MODMENU: the Modding menu and the mod settings registry
@@ -4908,6 +5117,7 @@ M.step = function(dt)
   PAD.ctx_memo = nil   -- (only ever set while one press is handled)
   SHOP.step()
   KEYS.step(dt)
+  KEYS.HOP.step()
   MODMENU.step()
   PAUSE.step()
   SET.step()
