@@ -510,8 +510,8 @@ do
   P.alarm = function() end
   press('f'); Q.step(0.01)
   assert(eats == 1 and P.props.hp == 100, 'tongue tap')
-  -- a bug 16 px below the frog's middle (108, 126): aimed down, eaten; a mod
-  -- may make the reach longer
+  -- a bug 16 px right of the frog's middle (124, 110): aimed right and a bit
+  -- down, the tongue goes straight right (left / right only) and eats it
   G.progress = G.progress or {}
   G.progress.critters = G.progress.critters or {}
   G.progress.critters.critter3 = { eaten = 0 }
@@ -525,21 +525,25 @@ do
   game.progress.unlockAchievement = function() end
   G.audio = G.audio or { call = function() end }
   local gone = false
-  local bug = _H.mkobj('critter3', 108, 126, {})
+  local bug = _H.mkobj('critter3', 124, 110, {})
   bug.destroy = function() gone = true; bug.destroyed = true end
-  spr = hold('f', 0.3, 108, 200)
+  spr = hold('f', 0.3, 200, 150)
   assert(spr == 'sp_player_nom', 'no tongue pose while charging')
   assert(gone and P.props.nom and P.props.hp == 125, 'aimed tongue did not eat: ' .. P.props.hp)
-  assert(H.shot and H.shot.uy == 1 and H.shot.len == 16, 'tongue shot not kept for drawing')
-  -- drawn stretched and turned
+  assert(H.shot and H.shot.ux == 1 and H.shot.uy == 0 and H.shot.len == 16, 'tongue not straight right')
+  -- drawn stretched, level
   local drawn
   local ok = H.drawTongue(function(id, f, x, y, rot, sx, sy) drawn = { rot, sx } end, 113, 110, 1)
-  assert(ok and math.abs(drawn[1] - math.atan2(1, 0)) < 0.6 and drawn[2] > 1, 'tongue not stretched / turned')
+  assert(ok and math.abs(drawn[1]) < 0.01 and drawn[2] > 1, 'tongue not stretched / level')
+  -- aimed left: the frog turns left and the tongue goes straight left
+  P.props.nom, P.props.can_nom = false, true
+  hold('f', 0.3, 20, 60)
+  assert(H.shot.ux == -1 and H.shot.uy == 0 and P.scale_x == -1, 'tongue not straight left')
   P.props.nom = false
   -- released on the frog: cancelled
   local e0 = eats
   hold('f', 0.3, 108, 114)
-  assert(eats == e0 and not P.props.nom and P.props.hp == 125, 'tongue on the frog not cancelled')
+  assert(eats == e0 and not P.props.nom and P.props.hp == 120, 'tongue on the frog not cancelled')
   -- Hop: disable_if_no_resource = no hop when hungry (the key goes on)
   G.mudcow.hop.disable_if_no_resource = true
   P.props.hp = 3

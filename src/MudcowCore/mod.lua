@@ -469,7 +469,7 @@ local TIPS = {
   interact = 'Uses what you hold, or interacts with what is targeted.',
   snap = 'Hold while placing to snap to the grid.',
   ribbit = 'Ribbit! Nearby frogs answer. Hold to charge a croak (it costs hunger), then let go.',
-  tongue = 'Catches and eats a bug in front of you. Hold to aim it at the mouse or the right stick (it costs hunger), then let go; let go on your frog, or with the stick at rest, to cancel.',
+  tongue = 'Catches and eats a bug in front of you. Hold to aim it left or right with the mouse or the right stick (it costs hunger), then let go; let go on your frog, or with the stick at rest, to cancel.',
   hop = 'Tap to hop the way you are moving. Hold to crouch and aim, then let go to hop towards the mouse or the right stick (let go on your frog, or with the stick at rest, to cancel). A hop costs hunger; when you are too hungry it is a short one.',
   quickstack = 'With nothing under the cursor: stores your inventory into the crates nearby.',
   inventory = 'Opens and closes your inventory.',
@@ -2767,11 +2767,12 @@ local function release(p, st, now)
     croakNow(dist)   -- (no hunger: the plain one)
   else
     if not dist then eatNow() return end
-    if ux ~= 0 then
-      p.scale_x = ux > 0 and 1 or -1
-      p.scale_ox = p.scale_x == 1 and 0 or 16
-    end
-    tongueAt(p, ux, uy, dist)
+    -- left or right only for now (her call, 2026-12-15: other directions
+    -- need new frog sprites): the side the aim is on, straight out
+    local side = (ux > 0 and 1) or (ux < 0 and -1) or (p.scale_x or 1)
+    p.scale_x = side
+    p.scale_ox = side == 1 and 0 or 16
+    tongueAt(p, side, 0, dist)
   end
 end
 
@@ -2832,7 +2833,7 @@ function HOP.drawTongue(draw, x, y, sx)
   if not s or not p or not p.props.nom then HOP.shot = nil return false end
   local px = x - ((sx or 1) == 1 and 13 or 4)
   local bx, by = px + 8 + 5 * (sx or 1), y + 2.5
-  local tx, ty = px + 8 + s.ux * s.len, y + s.uy * s.len
+  local tx, ty = px + 8 + s.ux * s.len, by + s.uy * s.len
   local dx, dy = tx - bx, ty - by
   local len = math.max(2, math.sqrt(dx * dx + dy * dy))
   draw('sp_player_tongue', 1, bx, by, math.atan2(dy, dx), len / 8, 1, 0, 2.5)
