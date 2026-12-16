@@ -468,8 +468,8 @@ local TIPS = {
   subnext = 'Moves to the next subtab (Keybinds, Gamepad).',
   interact = 'Uses what you hold, or interacts with what is targeted.',
   snap = 'Hold while placing to snap to the grid.',
-  ribbit = 'Ribbit! Nearby frogs answer.',
-  tongue = 'Catches and eats a bug in front of you.',
+  ribbit = 'Ribbit! Nearby frogs answer. Hold to charge a croak (it costs hunger), then let go.',
+  tongue = 'Catches and eats a bug in front of you. Hold to aim it at the mouse or the right stick (it costs hunger), then let go; let go on your frog, or with the stick at rest, to cancel.',
   hop = 'Tap to hop the way you are moving. Hold to crouch and aim, then let go to hop towards the mouse or the right stick (let go on your frog, or with the stick at rest, to cancel). A hop costs hunger; when you are too hungry it is a short one.',
   quickstack = 'With nothing under the cursor: stores your inventory into the crates nearby.',
   inventory = 'Opens and closes your inventory.',
@@ -1404,18 +1404,6 @@ end
 -- in priority order (ACT.boundTo), and the first that can act takes it.
 -- Only / (the console) and Escape while binding stay reserved.
 
--- eat, with the same rules the game's right click uses; true when out in the
--- world (the Tongue's key is used up even while the frog can't eat)
-local function doEat()
-  local p = game.g.player
-  if game.g.game_state ~= 'GAME' or not p or game.g.cutscene or game.g.paused then return false end
-  if game.g.highlighted_menu ~= nil or game.g.highlighted_ui ~= nil or game.g.book ~= nil then return false end
-  if p.props.nom == false and p.props.can_nom and not p.props.sleeping then
-    p:call('eat')
-  end
-  return true
-end
-
 -- right click only eats while Tongue is still bound to it
 local function wrapEat()
   local p = game.g.player
@@ -1423,11 +1411,16 @@ local function wrapEat()
   if not sc or not sc.eat or sc.mb_eat_wrapped then return end
   local orig_eat = sc.eat
   sc.eat = function(...)
+    if KEYS.real_eat then return orig_eat(...) end
     if block_rclick_eat then return nil end
+    -- the game's right click eats on its press: the Tongue's press instead
+    -- (a tap eats on release, a hold charges)
+    if KEYS.rclick_tongue then KEYS.HOP.press('mouse2', 'tongue') return nil end
     return orig_eat(...)
   end
   sc.mb_eat_wrapped = true
 end
+KEYS.wrapEat = wrapEat
 
 
 local function inside(mx, my, x, y, w, h)
@@ -1635,11 +1628,13 @@ local function runGame(action)
   return U.with(function() KEYS.force = nil end, gameKeyFor, KEYS.orig_key, { [action] = true }, nil,
     'mudcow_action', 'mudcow_action', false)
 end
+KEYS.runGame = runGame
 -- out in the game, not paused, no console
 local function playing()
   local g = game.g
   return g.game_state == 'GAME' and not g.paused and g.player ~= nil and (g.console or '') == ''
 end
+KEYS.playing = playing
 local function book(n)
   return function(token)
     local p = game.g.player
@@ -1716,7 +1711,7 @@ end
 -- Core's actions: [ACT id] = function(token) that acts and returns true, or
 -- returns false when it can't act now (the press goes on to the next action)
 KEYS.ACTS = {
-  hop = function(token) return KEYS.HOP.press(token) end,
+  hop = function(token) return KEYS.HOP.press(token, 'hop') end,
   -- Menu Back: the open system menu's Back button, else closes the open
   -- game window (the game's Close Menu/s there: the book, the hovered window
   -- or all of them; the inventory stays); never the pause menu
@@ -1733,8 +1728,9 @@ KEYS.ACTS = {
   proceed = function() return KEYS.proceed() end,
   interact = function(token) return IA.press(token) end,
   quickstack = function() return CTRL.quickstack() end,
-  -- right click is the game's own tongue: it goes on to the game
-  tongue = function(token) return token ~= 'mouse2' and doEat() end,
+  -- right click goes on to the game (it may drop / place first); when it
+  -- eats, the Tongue's press starts there (wrapEat)
+  tongue = function(token) return token ~= 'mouse2' and KEYS.HOP.press(token, 'tongue') end,
   photo = function()
     if game.g.game_state ~= 'GAME' or game.g.paused then return false end
     PAD.togglePhoto()
@@ -1746,11 +1742,7 @@ KEYS.ACTS = {
     runGame('INVENTORY')
     return true
   end,
-  ribbit = function()
-    if not playing() then return false end
-    runGame('SPACE')
-    return true
-  end,
+  ribbit = function(token) return KEYS.HOP.press(token, 'croak') end,
   -- Set Target Menu: the hovered window becomes where quick moves go
   target = function()
     local m = game.g.highlighted_menu
@@ -1979,6 +1971,11 @@ local function patchEvents()
         block_rclick_eat = true
         return U.with(function() block_rclick_eat = false end, orig_mouse, mtype, x, y, btn, ...)
       end
+      if btn == 2 then
+        wrapEat()
+        KEYS.rclick_tongue = true
+        return U.with(function() KEYS.rclick_tongue = false end, orig_mouse, mtype, x, y, btn, ...)
+      end
     end
     -- extra mouse buttons bound to an action behave like that action's key
     if btn and btn >= 3 then
@@ -2172,6 +2169,11 @@ local function patchGameGlyphs()
     if over and frame == 2 then
       draw(id, 1, x, y, ...)
       return draw(over, 1, x, y, ...)
+    end
+    -- a charged tongue: stretched and turned towards its aim
+    if id == 'sp_player_tongue' and KEYS.HOP.shot then
+      local _, sx = ...
+      if KEYS.HOP.drawTongue(draw, x, y, sx) then return end
     end
     local g = GAME_GLYPH[id]
     if not g or not x then return draw(id, frame, x, y, ...) end
@@ -2497,34 +2499,51 @@ end
 end -- KEYS
 
 ----------------------------------------------------------------------------
--- HOP: the Hop action (her design, 2026-12-14; docs/IDEAS.md "Hop").
--- A tap hops the way you're moving (standing still: in place, free). Held
--- 0.25 s or more the frog stops and crouches to aim; it hops on release
--- towards the mouse / the right stick (on the frog / the stick at rest:
--- cancelled), charging from distance up to max_distance meanwhile. A hop
--- costs hunger; with too little it does min_distance for free. It stops at
--- walls and at deep water like walking, can't start in deep water or on a
--- lily pad, and never during a hop. It moves like the game's lily pad hop
--- (the same curve, speed, crouch and pose; no landing sound), done by Core
--- itself (her call, 2026-12-15: no stand-in pad). Other mods change it in
---   game.g.mudcow.hop = { cost = 10, distance = 48, min_distance = 16,
---                         max_distance = 48, increase_rate = 32 }
--- (px; increase_rate in px per second while held).
+-- HOP: Hop, and the held Croak and Tongue (her design, 2026-12-14 / 15;
+-- docs/IDEAS.md "Hop", "Charged Croak and Tongue").
+-- A tap does the plain action: Hop hops the way you're moving (standing
+-- still: in place, free), Croak and Tongue are the game's own, free. Held
+-- 0.25 s or more the frog stops and charges (Hop crouches, Croak holds its
+-- croak, Tongue opens its mouth); on release the charged one goes: Hop and
+-- Tongue towards the mouse / the right stick (on the frog / the stick at
+-- rest: cancelled), Croak all round. Charging grows the distance from
+-- distance up to max_distance (Hop: how far, Croak: how far frogs hear it,
+-- Tongue: how far the tongue reaches) and the price from cost up to
+-- max_cost. Hop's tap costs cost too. Without the hunger to pay: the
+-- min_distance one, free, or (disable_if_no_resource) none (a Croak /
+-- Tongue charge then does the plain one). Other mods change them in
+--   game.g.mudcow.hop / .croak / .tongue = { cost, charge_cost, max_cost,
+--     disable_if_no_resource, distance, min_distance, max_distance,
+--     increase_rate }
+-- (px; increase_rate px per second held, charge_cost hunger per second).
+-- Hop moves like the game's lily pad hop (the same curve, speed, crouch and
+-- pose; no landing sound), done by Core itself (her call, 2026-12-15).
 ----------------------------------------------------------------------------
 do
 local HOP = { HOLD = 0.25, state = nil }
 KEYS.HOP = HOP
-local DEFAULTS = { cost = 10, distance = 48, min_distance = 16, max_distance = 48, increase_rate = 32 }
--- the shared table, its missing fields filled in
-function HOP.cfg()
-  local c = U.shared('hop')
-  for k, v in pairs(DEFAULTS) do if type(c[k]) ~= 'number' then c[k] = v end end
+local BASE = { cost = 5, charge_cost = 0, disable_if_no_resource = false, increase_rate = 32 }
+local DEFAULTS = {
+  hop = { cost = 10, distance = 48, min_distance = 16, max_distance = 48 },
+  croak = { distance = 64, min_distance = 32, max_distance = 64 },     -- the game's croak: 64
+  tongue = { distance = 16, min_distance = 16, max_distance = 16 },
+}
+-- an action's shared table, its missing fields filled in (max_cost = cost)
+function HOP.cfg(kind)
+  kind = kind or 'hop'
+  local c = U.shared(kind)
+  for k, v in pairs(BASE) do if type(c[k]) ~= type(v) then c[k] = DEFAULTS[kind][k] or v end end
+  for k, v in pairs(DEFAULTS[kind]) do if type(c[k]) ~= type(v) then c[k] = v end end
+  if type(c.max_cost) ~= 'number' then c.max_cost = c.cost end
   return c
 end
 -- the hop in the air: { curve, v (-0.5 .. 1, the game's curvev: below 0 =
 -- crouching before take-off), x, y (where Core last put the frog) }
 HOP.flight = nil
 HOP.SPEED = 3   -- the game's lily pad hop: curvev + 3 per second
+-- a charged tongue out: { ux, uy, len } while the game's nom lasts
+HOP.shot = nil
+HOP.REACH_R = 16   -- the game's tongue catches bugs this close to its tip
 
 -- is (x, y) (the frog's position) in deep water, as the frog's own check
 local function deepAt(x, y, layer)
@@ -2553,16 +2572,26 @@ function HOP.landing(p, ux, uy, dist)
   return x, y
 end
 
--- can the frog start a hop now (the game's own reasons it can't walk, and hers)
-function HOP.can(p)
+-- the frog is free to act (the game's own reasons it can't walk)
+local function free(p)
   local g = game.g
   if g.game_state ~= 'GAME' or g.paused or g.cutscene or (g.console or '') ~= '' or g.book ~= nil then return false end
   local pp = p.props
   if pp.intro or pp.dreaming or pp.hopping or pp.curve ~= nil or pp.on_lift ~= nil or pp.talking or pp.disco ~= nil
     or pp.sleeping or HOP.flight then return false end
+  if g.gamepad and PAD.menuCtx() then return false end            -- the game freezes the frog there
+  return true
+end
+local function hungry(p, c) return (p.props.hp or 0) < c.cost end
+
+-- can the frog start a hop now
+function HOP.can(p)
+  if not free(p) then return false end
+  local pp = p.props
   if pp.onpad ~= nil then return false end                       -- lily pads: the stones' own hop
   if pp.ground == 'deep' and not pp.on_ice then return false end  -- deep water
-  if g.gamepad and PAD.menuCtx() then return false end            -- the game freezes the frog there
+  local c = HOP.cfg('hop')
+  if c.disable_if_no_resource and hungry(p, c) then return false end
   return true
 end
 
@@ -2571,13 +2600,57 @@ local function down(st)
   return KEYS.tokenDown(st.token)
 end
 
--- Hop pressed (its handler): true when it took the press
-function HOP.press(token)
-  if HOP.state then return HOP.state.token == token end   -- a key repeat, or during a hop
+-- the plain (tapped) Croak and Tongue: the game's own
+local function croakNow(radius)
+  if not radius or radius == 64 then return KEYS.runGame('SPACE') end
+  -- the game's croak reaches frogs closer than 64 px: scaled to radius
+  local d = tn.util.distance
+  tn.util.distance = function(...) return d(...) * 64 / radius end
+  return U.with(function() tn.util.distance = d end, KEYS.runGame, 'SPACE')
+end
+local function eatNow()
   local p = game.g.player
-  if not p or not HOP.can(p) then return false end
-  HOP.state = { token = token, pad = PAD.want == 'pad', t0 = love.timer.getTime() }
-  return true
+  if p and p.props.nom == false and p.props.can_nom and not p.props.sleeping then
+    KEYS.real_eat = true
+    U.with(function() KEYS.real_eat = false end, p.call, p, 'eat')
+  end
+end
+
+-- a charged Tongue: the game's eat with its catch spot len px from the
+-- frog's middle towards (ux, uy) (the game's: 13 px in front, 16 px round)
+local function tongueAt(p, ux, uy, len)
+  local pp = p.props
+  if pp.nom ~= false or not pp.can_nom or pp.sleeping then return end
+  local g = game.g
+  local ground = game.collision.getTile(p.x + 8, p.y + 20, p.layer)
+  if ground == 'deep' and pp.onpad == nil then return end
+  local tx, ty = p.x + 8 + ux * len, p.y + 10 + uy * len
+  local eat = false
+  tn.util.withObjs(function(obj)
+    if obj.oid:find('critter') == 1 and not obj.props.zen and not obj.destroyed
+      and tn.util.distance(tx, ty, obj.x, obj.y) < HOP.REACH_R then
+      local prog = g.progress.critters[obj.oid]
+      if prog.eaten == 0 then game.class.notification:new('taste', obj.oid, obj.oid) end
+      prog.eaten = prog.eaten + 1
+      g.psystem_aobj:create('poof', obj.x + 2, obj.y, 20)
+      local fx = game.class.fx:new(obj.x + 2, obj.y, 'sp_points_fake', 0.1, 3, nil)
+      fx.props.vy = -0.3
+      fx.props.text = '+' .. tostring(pp.nomc)
+      pp.nomc = pp.nomc + 1
+      if pp.nomc >= 50 then game.progress.unlockAchievement(67) end   -- eat 50 bugs in a row
+      pp.hp = math.min(pp.hp + 30, pp.max_hp)
+      p:alarm(5, 3)
+      obj:destroy()
+      eat = true
+      game.progress.checkAction('use', 'tongue')
+      game.progress.checkAction('eat', g.dictionary[obj.oid].taste)
+    end
+  end)
+  if eat then g.audio:call('play', 'crunch') end
+  pp.can_nom = false
+  pp.nom = true
+  p:alarm(2, 0.2)
+  HOP.shot = { ux = ux, uy = uy, len = len }
 end
 
 -- launch: a hop from the frog's spot to (tx, ty) along the lily pad hop's curve
@@ -2594,8 +2667,8 @@ local function launch(p, tx, ty, crouch)
   p.props.ovx, p.props.ovy = 0, 0   -- no ice slide afterwards
 end
 
--- the hop's direction on release after aiming: towards the mouse / the
--- right stick; nil = cancelled (the cursor on the frog, the stick at rest)
+-- the direction on release after aiming: towards the mouse / the right
+-- stick; nil = cancelled (the cursor on the frog, the stick at rest)
 local function aimDir(p, st)
   local g = game.g
   local dx, dy
@@ -2614,36 +2687,92 @@ local function aimDir(p, st)
   return dx / d, dy / d
 end
 
--- the frog stops aiming: back to normal
+local AIMED = { hop = true, tongue = true }
+local POSE = { hop = 'sp_player_crouch', croak = 'sp_player_ribbet', tongue = 'sp_player_nom' }
+
+-- an action pressed (its handler): true when it took the press
+function HOP.press(token, kind)
+  kind = kind or 'hop'
+  if HOP.state then return HOP.state.token == token end   -- a key repeat, or while charging
+  local p = game.g.player
+  if not p then return false end
+  if kind == 'hop' then
+    if not HOP.can(p) then return false end
+  elseif kind == 'croak' then
+    if not KEYS.playing() then return false end
+    -- busy (a hop, a lily pad, a menu): the game's own croak, at once
+    if not free(p) or p.props.onpad ~= nil then croakNow() return true end
+  else
+    local g = game.g
+    if g.game_state ~= 'GAME' or g.cutscene or g.paused then return false end
+    if g.highlighted_menu ~= nil or g.highlighted_ui ~= nil or g.book ~= nil then return false end
+    -- busy (a hop, a lily pad): the game's own tongue, at once
+    if not free(p) or p.props.onpad ~= nil then eatNow() return true end
+  end
+  HOP.state = { token = token, kind = kind, pad = PAD.want == 'pad', t0 = love.timer.getTime() }
+  return true
+end
+
+-- the frog stops charging: back to normal
 local function stopAiming(p, st)
   if st and st.aiming and p then p.props.hopping = false end
 end
 
+-- how far and at what price a charged one goes after held seconds of
+-- charging; nil = not at all (no hunger and disable_if_no_resource)
+local function charged(p, c, held)
+  local dist = math.max(c.distance, math.min(c.max_distance, c.distance + c.increase_rate * held))
+  local price = math.max(c.cost, math.min(math.max(c.cost, c.max_cost), c.cost + c.charge_cost * held))
+  if (p.props.hp or 0) >= price then
+    p.props.hp = p.props.hp - price
+    return dist
+  end
+  if c.disable_if_no_resource then return nil end
+  return c.min_distance   -- too hungry: the short one, free
+end
+
 local function release(p, st, now)
-  local c = HOP.cfg()
-  local ux, uy, dist
-  if st.aiming then
-    ux, uy = aimDir(p, st)
-    stopAiming(p, st)
-    if not ux then return end   -- cancelled
-    dist = math.min(c.max_distance, c.distance + c.increase_rate * (now - st.t0 - HOP.HOLD))
-    dist = math.max(dist, c.distance)
-  else
+  local kind = st.kind
+  local c = HOP.cfg(kind)
+  if not st.aiming then
+    -- a tap: the plain one
+    if kind == 'croak' then croakNow() return end
+    if kind == 'tongue' then eatNow() return end
     local vx, vy = p.props.vx or 0, p.props.vy or 0
     if vx == 0 and vy == 0 then
       launch(p, p.x, p.y, true)   -- in place: free
       return
     end
     local d = math.sqrt(vx * vx + vy * vy)
-    ux, uy, dist = vx / d, vy / d, c.distance
+    local dist = charged(p, c, 0)
+    if not dist then return end
+    local tx, ty = HOP.landing(p, vx / d, vy / d, dist)
+    launch(p, tx, ty, true)
+    return
   end
-  if (p.props.hp or 0) >= c.cost then
-    p.props.hp = p.props.hp - c.cost
+  local ux, uy
+  if AIMED[kind] then
+    ux, uy = aimDir(p, st)
+    stopAiming(p, st)
+    if not ux then return end   -- cancelled
   else
-    dist = c.min_distance   -- too hungry: the short hop, free
+    stopAiming(p, st)
   end
-  local tx, ty = HOP.landing(p, ux, uy, dist)
-  launch(p, tx, ty, not st.aiming)
+  local dist = charged(p, c, now - st.t0 - HOP.HOLD)
+  if kind == 'hop' then
+    if not dist then return end
+    local tx, ty = HOP.landing(p, ux, uy, dist)
+    launch(p, tx, ty, false)
+  elseif kind == 'croak' then
+    croakNow(dist)   -- (no hunger: the plain one)
+  else
+    if not dist then eatNow() return end
+    if ux ~= 0 then
+      p.scale_x = ux > 0 and 1 or -1
+      p.scale_ox = p.scale_x == 1 and 0 or 16
+    end
+    tongueAt(p, ux, uy, dist)
+  end
 end
 
 local function pose(self, spr)
@@ -2651,10 +2780,10 @@ local function pose(self, spr)
   self.props.reflection_spr = spr
 end
 
--- the player's step: frozen and crouching while aiming; in the air the
--- frog follows the hop's curve (the game's step runs with walking blocked
--- by `hopping`, then Core places the frog and its pose, as the game's own
--- lily pad hop does)
+-- the player's step: frozen and posed while charging; in the air the frog
+-- follows the hop's curve (the game's step runs with walking blocked by
+-- `hopping`, then Core places the frog and its pose, as the game's own lily
+-- pad hop does)
 local function patchPlayer(p)
   local sc = p.scripts
   if not sc or not sc.step or sc.mudcow_hop then return end
@@ -2667,12 +2796,12 @@ local function patchPlayer(p)
       HOP.flight, f = nil, nil
       self.props.hopping = false
     end
-    local aiming = HOP.state and HOP.state.aiming
+    local aiming = HOP.state and HOP.state.aiming and HOP.state.kind
     if aiming or f then self.props.hopping = true end   -- no walking
     local r = orig(self, dt, ...)
     if aiming then
       self.props.hopping = true   -- the game frees it on open ground
-      pose(self, 'sp_player_crouch')
+      pose(self, POSE[aiming])
     elseif f then
       self.props.hopping = true   -- (also hides the game's "stuck" bubble over deep water)
       f.v = math.min(1, f.v + HOP.SPEED * (dt or 0))
@@ -2694,14 +2823,31 @@ local function patchPlayer(p)
   end
 end
 
+-- the game's tongue sprite (8 x 5, drawn from the mouth) while a charged
+-- tongue is out: stretched to its length and turned towards its aim.
+-- (x, y) is where the game draws its own; scale_x its facing
+function HOP.drawTongue(draw, x, y, sx)
+  local s = HOP.shot
+  local p = game.g.player
+  if not s or not p or not p.props.nom then HOP.shot = nil return false end
+  local px = x - ((sx or 1) == 1 and 13 or 4)
+  local bx, by = px + 8 + 5 * (sx or 1), y + 2.5
+  local tx, ty = px + 8 + s.ux * s.len, y + s.uy * s.len
+  local dx, dy = tx - bx, ty - by
+  local len = math.max(2, math.sqrt(dx * dx + dy * dy))
+  draw('sp_player_tongue', 1, bx, by, math.atan2(dy, dx), len / 8, 1, 0, 2.5)
+  return true
+end
+
 function HOP.step()
   local p = game.g.player
-  if not p then HOP.state, HOP.flight = nil, nil return end
+  if not p then HOP.state, HOP.flight, HOP.shot = nil, nil, nil return end
   patchPlayer(p)
+  KEYS.wrapEat()
   local st = HOP.state
   if not st then return end
   local now = love.timer.getTime()
-  -- something took over (a menu, the pause menu, a cutscene): no hop
+  -- something took over (a menu, the pause menu, a cutscene): nothing
   local g = game.g
   if g.paused or g.cutscene or g.book ~= nil or g.game_state ~= 'GAME' then
     stopAiming(p, st)
@@ -2709,8 +2855,12 @@ function HOP.step()
     return
   end
   if down(st) then
-    if not st.aiming and now - st.t0 >= HOP.HOLD then st.aiming = true end
-    if st.aiming then
+    if not st.aiming and now - st.t0 >= HOP.HOLD then
+      local c = HOP.cfg(st.kind)
+      -- no hunger to pay and disable_if_no_resource: no charging
+      if not (st.kind ~= 'hop' and c.disable_if_no_resource and hungry(p, c)) then st.aiming = true end
+    end
+    if st.aiming and AIMED[st.kind] then
       -- face the aim
       local ux = aimDir(p, st)
       if ux and ux ~= 0 then

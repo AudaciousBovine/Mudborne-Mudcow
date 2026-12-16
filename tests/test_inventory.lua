@@ -307,8 +307,11 @@ local pcall0 = G.player.call
 G.player.call = function(self, n, ...) if n == 'eat' then eats = eats + 1 return end return pcall0(self, n, ...) end
 local function sent(fn) _PAD_SENT = {}; fn(); return table.concat(_PAD_SENT, ',') end
 local function tap(b) local r = sent(function() game.event.gamepad('pressed', pad, b) end); game.event.gamepad('released', pad, b) return r end
--- X out in the world: Tongue (Core eats), the game gets nothing
-assert(tap('x') == '' and eats == 1, 'X did not eat in Core')
+Q.hop.state = nil   -- (a B press left from above)
+-- X out in the world: Tongue (Core eats on release: a tap), the game gets nothing
+assert(tap('x') == '' and eats == 0, 'X ate on its press')
+Q.step(0.01)
+assert(eats == 1, 'X did not eat in Core')
 -- A: Interact, the game's A; Start: the game's Inventory
 assert(tap('a') == 'p:a', 'A not Interact')
 assert(tap('start') == 'p:start', 'Start not Inventory')
@@ -322,7 +325,9 @@ assert(G.player.props.highlighted == 1, 'RB not Hotbar Right')
 -- Tongue moved to Y: X does nothing; Y eats first (gameplay order: Tongue is before Quickstack)
 Q.setPadBind('eat', 'y')
 assert(tap('x') == '' and eats == 1, 'X still ate')
-assert(tap('y') == '' and eats == 2, 'Y did not eat')
+assert(tap('y') == '')
+Q.step(0.01)
+assert(eats == 2, 'Y did not eat')
 Q.setPadBind('eat', nil)
 -- the inventory open: the d-pad navigates (the game's), B doesn't close it
 -- (a view toggle), A on nothing is the game's

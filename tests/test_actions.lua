@@ -102,6 +102,7 @@ press('q')
 assert(qs == 1 and #keylog == 0, 'Q in the world did not quickstack (or leaked): ' .. qs .. ' ' .. #keylog)
 -- F eats (Tongue), and the key stops there
 press('f')
+Q.step(0.01)   -- (a tap: it eats on release)
 assert(eats == 1 and #keylog == 0, 'F did not eat')
 -- over a menu: Quickstack can't act (gameplay, nothing may be hovered), so Q
 -- goes on to the game (its Set Target Menu)
@@ -147,7 +148,7 @@ assert(keylog[1] == 'mudcow_action' and heldlog.INVENTORY and not heldlog.UP, 'B
 press('e')
 assert(keylog[1] == 'e' and not heldlog.INVENTORY, 'E still the game inventory')
 -- R: Ribbit (the game's SPACE); Space no longer ribbits (Hop, step 7)
-press('r')
+press('r'); Q.step(0.01)   -- (a tap: it croaks on release)
 assert(keylog[1] == 'mudcow_action' and heldlog.SPACE, 'R did not ribbit')
 press('space')
 assert(keylog[1] == nil, 'Space still goes to the game (it is Hop now)')
@@ -444,3 +445,114 @@ do
   P.scripts.step = nil
 end
 print('hop ok')
+
+----------------------------------------------------------------
+-- Croak and Tongue held (2026-12-15): tap = the game's own, held = charged
+-- (Croak: the radius frogs hear it, Tongue: aimed reach), and the cost values
+do
+  local T = 100
+  local oget, oisdown = love.timer.getTime, love.keyboard.isDown
+  love.timer.getTime = function() return T end
+  local kdown = {}
+  love.keyboard.isDown = function(k) return kdown[k] == true end
+  G.game_state, G.paused, G.book, G.gamepad = 'GAME', false, nil, false
+  G.camera = { draw_x = 0, draw_y = 0 }
+  G.highlighted_ui, G.highlighted_menu = nil, nil
+  local P = G.player
+  P.x, P.y, P.layer = 100, 100, 0
+  P.props.vx, P.props.vy, P.props.ground = 0, 0, 'grass'
+  P.props.hopping, P.props.curve, P.props.onpad, P.props.hp, P.props.max_hp = false, nil, nil, 100, 200
+  P.scripts.step = function(self) end
+  P.scripts.mudcow_hop = nil
+  local H = Q.hop
+  H.state, H.flight = nil, nil
+  Q.step(0.01)
+  local function hold(k, secs, mx, my)
+    kdown[k] = true; press(k)
+    T = T + secs; Q.step(0.01); P.scripts.step(P, 0.01)
+    local spr = P.sprite_id
+    G.mouse.x, G.mouse.y = mx or 0, my or 0
+    kdown[k] = false; Q.step(0.01)
+    return spr
+  end
+  -- Croak: the game's croak runs with distances scaled so its 64 px means
+  -- the charged radius
+  local dist = tn.util.distance
+  press('r'); Q.step(0.01)
+  assert(keylog[1] == 'mudcow_action' and P.props.hp == 100, 'croak tap')
+  -- held, a mod gives max 128: charged 1 s past the hold = 96 px, costs 5
+  G.mudcow.croak.max_distance = 128
+  local spr = hold('r', 1.25)
+  assert(spr == 'sp_player_ribbet', 'no croak pose while charging: ' .. tostring(spr))
+  assert(keylog[1] == 'mudcow_action' and P.props.hp == 95, 'charged croak: ' .. tostring(keylog[1]) .. ' ' .. P.props.hp)
+  assert(tn.util.distance == dist, 'distance not put back')
+  G.mudcow.croak.max_distance = 64
+  -- charge cost per second, capped at max cost
+  G.mudcow.croak.charge_cost, G.mudcow.croak.max_cost = 4, 7
+  P.props.hp = 100
+  hold('r', 2.25)
+  assert(P.props.hp == 93, 'charge cost / max cost: ' .. P.props.hp)
+  G.mudcow.croak.charge_cost, G.mudcow.croak.max_cost = 0, 5
+  -- no hunger + disable_if_no_resource: no charging, the plain croak on release
+  P.props.hp = 2
+  G.mudcow.croak.disable_if_no_resource = true
+  P.sprite_id = 'sp_player_idle'
+  spr = hold('r', 1)
+  assert(spr ~= 'sp_player_ribbet' and keylog[1] == 'mudcow_action' and P.props.hp == 2, 'disabled croak charged')
+  G.mudcow.croak.disable_if_no_resource = false
+  P.props.hp = 100
+  -- Tongue: tap = the game's eat; held = aimed, the bug at the tip eaten
+  local eats = 0
+  local eat0 = P.scripts.eat
+  P.scripts.eat = function() eats = eats + 1 end
+  P.scripts.mb_eat_wrapped = nil
+  P.props.nom, P.props.can_nom, P.props.nomc = false, true, 0
+  P.alarm = function() end
+  press('f'); Q.step(0.01)
+  assert(eats == 1 and P.props.hp == 100, 'tongue tap')
+  -- a bug 16 px below the frog's middle (108, 126): aimed down, eaten; a mod
+  -- may make the reach longer
+  G.progress = G.progress or {}
+  G.progress.critters = G.progress.critters or {}
+  G.progress.critters.critter3 = { eaten = 0 }
+  G.dictionary.critter3 = G.dictionary.critter3 or { taste = 'sweet' }
+  G.psystem_aobj = G.psystem_aobj or {}
+  G.psystem_aobj.create = function() end
+  game.class.fx = { new = function() return { props = {} } end }
+  game.class.notification = { new = function() end }
+  game.progress = game.progress or {}
+  game.progress.checkAction = function() end
+  game.progress.unlockAchievement = function() end
+  G.audio = G.audio or { call = function() end }
+  local gone = false
+  local bug = _H.mkobj('critter3', 108, 126, {})
+  bug.destroy = function() gone = true; bug.destroyed = true end
+  spr = hold('f', 0.3, 108, 200)
+  assert(spr == 'sp_player_nom', 'no tongue pose while charging')
+  assert(gone and P.props.nom and P.props.hp == 125, 'aimed tongue did not eat: ' .. P.props.hp)
+  assert(H.shot and H.shot.uy == 1 and H.shot.len == 16, 'tongue shot not kept for drawing')
+  -- drawn stretched and turned
+  local drawn
+  local ok = H.drawTongue(function(id, f, x, y, rot, sx, sy) drawn = { rot, sx } end, 113, 110, 1)
+  assert(ok and math.abs(drawn[1] - math.atan2(1, 0)) < 0.6 and drawn[2] > 1, 'tongue not stretched / turned')
+  P.props.nom = false
+  -- released on the frog: cancelled
+  local e0 = eats
+  hold('f', 0.3, 108, 114)
+  assert(eats == e0 and not P.props.nom and P.props.hp == 125, 'tongue on the frog not cancelled')
+  -- Hop: disable_if_no_resource = no hop when hungry (the key goes on)
+  G.mudcow.hop.disable_if_no_resource = true
+  P.props.hp = 3
+  P.props.vx = 1.4
+  press('space'); Q.step(0.01)
+  assert(H.flight == nil, 'hungry hop with disable_if_no_resource')
+  G.mudcow.hop.disable_if_no_resource = false
+  P.props.hp, P.props.vx = 100, 0
+  P.scripts.eat = eat0
+  P.scripts.mb_eat_wrapped = nil
+  bug.destroyed = true
+  love.timer.getTime, love.keyboard.isDown = oget, oisdown
+  P.scripts.step = nil
+  P.scripts.mudcow_hop = nil
+end
+print('croak + tongue charge ok')

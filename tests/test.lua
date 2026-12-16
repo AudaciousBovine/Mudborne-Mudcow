@@ -104,31 +104,35 @@ do
   assert(shaders == 1, 'waiting keycap not recoloured')
 end
 print('keycaps ok')
--- pressing F in game eats; with right click unbound, it no longer does
+-- pressing F in game eats (a tap: on release); with right click unbound, it no longer does
 D.act.setKey('tongue', 2, '')
 G.game_state='GAME'
 local eats = 0
 G.player.props.nom = false; G.player.props.can_nom = true
 G.player.scripts.eat = function() eats = eats + 1 end
+G.player.scripts.mb_eat_wrapped = nil
 D.step(0.01)
 local nk = #keylog
 game.event.key('f')
+assert(eats == 0, 'tongue ate on its press')
+D.step(0.01)
 assert(eats == 1 and #keylog == nk, 'tongue key did not eat (or leaked)')
 _G.VANILLA_EAT = true
-game.event.mouse('pressed',0,0,2)
+game.event.mouse('pressed',0,0,2); D.step(0.01)
 assert(eats == 1, 'right click still ate after rebinding')
--- right click back on the Tongue (its default)
+-- right click back on the Tongue (its default): the game's right click eats, on release
 D.act.setKey('tongue', 2, nil)
-game.event.mouse('pressed',0,0,2)
+game.event.mouse('pressed',0,0,2); D.step(0.01)
 assert(eats == 2, 'right click should eat again')
 -- a mouse button 4 bind eats too
 D.act.setKey('tongue', 1, 'mouse4')
-game.event.mouse('pressed',0,0,4)
+game.event.mouse('pressed',0,0,4); D.step(0.01)
 assert(eats == 3, 'mouse 4 did not eat')
 D.act.reset('tongue')
 assert(B('tongue', 'key1') == nil, 'reset did not restore the tongue')
 _G.VANILLA_EAT = false
 G.player.scripts.eat = nil
+G.player.scripts.mb_eat_wrapped = nil
 print('ribbit + tongue ok')
 
 ----------------------------------------------------------------
