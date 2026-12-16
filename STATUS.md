@@ -88,3 +88,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-15 (Code): New Hop / Croak / Tongue defaults (her values): hop distance 32, max 48, charge_cost 2, rate 4; croak max 80, rate 4; tongue cost 0, max 24, rate 4. Open: hop max_cost (still = cost 10, so its charge_cost has no effect yet).
 - 2026-12-15 (Code): Hop max_cost 16; increase_rate 8 for Hop, Croak and Tongue.
 - 2026-12-15 (Code): Max cost is now derived (her call): the charge cost only grows while the distance does; `max_cost` value removed (`HOP.maxCost`). Hop full charge = 14.
+- 2026-12-15 (Code): Croak / Tongue charging poses use the ground's version (water, mud, algae) like the game (`HOP.groundPose`).

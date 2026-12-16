@@ -2787,7 +2787,24 @@ local function release(p, st, now)
   end
 end
 
+-- the ground's version of a pose, as the game picks its own (cl_player's
+-- step): on algae (floor2 / floor3 outside) _algae, in mud _mud, in water
+-- _water; only ribbet and nom have them (crouch and idle don't)
+local GROUND_POSE = { sp_player_ribbet = true, sp_player_nom = true }
+local function groundPose(self, spr)
+  if not GROUND_POSE[spr] then return spr end
+  local pp = self.props
+  local ground, floor = pp.ground, pp.floor
+  if spr == 'sp_player_ribbet' and ground == 'deep' then return spr end
+  if (floor == 'floor2' or floor == 'floor3') and not pp.is_inside then return spr .. '_algae' end
+  if ground == 'mud' then return spr .. '_mud' end
+  if ground == 'water' then return spr .. '_water' end
+  return spr
+end
+HOP.groundPose = groundPose
+
 local function pose(self, spr)
+  spr = groundPose(self, spr)
   self.sprite_id = spr
   self.props.reflection_spr = spr
 end

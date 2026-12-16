@@ -362,6 +362,17 @@ do
     and dc.max_distance == 80 and dc.increase_rate == 8, 'croak defaults')
   assert(dt.cost == 0 and H.maxCost(dt) == 0 and dt.distance == 16 and dt.min_distance == 16
     and dt.max_distance == 24 and dt.increase_rate == 8, 'tongue defaults')
+  -- charging poses follow the ground, as the game's own
+  do
+    local f = { props = {} }
+    local function gp(ground, floor, spr) f.props.ground, f.props.floor = ground, floor or ''; return H.groundPose(f, spr) end
+    assert(gp('water', '', 'sp_player_ribbet') == 'sp_player_ribbet_water', 'croak in water')
+    assert(gp('mud', '', 'sp_player_nom') == 'sp_player_nom_mud', 'tongue in mud')
+    assert(gp('grass', 'floor2', 'sp_player_nom') == 'sp_player_nom_algae', 'tongue on algae')
+    assert(gp('deep', '', 'sp_player_ribbet') == 'sp_player_ribbet', 'croak in deep')
+    assert(gp('grass', '', 'sp_player_ribbet') == 'sp_player_ribbet', 'croak on grass')
+    assert(gp('water', '', 'sp_player_crouch') == 'sp_player_crouch', 'crouch has no water pose')
+  end
   -- the logic tests below use fixed values (the earlier defaults)
   G.mudcow.hop = { cost = 10, charge_cost = 0, distance = 48, min_distance = 16, max_distance = 48, increase_rate = 32 }
   G.mudcow.croak = { cost = 5, charge_cost = 0, distance = 64, min_distance = 32, max_distance = 64, increase_rate = 32 }
