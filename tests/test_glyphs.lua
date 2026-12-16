@@ -133,3 +133,14 @@ assert(has(d, 'sp_mudcow_gear') and has(d, 'sp_mudcow_gear_hover'), 'wrench hove
 d = draws(function() tn.draw.sprite('sp_mudcow_gear', 1, 5, 5) end)
 assert(has(d, 'sp_mudcow_gear') and not has(d, 'sp_mudcow_gear_hover'), 'wrench outline without hover')
 print('ui sheet ok')
+
+-- bind slots: the input centred in the slot (her call, 2026-12-15)
+do
+  local x, _, w = Q.glyphSlot('key', 'e', { w = 45, dry = true })
+  assert(w == 13 and x == 55 + 16, 'small keycap not centred in its slot: ' .. x)
+  x, _, w = Q.glyphSlot('key', 'e', { dry = true })
+  assert(x == 100 - w, 'slot without a width not right-aligned')
+  x = Q.glyphSlot('key', '', { w = 45, dry = true })
+  assert(x == 55, 'empty slot not filling its place')
+end
+print('slot centring ok')

@@ -359,13 +359,15 @@ end
 
 -- a bind slot: the input right-aligned to rx, with the slot's look (empty:
 -- the large keycap, or the small one in a one-character place). opts: small,
--- state, hover, or mx / my to work hover out; dry = only measure.
+-- state, hover, or mx / my to work hover out; dry = only measure; w = the
+-- slot's width: the input centred in rx - w .. rx (her call, 2026-12-15).
 -- Returns the box: x, y, w, h
 function GLYPH.slot(kind, token, rx, y, opts)
   opts = opts or {}
   local r = resolve(kind, token, opts.small, opts.state)
   local w, h = boxOf(r)
   local x = rx - w
+  if opts.w then x = rx - opts.w + math.floor((opts.w - w) / 2) end
   if not opts.dry then
     local hover = opts.hover
     if hover == nil and opts.mx then hover = opts.mx >= x and opts.mx < x + w and opts.my >= y and opts.my < y + h end
@@ -4666,7 +4668,7 @@ do
       else
         token, state = select(i, ACT.keys(t.id)), KEYS.keyState(t.id, i)
       end
-      GLYPH.slot(r.bind, token, bx + SLOT_W, by, { state = state, hover = tn.highlighted.ui == self.id })
+      GLYPH.slot(r.bind, token, bx + SLOT_W, by, { state = state, hover = tn.highlighted.ui == self.id, w = SLOT_W })
     end
     return b
   end
@@ -4718,7 +4720,7 @@ do
       widen(k, cw)
       k.scripts.draw = function(self, x, yy)
         GLYPH.slot('key', rowValue(r), x + cw, yy,
-          { state = (set_key_wait == r) and 'wait' or nil, hover = tn.highlighted.ui == self.id })
+          { state = (set_key_wait == r) and 'wait' or nil, hover = tn.highlighted.ui == self.id, w = cw })
       end
     elseif r.kind == 'bind' then
       -- keyboard: two slots (the action's two binds); gamepad: one
