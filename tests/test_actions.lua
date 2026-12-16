@@ -539,7 +539,17 @@ do
   P.props.nom, P.props.can_nom = false, true
   hold('f', 0.3, 20, 60)
   assert(H.shot.ux == -1 and H.shot.uy == 0 and P.scale_x == -1, 'tongue not straight left')
+  -- walking the other way while it's out: the frog keeps facing it, and the
+  -- tongue is still drawn leftwards even if the game drew it facing right
+  P.scale_x = 1
+  P.scripts.step(P, 0.01)
+  assert(P.scale_x == -1, 'frog turned away from its tongue')
+  H.drawTongue(function(id, f, x, y, rot, sx) drawn = { rot, sx } end, 113, 110, 1)
+  assert(math.abs(math.abs(drawn[1]) - math.pi) < 0.01, 'tongue drawn backwards: ' .. drawn[1])
+  -- once it's back in, the next plain tongue is the game's own again
   P.props.nom = false
+  Q.step(0.01)
+  assert(H.shot == nil, 'stale charged tongue kept')
   -- released on the frog: cancelled
   local e0 = eats
   hold('f', 0.3, 108, 114)

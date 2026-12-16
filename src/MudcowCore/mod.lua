@@ -2611,6 +2611,7 @@ end
 local function eatNow()
   local p = game.g.player
   if p and p.props.nom == false and p.props.can_nom and not p.props.sleeping then
+    HOP.shot = nil   -- the game's own tongue, drawn as the game's
     KEYS.real_eat = true
     U.with(function() KEYS.real_eat = false end, p.call, p, 'eat')
   end
@@ -2800,6 +2801,16 @@ local function patchPlayer(p)
     local aiming = HOP.state and HOP.state.aiming and HOP.state.kind
     if aiming or f then self.props.hopping = true end   -- no walking
     local r = orig(self, dt, ...)
+    -- a charged tongue out: the frog keeps facing it (the game's step turns
+    -- the frog the way it walks); once it's back in, it's over
+    local s = HOP.shot
+    if s and not self.props.nom then
+      HOP.shot = nil
+    elseif s then
+      local side = s.ux < 0 and -1 or 1
+      self.scale_x = side
+      self.scale_ox = side == 1 and 0 or 16
+    end
     if aiming then
       self.props.hopping = true   -- the game frees it on open ground
       pose(self, POSE[aiming])
@@ -2832,7 +2843,9 @@ function HOP.drawTongue(draw, x, y, sx)
   local p = game.g.player
   if not s or not p or not p.props.nom then HOP.shot = nil return false end
   local px = x - ((sx or 1) == 1 and 13 or 4)
-  local bx, by = px + 8 + 5 * (sx or 1), y + 2.5
+  -- from the mouth on the shot's side (even if the frog was turned since)
+  local side = s.ux < 0 and -1 or 1
+  local bx, by = px + 8 + 5 * side, y + 2.5
   local tx, ty = px + 8 + s.ux * s.len, by + s.uy * s.len
   local dx, dy = tx - bx, ty - by
   local len = math.max(2, math.sqrt(dx * dx + dy * dy))
@@ -2843,6 +2856,7 @@ end
 function HOP.step()
   local p = game.g.player
   if not p then HOP.state, HOP.flight, HOP.shot = nil, nil, nil return end
+  if HOP.shot and not p.props.nom then HOP.shot = nil end   -- the tongue is back in
   patchPlayer(p)
   KEYS.wrapEat()
   local st = HOP.state
