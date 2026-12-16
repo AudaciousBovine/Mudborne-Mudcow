@@ -2508,11 +2508,13 @@ end -- KEYS
 -- Tongue towards the mouse / the right stick (on the frog / the stick at
 -- rest: cancelled), Croak all round. Charging grows the distance from
 -- distance up to max_distance (Hop: how far, Croak: how far frogs hear it,
--- Tongue: how far the tongue reaches) and the price from cost up to
--- max_cost. Hop's tap costs cost too. Without the hunger to pay: the
+-- Tongue: how far the tongue reaches) and the price from cost by
+-- charge_cost per second while the distance grows (it stops at max_distance:
+-- the max price is derived, cost + charge_cost * (max_distance - distance) /
+-- increase_rate, HOP.maxCost; her call, 2026-12-15). Hop's tap costs cost too. Without the hunger to pay: the
 -- min_distance one, free, or (disable_if_no_resource) none (a Croak /
 -- Tongue charge then does the plain one). Other mods change them in
---   game.g.mudcow.hop / .croak / .tongue = { cost, charge_cost, max_cost,
+--   game.g.mudcow.hop / .croak / .tongue = { cost, charge_cost,
 --     disable_if_no_resource, distance, min_distance, max_distance,
 --     increase_rate }
 -- (px; increase_rate px per second held, charge_cost hunger per second).
@@ -2524,18 +2526,25 @@ local HOP = { HOLD = 0.25, state = nil }
 KEYS.HOP = HOP
 local BASE = { cost = 5, charge_cost = 0, disable_if_no_resource = false, increase_rate = 32 }
 local DEFAULTS = {
-  hop = { cost = 10, charge_cost = 2, max_cost = 16, distance = 32, min_distance = 16, max_distance = 48, increase_rate = 8 },
+  hop = { cost = 10, charge_cost = 2, distance = 32, min_distance = 16, max_distance = 48, increase_rate = 8 },
   croak = { distance = 64, min_distance = 32, max_distance = 80, increase_rate = 8 },   -- the game's croak: 64
   tongue = { cost = 0, distance = 16, min_distance = 16, max_distance = 24, increase_rate = 8 },
 }
--- an action's shared table, its missing fields filled in (max_cost = cost)
+-- an action's shared table, its missing fields filled in
 function HOP.cfg(kind)
   kind = kind or 'hop'
   local c = U.shared(kind)
   for k, v in pairs(BASE) do if type(c[k]) ~= type(v) then c[k] = DEFAULTS[kind][k] or v end end
   for k, v in pairs(DEFAULTS[kind]) do if type(c[k]) ~= type(v) then c[k] = v end end
-  if type(c.max_cost) ~= 'number' then c.max_cost = c.cost end
   return c
+end
+-- how long charging grows the distance (s), and the price at full charge
+function HOP.fullTime(c)
+  if c.increase_rate <= 0 then return 0 end
+  return math.max(0, (c.max_distance - c.distance) / c.increase_rate)
+end
+function HOP.maxCost(c)
+  return c.cost + math.max(0, c.charge_cost) * HOP.fullTime(c)
 end
 -- the hop in the air: { curve, v (-0.5 .. 1, the game's curvev: below 0 =
 -- crouching before take-off), x, y (where Core last put the frog) }
@@ -2723,7 +2732,8 @@ end
 -- charging; nil = not at all (no hunger and disable_if_no_resource)
 local function charged(p, c, held)
   local dist = math.max(c.distance, math.min(c.max_distance, c.distance + c.increase_rate * held))
-  local price = math.max(c.cost, math.min(math.max(c.cost, c.max_cost), c.cost + c.charge_cost * held))
+  -- the price grows only while the distance does
+  local price = c.cost + math.max(0, c.charge_cost) * math.max(0, math.min(held, HOP.fullTime(c)))
   if (p.props.hp or 0) >= price then
     p.props.hp = p.props.hp - price
     return dist

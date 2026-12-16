@@ -356,11 +356,11 @@ do
   -- her defaults (2026-12-15)
   G.mudcow.hop, G.mudcow.croak, G.mudcow.tongue = nil, nil, nil
   local dh, dc, dt = H.cfg('hop'), H.cfg('croak'), H.cfg('tongue')
-  assert(dh.cost == 10 and dh.charge_cost == 2 and dh.max_cost == 16 and dh.distance == 32
+  assert(dh.cost == 10 and dh.charge_cost == 2 and H.maxCost(dh) == 14 and dh.distance == 32
     and dh.min_distance == 16 and dh.max_distance == 48 and dh.increase_rate == 8, 'hop defaults')
   assert(dc.cost == 5 and dc.charge_cost == 0 and dc.distance == 64 and dc.min_distance == 32
     and dc.max_distance == 80 and dc.increase_rate == 8, 'croak defaults')
-  assert(dt.cost == 0 and dt.max_cost == 0 and dt.distance == 16 and dt.min_distance == 16
+  assert(dt.cost == 0 and H.maxCost(dt) == 0 and dt.distance == 16 and dt.min_distance == 16
     and dt.max_distance == 24 and dt.increase_rate == 8, 'tongue defaults')
   -- the logic tests below use fixed values (the earlier defaults)
   G.mudcow.hop = { cost = 10, charge_cost = 0, distance = 48, min_distance = 16, max_distance = 48, increase_rate = 32 }
@@ -500,12 +500,14 @@ do
   assert(keylog[1] == 'mudcow_action' and P.props.hp == 95, 'charged croak: ' .. tostring(keylog[1]) .. ' ' .. P.props.hp)
   assert(tn.util.distance == dist, 'distance not put back')
   G.mudcow.croak.max_distance = 64
-  -- charge cost per second, capped at max cost
-  G.mudcow.croak.charge_cost, G.mudcow.croak.max_cost = 4, 7
+  -- charge cost per second, only while the distance grows (64 -> 96 at
+  -- 32 px/s = 1 s): held 2 s past the hold still costs 5 + 4 * 1
+  G.mudcow.croak.charge_cost, G.mudcow.croak.max_distance = 4, 96
+  assert(Q.hop.maxCost(G.mudcow.croak) == 9, 'derived max cost')
   P.props.hp = 100
   hold('r', 2.25)
-  assert(P.props.hp == 93, 'charge cost / max cost: ' .. P.props.hp)
-  G.mudcow.croak.charge_cost, G.mudcow.croak.max_cost = 0, 5
+  assert(P.props.hp == 91, 'charge cost stops at max distance: ' .. P.props.hp)
+  G.mudcow.croak.charge_cost, G.mudcow.croak.max_distance = 0, 64
   -- no hunger + disable_if_no_resource: no charging, the plain croak on release
   P.props.hp = 2
   G.mudcow.croak.disable_if_no_resource = true

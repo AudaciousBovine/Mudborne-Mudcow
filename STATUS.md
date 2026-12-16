@@ -87,3 +87,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-15 (Code): Fixed the tongue sometimes going backwards: a charged tongue's direction was kept after it ended (the next tapped tongue reused it), and walking the other way while it was out turned the frog under it. `HOP.shot` now clears when the tongue is back in (and on a plain tongue); the frog keeps facing a charged tongue while it's out, and it's drawn from the shot's side.
 - 2026-12-15 (Code): New Hop / Croak / Tongue defaults (her values): hop distance 32, max 48, charge_cost 2, rate 4; croak max 80, rate 4; tongue cost 0, max 24, rate 4. Open: hop max_cost (still = cost 10, so its charge_cost has no effect yet).
 - 2026-12-15 (Code): Hop max_cost 16; increase_rate 8 for Hop, Croak and Tongue.
+- 2026-12-15 (Code): Max cost is now derived (her call): the charge cost only grows while the distance does; `max_cost` value removed (`HOP.maxCost`). Hop full charge = 14.
