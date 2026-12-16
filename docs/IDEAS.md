@@ -155,6 +155,31 @@ Decisions and ideas from planning sessions. Stable facts live in `CLAUDE.md`; cu
 - **PersistentNature: cultivator mushrooms (idea, 2026-12-12, not wanted yet):** vanilla `mo_cultivator.lua` un-blooms when conditions stop matching and clears the spore 60 s later (`alarm104`), losing the species. A "Cultivator mushrooms stay" toggle could skip that clear so the same species re-blooms when conditions return; compost and harvesting stay vanilla. Check `mo_scultivator.lua` (second cultivator type) before designing.
 - **Core: Gamepad keybinds (decided 2026-12-12, built 2026-12-12; see CLAUDE.md "Gamepad binds"):** rename the Settings tab "Controls" to **Keybinds** (banner "Keybinds Settings") and add a **Gamepad** tab right under it, built like Keybinds (subtabs General / Gameplay / Inventory along the top, slots showing the game's own button icons for the controller type, `sp_gp_<button><type>`). Every gamepad job is rebindable on its own, and one button may hold several jobs. Core checks each job's situation with the game's own conditions (ev_gamepad.lua) and hands the game only the jobs bound to the pressed button. Jobs (defaults = the game's buttons): Interact / click (A), Close / back (B), Eat (X), Quick-move slot / drop half (X), Claim quest (X), Shop trade (X), Quick Store (Y), Ribbit (right-stick click), Sort slot / use pocket item (right-stick click), Trash item (left-stick click), Pause (View/Back), Inventory (Start), Hotbar left / right (LB / RB), Snap/Transfer (LB held), Expand tooltips (LT / RT), Books (d-pad, in the world). Stay fixed: menu navigation (d-pad, A, B in menus), both sticks' movement. Lily pad stones are already on the d-pad (built). Needs a Gamepad tab icon (placeholder in mudcow_icons.png row 1, for her to draw).
 
+## Code structure plan: separate systems like C# (proposed 2026-12-15, not built)
+
+Goal: keep each system independent so it can be worked on alone, the way she does it in C#.
+
+**Now (checked 2026-12-15):** Core's `mod.lua` is ~5,300 lines, already split into class-like tables inside the one file, each section its own `do ... end` block: `U` (shared helpers), `GLYPH` (input pictures), `ACT` (the action table), `PAD` (gamepad), `KEYS` (dispatcher, handlers, buttons / prompts; `KEYS.BUTTON`), `HOP` (Hop, Croak, Tongue), `MODMENU` (Modding menu, settings registry), `SHOP` (shops + Crafting Bench), `INV` (inventory), `PAUSE` (pause menu), `SET` (tabbed Settings). Shop JSONs and tests are already separate files.
+
+**Proposed: source files + a build step** (like many .cs files compiling into one DLL):
+- Each system gets its own file in the repo, e.g. `src/MudcowCore/modules/controls.lua`, `shops.lua`, `bench.lua`, `settings.lua`, `hop.lua`.
+- A small build script stitches them, in a fixed order, into the single `mod.lua` the game loads. `tools/install.bat` runs it before copying, so the game still only ever sees one file.
+- The built `mod.lua` is generated: never edit it by hand. Each section could start with a `-- ==== controls.lua ====` marker so error line numbers can be traced back to the source file.
+- Tests run against the built file, as now.
+
+**Rules for each module** (keeps them independent):
+- **Private by default:** each module wraps its own state in its own table; nothing global except what it exports.
+- **Small public API:** each module exposes one table (like a C# class's public methods), e.g. `CTRL.isDown(action)`. Other modules use only that.
+- **Events, not direct calls:** modules talk through a small Core event bus (`on('hop', fn)` / `emit('hop', ...)`) instead of reaching into each other. E.g. the hunger cost listens for `hop` and `ribbit` rather than Hop knowing about hunger. Later mods (Talents, Familiars) hook the same events.
+- **One owner per game hook:** only one module wraps each vanilla function (e.g. `updatePositions`, `addSlot`), and others subscribe through it, so patches don't fight.
+- Cross-mod stays as now: the shared `game.g.mudcow` table is the public layer between mods.
+
+**Decided (2026-12-15):** after Core 1.1 is uploaded; the build script is **Python** (like the other tools and tests).
+
+**Plan (Claude's proposal):** two passes. (1) A plain split + build script, no behaviour change (the tests prove it); the build wraps each file in its own `do ... end` (keeps the 200-locals limit away) and writes a line map so game error lines trace back to the source file. (2) The event bus and single hook owners, a bit at a time. Notes: some links need an answer back (the dispatcher's "first action that acts takes the press", Hop asking whether hunger can pay), so the bus needs a "first handler that says yes wins" mode, and some links stay direct API calls. Several sections wrap the same game functions today (getTooltip, `tn.draw.sprite`, mouse), so each needs one owner that the others subscribe through.
+
+**Open:** module order and names.
+
 ## Controls redesign (planned 2026-12-13, not built)
 
 Her whole new control scheme, planned action by action. Nothing here is built yet. Where a default differs from today's, the new one is the default.
