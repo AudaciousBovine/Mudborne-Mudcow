@@ -4320,6 +4320,7 @@ do
   local ARROW_W, VALUE_W = 12, 24        -- number rows: < value >
   local KEY_W = 53                       -- sp_button_controls_l (choice buttons)
   local SLOT_W = 45                      -- a bind slot: her large keycap's box
+  local BIND_LIFT = 1                    -- bind slots sit 2 px higher than the other rows' controls (her call, 2026-12-15): y + 1 + mid - 2
   local SLOT_S = 22                      -- one of a row of four bind slots (Books)
   local TAB_X, TAB_Y, TAB_STEP = 5 - TABW, 4, 22
 
@@ -4725,7 +4726,7 @@ do
     elseif r.kind == 'bind' then
       -- keyboard: two slots (the action's two binds); gamepad: one
       for i = 1, (r.bind == 'key') and 2 or 1 do
-        table.insert(set_ui, bindSlot(m, r, i, CTRL_R - cw + (i - 1) * (SLOT_W + 2), y + 1 + mid))
+        table.insert(set_ui, bindSlot(m, r, i, CTRL_R - cw + (i - 1) * (SLOT_W + 2), y + mid - BIND_LIFT))
       end
     elseif r.kind == 'bindlocked' then
       -- shown, not rebindable: the dimmed slot is drawn with the panel
@@ -4937,7 +4938,7 @@ do
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
         if r.kind == 'bindlocked' then
           -- a dimmed slot across the option, its binds centred on it
-          local sx, sy = mx + CTRL_R - e.cw, ry + 1 + math.floor((e.h - e.base) / 2)
+          local sx, sy = mx + CTRL_R - e.cw, ry + math.floor((e.h - e.base) / 2) - BIND_LIFT
           love.graphics.setColor(1, 1, 1, 0.4)
           wideButton(1, sx, sy, e.cw)
           love.graphics.setColor(1, 1, 1, 1)

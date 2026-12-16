@@ -91,3 +91,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-15 (Code): Croak / Tongue charging poses use the ground's version (water, mud, algae) like the game (`HOP.groundPose`).
 - 2026-12-15 (Code): Charged tongue made long by repeating its middle column (base 4 + middle + tip 3) instead of stretching; Target Direction shows her new plain mouse glyph (row 6 col 11).
 - 2026-12-15 (Code): Bind slots centre their keycap / glyph in the slot (`GLYPH.slot` opts.w) on the Keybinds and Gamepad tabs and Settings key rows.
+- 2026-12-15 (Code): Keybinds / Gamepad bind slots (and the locked rows' dimmed slot) moved up 2 px (`BIND_LIFT`); bound slots stay just the keycap (her call).
