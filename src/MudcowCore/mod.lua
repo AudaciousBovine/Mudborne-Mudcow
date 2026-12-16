@@ -4937,11 +4937,8 @@ do
       elseif r.kind ~= 'language' then
         tn.draw.text(L(r.label, r.label), mx + 8, ry + 2, grey, nil, e.lw, 'left')
         if r.kind == 'bindlocked' then
-          -- a dimmed slot across the option, its binds centred on it
+          -- its binds centred across the option, no slot behind them (her call, 2026-12-16)
           local sx, sy = mx + CTRL_R - e.cw, ry + math.floor((e.h - e.base) / 2) - BIND_LIFT
-          love.graphics.setColor(1, 1, 1, 0.4)
-          wideButton(1, sx, sy, e.cw)
-          love.graphics.setColor(1, 1, 1, 1)
           local function itemW(tok)
             if tok == '-' then local f = tn.internals.font_char_active return (f and f.getWidth) and f:getWidth('-') or 6 end
             if tok == '*mouse' then return GLYPH.ART['sp_mudcow_mouse_plain'][3] + 2 end
