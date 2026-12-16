@@ -89,3 +89,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-15 (Code): Hop max_cost 16; increase_rate 8 for Hop, Croak and Tongue.
 - 2026-12-15 (Code): Max cost is now derived (her call): the charge cost only grows while the distance does; `max_cost` value removed (`HOP.maxCost`). Hop full charge = 14.
 - 2026-12-15 (Code): Croak / Tongue charging poses use the ground's version (water, mud, algae) like the game (`HOP.groundPose`).
+- 2026-12-15 (Code): Charged tongue made long by repeating its middle column (base 4 + middle + tip 3) instead of stretching; Target Direction shows her new plain mouse glyph (row 6 col 11).

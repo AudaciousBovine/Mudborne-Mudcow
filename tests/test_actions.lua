@@ -571,7 +571,14 @@ do
   P.scripts.step(P, 0.01)
   assert(P.scale_x == -1, 'frog turned away from its tongue')
   H.drawTongue(function(id, f, x, y, rot, sx) drawn = { rot, sx } end, 113, 110, 1)
-  assert(math.abs(math.abs(drawn[1]) - math.pi) < 0.01, 'tongue drawn backwards: ' .. drawn[1])
+  assert(drawn[1] == 0 and drawn[2] < 0, 'tongue drawn backwards: ' .. drawn[2])
+  -- made long: base 4 columns, the middle column repeated, the tip 3
+  local pts = H.tongueParts(100, 1, 20)
+  assert(pts[1][1] == 0 and pts[1][2] == 4 and pts[1][3] == 100 and pts[1][4] == 1, 'tongue base')
+  assert(pts[2][1] == 4 and pts[2][2] == 1 and pts[2][3] == 104 and pts[2][4] == 13, 'tongue middle')
+  assert(pts[3][1] == 5 and pts[3][2] == 3 and pts[3][3] == 117 and pts[3][4] == 1, 'tongue tip')
+  pts = H.tongueParts(100, -1, 20)
+  assert(pts[2][3] == 96 and pts[2][4] == -13 and pts[3][3] == 83 and pts[3][4] == -1, 'tongue left')
   -- once it's back in, the next plain tongue is the game's own again
   P.props.nom = false
   Q.step(0.01)

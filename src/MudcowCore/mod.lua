@@ -175,6 +175,8 @@ end
 -- row 6: mouse buttons
 for i, n in ipairs({ 'left', 'right', 'middle' }) do cell('sp_mudcow_mouse_' .. n, i - 1, 5, 16, { 3, 1, 11, 13 }, 3) end
 for i, n in ipairs({ '4', '5', 'any' }) do cell('sp_mudcow_mouse_' .. n, 2 + i * 2, 5, 16, { 1, 1, 13, 13 }, 3 + i * 2) end
+-- col 11: the plain mouse, no button lit (Target Direction; her art 2026-12-15)
+cell('sp_mudcow_mouse_plain', 10, 5, 16, { 3, 1, 11, 13 }, 3)
 -- row 7: keycaps, small / medium / large
 cell('sp_mudcow_key_s', 0, 6, 16, { 3, 1, 11, 13 }, 1)
 cell('sp_mudcow_key_m', 2, 6, 32, { 3, 1, 27, 13 }, 4)
@@ -2863,20 +2865,54 @@ local function patchPlayer(p)
 end
 
 -- the game's tongue sprite (8 x 5, drawn from the mouth) while a charged
--- tongue is out: stretched to its length and turned towards its aim.
--- (x, y) is where the game draws its own; scale_x its facing
+-- tongue is out, made long (her call, 2026-12-15): its first 4 columns
+-- (the base), its middle column (column 5) repeated once per extra pixel,
+-- then its last 3 (the tip); mirrored for the left like the game's own
+HOP.TONGUE = { base = 4, mid = 4, tip = 3 }   -- base width, middle column (from 0), tip width
+-- the pieces of a tongue of length L (>= 8) from bx: { first column, width,
+-- x, x scale }
+function HOP.tongueParts(bx, side, L)
+  local T = HOP.TONGUE
+  local n = math.max(1, L - T.base - T.tip)
+  local parts = {}
+  local x = bx
+  parts[1] = { 0, T.base, x, side }
+  x = x + side * T.base
+  parts[2] = { T.mid, 1, x, side * n }
+  x = x + side * n
+  parts[3] = { 8 - T.tip, T.tip, x, side }
+  return parts
+end
+local tongue_quads = {}
+-- (x, y) is where the game draws its own; sx its facing
 function HOP.drawTongue(draw, x, y, sx)
   local s = HOP.shot
   local p = game.g.player
   if not s or not p or not p.props.nom then HOP.shot = nil return false end
   local px = x - ((sx or 1) == 1 and 13 or 4)
-  -- from the mouth on the shot's side (even if the frog was turned since)
+  -- from the mouth on the shot's side (even if the frog was turned since),
+  -- where the game starts its own
   local side = s.ux < 0 and -1 or 1
-  local bx, by = px + 8 + 5 * side, y + 2.5
-  local tx, ty = px + 8 + s.ux * s.len, by + s.uy * s.len
-  local dx, dy = tx - bx, ty - by
-  local len = math.max(2, math.sqrt(dx * dx + dy * dy))
-  draw('sp_player_tongue', 1, bx, by, math.atan2(dy, dx), len / 8, 1, 0, 2.5)
+  local bx = px + (side == 1 and 13 or 4)
+  local L = math.max(8, math.floor(math.abs(px + 8 + side * s.len - bx) + 0.5))
+  local spr = tn.internals.sprites and tn.internals.sprites['sp_player_tongue']
+  local q = spr and spr.frames and spr.frames[1]
+  if not (q and q.getViewport and spr.texture and love.graphics.newQuad) then
+    draw('sp_player_tongue', 1, bx, y, 0, side * L / 8, 1)   -- (no quads: stretched)
+    return true
+  end
+  local qx, qy = q:getViewport()
+  local tw, th = spr.texture:getDimensions()
+  for _, pt in ipairs(HOP.tongueParts(bx, side, L)) do
+    local key = pt[1] .. ':' .. pt[2]
+    local quad = tongue_quads[key]
+    if not quad or tongue_quads.qx ~= qx or tongue_quads.qy ~= qy then
+      if tongue_quads.qx ~= qx or tongue_quads.qy ~= qy then tongue_quads = { qx = qx, qy = qy } end
+      quad = love.graphics.newQuad(qx + pt[1], qy, pt[2], 5, tw, th)
+      tongue_quads[key] = quad
+    end
+    love.graphics.draw(spr.texture, quad, pt[3], y, 0, pt[4], 1)
+  end
   return true
 end
 
@@ -4905,7 +4941,7 @@ do
           love.graphics.setColor(1, 1, 1, 1)
           local function itemW(tok)
             if tok == '-' then local f = tn.internals.font_char_active return (f and f.getWidth) and f:getWidth('-') or 6 end
-            if tok == '*mouse' then return GLYPH.ART['sp_mudcow_mouse_any'][3] + 2 end
+            if tok == '*mouse' then return GLYPH.ART['sp_mudcow_mouse_plain'][3] + 2 end
             return (GLYPH.box(r.bind, tok))
           end
           local tw = 0
@@ -4913,7 +4949,7 @@ do
           local gx = sx + math.floor((e.cw - tw) / 2)
           for _, tok in ipairs(r.tokens) do
             if tok == '-' then tn.draw.text('-', gx, sy + 2, grey)
-            elseif tok == '*mouse' then GLYPH.sprite('sp_mudcow_mouse_any', gx + 1, sy + 1)
+            elseif tok == '*mouse' then GLYPH.sprite('sp_mudcow_mouse_plain', gx + 1, sy + 1)
             else GLYPH.draw(r.bind, tok, gx, sy) end
             gx = gx + itemW(tok) + 1
           end
