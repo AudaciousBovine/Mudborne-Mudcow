@@ -2524,9 +2524,9 @@ local HOP = { HOLD = 0.25, state = nil }
 KEYS.HOP = HOP
 local BASE = { cost = 5, charge_cost = 0, disable_if_no_resource = false, increase_rate = 32 }
 local DEFAULTS = {
-  hop = { cost = 10, distance = 48, min_distance = 16, max_distance = 48 },
-  croak = { distance = 64, min_distance = 32, max_distance = 64 },     -- the game's croak: 64
-  tongue = { distance = 16, min_distance = 16, max_distance = 16 },
+  hop = { cost = 10, charge_cost = 2, distance = 32, min_distance = 16, max_distance = 48, increase_rate = 4 },
+  croak = { distance = 64, min_distance = 32, max_distance = 80, increase_rate = 4 },   -- the game's croak: 64
+  tongue = { cost = 0, distance = 16, min_distance = 16, max_distance = 24, increase_rate = 4 },
 }
 -- an action's shared table, its missing fields filled in (max_cost = cost)
 function HOP.cfg(kind)

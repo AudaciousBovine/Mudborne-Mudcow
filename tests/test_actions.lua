@@ -353,6 +353,19 @@ do
   -- a stand-in for the game's player step (Core's hop wraps it)
   P.scripts.step = function(self) end
   local H = Q.hop
+  -- her defaults (2026-12-15)
+  G.mudcow.hop, G.mudcow.croak, G.mudcow.tongue = nil, nil, nil
+  local dh, dc, dt = H.cfg('hop'), H.cfg('croak'), H.cfg('tongue')
+  assert(dh.cost == 10 and dh.charge_cost == 2 and dh.max_cost == 10 and dh.distance == 32
+    and dh.min_distance == 16 and dh.max_distance == 48 and dh.increase_rate == 4, 'hop defaults')
+  assert(dc.cost == 5 and dc.charge_cost == 0 and dc.distance == 64 and dc.min_distance == 32
+    and dc.max_distance == 80 and dc.increase_rate == 4, 'croak defaults')
+  assert(dt.cost == 0 and dt.max_cost == 0 and dt.distance == 16 and dt.min_distance == 16
+    and dt.max_distance == 24 and dt.increase_rate == 4, 'tongue defaults')
+  -- the logic tests below use fixed values (the earlier defaults)
+  G.mudcow.hop = { cost = 10, charge_cost = 0, distance = 48, min_distance = 16, max_distance = 48, increase_rate = 32 }
+  G.mudcow.croak = { cost = 5, charge_cost = 0, distance = 64, min_distance = 32, max_distance = 64, increase_rate = 32 }
+  G.mudcow.tongue = { cost = 5, charge_cost = 0, distance = 16, min_distance = 16, max_distance = 16, increase_rate = 32 }
   Q.step(0.01)
   H.flight = nil     -- (ends the hop left from the Space test above)
   P.props.hopping, P.props.curve, P.props.onpad, P.props.hp = false, nil, nil, 100
