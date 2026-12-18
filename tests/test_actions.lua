@@ -603,3 +603,26 @@ do
   P.scripts.mudcow_hop = nil
 end
 print('croak + tongue charge ok')
+
+-- Back presses a game button the way the engine clicks it, with its menu
+-- (the game's home_back closes its menu: a nil menu crashed, 2026-12-17)
+do
+  local oldc = G.controller
+  G.controller = G.controller or { props = {} }
+  G.controller.props = G.controller.props or {}
+  local c = G.controller.props
+  local old = c.files
+  local menu = { is_open = true }
+  local got
+  local b = { visible = true, scripts = {} }
+  b.getMenu = function() return menu end
+  b.scripts.click = function(self, btn, m) got = m; m.closed = true end
+  menu.back = b
+  c.files = menu
+  local wait = G.remap
+  G.remap = nil
+  assert(Q.back() == true and got == menu and menu.closed, 'Back did not click with the menu')
+  c.files, G.remap = old, wait
+  G.controller = oldc
+end
+print('back with menu ok')

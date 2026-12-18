@@ -169,7 +169,7 @@ end
 - **UI hover picking** (`tngine/tn_core.lua`): new UI is inserted at the front of `menu.ui`. If the mouse is over a menu's bbox, the last match in that list wins; otherwise (e.g. the Modding menu, whose bbox is 0×0) the first match across open menus wins, so newer UI beats older. Only `ui.visible` and `ui.bbox` are checked; drawing ignores the bbox.
 - **Items with no category crash the game's slot tooltip** (`'category_' .. def.category`). Seen with Renovation's picked-up props left in a save after Renovation was turned off (Renovation gives them a category only while it runs). Core's `getTooltip` wrapper gives such items `category = 'mudcow_unknown'` (locale "Unknown") first.
 - **Tooltip cache:** `getTooltip` only rebuilds a UI tooltip when `game.g.tooltip_key` changes, and that key is `'ui_' .. type .. desc` (+ `tooltip.key` if given). Buttons of one type with the same (or empty) desc must return a unique `key`, or every one shows whichever was hovered first.
-- **UI:** menus are `tn.class.menu` and UI elements are `tn.class.ui`. The hover frame is sprite_frame + 1. The engine calls `ui.scripts.click(ui, button)` for any mouse button.
+- **UI:** menus are `tn.class.menu` and UI elements are `tn.class.ui`. The hover frame is sprite_frame + 1. The engine calls `ui.scripts.click(ui, button, ui:getMenu())` for any mouse button. **Click a UI from code with `U.clickUI(u, btn)`**, which passes the menu like the engine: the game's buttons use it (`home_back` does `menu:close()`; a nil menu crashed Back, 2026-12-17).
 - **NPC shop layout:**
   - 24 `ui_shop` slots at (8 + col×19, 78 + row×19).
   - Output at (150, 27); recipe slots at (127/150/173, 55); trade button at (126, 138).

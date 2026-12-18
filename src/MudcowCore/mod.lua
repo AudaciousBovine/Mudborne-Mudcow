@@ -45,6 +45,13 @@ function U.with(undo, fn, ...)
 end
 
 -- the game's mudcow table, shared by the Mudcow mods: game.g.mudcow[name]
+-- click a UI the way the engine does (tn_ui :click): with its button and
+-- its menu (the game's buttons use the menu, e.g. home_back closes it)
+function U.clickUI(u, btn)
+  local menu = u.getMenu and u:getMenu() or nil
+  return u.scripts.click(u, btn or 1, menu)
+end
+
 function U.shared(name)
   game.g.mudcow = game.g.mudcow or {}
   game.g.mudcow[name] = game.g.mudcow[name] or {}
@@ -1192,7 +1199,7 @@ function PAD.bookBarPress(button)
   for k, u in ipairs(books) do if u == PAD.focus then i = k end end
   if button == 'a' then
     local u = books[i]
-    if u.scripts and u.scripts.click then u.scripts.click(u) end
+    if u.scripts and u.scripts.click then U.clickUI(u) end
     return true
   end
   if button == 'dpleft' or button == 'dpup' then i = i - 1
@@ -1799,14 +1806,14 @@ KEYS.ACTS = {
   clearpick = function()
     local u = game.g.highlighted_ui
     if not u or u.type ~= 'pick' or not u.scripts or not u.scripts.click then return false end
-    u.scripts.click(u, 2)
+    U.clickUI(u, 2)
     return true
   end,
   menuhelp = function()
     local m = game.g.highlighted_menu
     local b = m and m.help_button
     if not b or not b.scripts or not b.scripts.click then return false end
-    b.scripts.click(b)
+    U.clickUI(b)
     return true
   end,
   hotbarl = hotbar(-1), hotbarr = hotbar(1),
@@ -2424,7 +2431,7 @@ function KEYS.back()
   if game.g.remap ~= nil or binding then return false end
   local function press(b)
     if not b or b.visible == false or not (b.scripts and b.scripts.click) then return false end
-    b.scripts.click(b, 1)
+    U.clickUI(b, 1)
     return true
   end
   if SET.backButton and press(SET.backButton()) then return true end
@@ -5344,6 +5351,7 @@ end
 -- Keybinds subtab
 M.act = ACT
 M.hop = KEYS.HOP
+M.back = function() return KEYS.back() end
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end

@@ -93,3 +93,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-15 (Code): Bind slots centre their keycap / glyph in the slot (`GLYPH.slot` opts.w) on the Keybinds and Gamepad tabs and Settings key rows.
 - 2026-12-15 (Code): Keybinds / Gamepad bind slots (and the locked rows' dimmed slot) moved up 2 px (`BIND_LIFT`); bound slots stay just the keycap (her call).
 - 2026-12-16 (Code): Locked bind rows (Movement, Target Direction, Hotbar Slots...) no longer draw the dimmed slot behind their binds.
+- 2026-12-17 (Code): Fixed a crash on Back (ui_button.lua:178, nil menu): Core clicked game buttons without their menu; now `U.clickUI` passes it like the engine (Back, Menu Help, Clear Choice, the book bar).
