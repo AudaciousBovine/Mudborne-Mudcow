@@ -656,20 +656,41 @@ do
   ax.rightx = 0.9
   assert(H.aimDir(P, { pad = true, kind = 'tongue' }) == 1, 'pad tongue not aimed with the right stick')
   G.joystick = oj
-  -- Back with only the inventory open: closes it on a gamepad, not on a keyboard
+  -- Back with only the inventory open closes it
   local om, st, pz = G.player.menu, G.game_state, G.paused
   G.player.menu = { is_open = true }
   G.game_state, G.paused, G.book, G.remap = 'GAME', false, nil, nil
   local oc = G.controller
   G.controller = { props = {} }
   Q.padMode('kb')
-  assert(not Q.runAct('back'), 'keyboard Back closed the inventory')
+  assert(Q.runAct('back') == true, 'keyboard Back did not close the inventory')
   Q.padMode('pad')
   assert(Q.runAct('back') == true, 'gamepad Back did not close the inventory')
   Q.padMode('kb')
   G.player.menu, G.game_state, G.paused, G.controller = om, st, pz, oc
 end
 print('gamepad aim ok')
+
+-- New Game on a gamepad: the highlight stays on the name box / Wake Up / Back
+do
+  local oc, st, gp = G.controller, G.game_state, G.gamepad
+  local new = { is_open = true, ui = {} }
+  local function btn() local u = { visible = true }; u.getMenu = function() return new end; return u end
+  new.input, new.start, new.back_button = btn(), btn(), btn()
+  local colour = btn()
+  G.controller = { props = { new = new } }
+  G.game_state, G.gamepad = 'HOME', true
+  G.highlighted_ui = colour
+  Q.step(0.01)
+  assert(G.highlighted_ui == new.back_button, 'New Game highlight left on a colour')
+  G.highlighted_ui = new.start
+  Q.step(0.01)
+  G.highlighted_ui = colour
+  Q.step(0.01)
+  assert(G.highlighted_ui == new.start, 'New Game highlight not put back where it was')
+  G.controller, G.game_state, G.gamepad, G.highlighted_ui = oc, st, gp, nil
+end
+print('new game highlight ok')
 
 -- on a gamepad: Hop aims with the Movement stick, Tongue with the right
 -- stick (at rest: the way the frog faces); Back closes the inventory
@@ -688,14 +709,14 @@ do
   ax.rightx = 0.9
   assert(H.aimDir(P, { pad = true, kind = 'tongue' }) == 1, 'pad tongue not aimed with the right stick')
   G.joystick = oj
-  -- Back with only the inventory open: closes it on a gamepad, not on a keyboard
+  -- Back with only the inventory open closes it
   local om, st, pz = G.player.menu, G.game_state, G.paused
   G.player.menu = { is_open = true }
   G.game_state, G.paused, G.book, G.remap = 'GAME', false, nil, nil
   local oc = G.controller
   G.controller = { props = {} }
   Q.padMode('kb')
-  assert(not Q.runAct('back'), 'keyboard Back closed the inventory')
+  assert(Q.runAct('back') == true, 'keyboard Back did not close the inventory')
   Q.padMode('pad')
   assert(Q.runAct('back') == true, 'gamepad Back did not close the inventory')
   Q.padMode('kb')

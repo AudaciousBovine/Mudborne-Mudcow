@@ -1768,9 +1768,9 @@ KEYS.ACTS = {
       gameKeyFor(KEYS.orig_key, { ESCAPE = true }, nil, esc, esc, false)
       return true
     end
-    -- on a gamepad Back also closes the inventory (her call, 2026-12-17)
+    -- Back also closes the inventory (her call, 2026-12-17)
     local p = game.g.player
-    if not open and PAD.want == 'pad' and playing() and p and p.menu and p.menu.is_open then
+    if not open and playing() and p and p.menu and p.menu.is_open then
       runGame('INVENTORY')
       return true
     end
@@ -5238,11 +5238,22 @@ do
   local function ourMenu()
     if set_menu and set_menu.is_open then return set_menu, 'settings' end
     if PAUSE.menu and PAUSE.menu.is_open then return PAUSE.menu, 'pause' end
+    -- New Game (2026-12-17): the highlight kept on its name box / Wake Up /
+    -- Back (something moved it onto the colour buttons with the mouse there,
+    -- and the d-pad stopped); the colours stay on the triggers (the game's)
+    local c = game.g.game_state == 'HOME' and game.g.controller and game.g.controller.props
+    if c and c.new and c.new.is_open then return c.new, 'new' end
+  end
+  local function newTarget(menu, u)
+    return u ~= nil and u.visible ~= false and (u == menu.input or u == menu.start or u == menu.back_button)
   end
   -- tabs and subtabs aren't d-pad targets (bumpers / triggers switch them)
   local function isTab(u) return u.mudcow_tab_id ~= nil or u.mudcow_subtab == true end
   local function firstButton(menu, kind)
     if kind == 'pause' then return menu.resume end
+    if kind == 'new' then
+      return newTarget(menu, PAD.new_last) and PAD.new_last or menu.back_button
+    end
     for _, u in ipairs(menu.ui or {}) do
       if u.visible ~= false and not u.destroyed and not isTab(u) and u.type == 'mudcow_set_btn' then return u end
     end
@@ -5293,6 +5304,7 @@ do
     local menu, kind = ourMenu()
     if not menu then return false end
     local dir = DIRS[button]
+    if kind == 'new' and not dir then return false end   -- the game's own
     -- no tab switching while a bind waits for its button
     local tabbing = kind == 'settings' and not set_mod and not PAD.wait and (tabStep(button) or subStep(button))
     if gtype == 'released' then
@@ -5311,6 +5323,7 @@ do
       if pad_held[button] then return true end
       pad_held[button] = true
       local cur = game.g.highlighted_ui
+      if kind == 'new' and not newTarget(menu, cur) then cur = nil end
       if not cur or not cur.getMenu or cur:getMenu() ~= menu then
         game.g.highlighted_ui = firstButton(menu, kind)
       else
@@ -5319,8 +5332,10 @@ do
         if not nxt and not (kind == 'settings' and dir == 'up' and cur.mudcow_row and bindTabOpen()) then
           nxt = (kind == 'settings') and findNoTabs(menu, dir) or (game.ui.findUI and game.ui.findUI(menu, dir))
         end
+        if nxt and kind == 'new' and not newTarget(menu, nxt) then nxt = nil end
         if nxt then game.g.highlighted_ui = nxt end
       end
+      if kind == 'new' then PAD.new_last = game.g.highlighted_ui end
       game.g.highlighted_menu = menu
       return true
     end
@@ -5360,6 +5375,12 @@ do
     local menu, kind = ourMenu()
     if not menu then return end
     local cur = game.g.highlighted_ui
+    if kind == 'new' then
+      if newTarget(menu, cur) then PAD.new_last = cur return end
+      game.g.highlighted_ui = firstButton(menu, kind)
+      game.g.highlighted_menu = menu
+      return
+    end
     if not cur or not cur.getMenu or cur:getMenu() ~= menu or cur.visible == false or cur.destroyed or isTab(cur) then
       game.g.highlighted_ui = firstButton(menu, kind)
       game.g.highlighted_menu = menu
