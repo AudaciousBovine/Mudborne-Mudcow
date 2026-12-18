@@ -71,6 +71,15 @@ seen = {}
 down.e = false
 step()
 assert(seen[1] and seen[1].mouse == 'released', 'no release')
+-- another button pressed (the game re-presses held ones from its tick, mid
+-- step): the game doesn't see the auto target, and it's put back after
+step()
+assert(G.highlighted_obj == tree, 'no auto target')
+seen = {}
+game.event.mouse('pressed', 300, 108, 4)
+assert(seen[1] and seen[1].obj == nil, 'the game saw the auto target')
+assert(G.highlighted_obj == tree, 'auto target not put back (flicker)')
+game.event.mouse('released', 300, 108, 4)
 -- mouse the other way: nothing
 G.mouse.x = 0
 step()

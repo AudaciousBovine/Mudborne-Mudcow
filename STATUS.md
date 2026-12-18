@@ -100,3 +100,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-17 (Code): Second tree flicker fix: the aim search (`PAD.aimTarget`, Auto Target and the right stick) skips destroyed objects still in the active list.
 - 2026-12-17 (Code): Auto Target: its pick now runs before the game builds the tooltip (Core's getTooltip hook, `IA.pick`); a far / other-layer thing under the mouse no longer blocks it, and no "can't be reached" tooltip while it's on.
 - 2026-12-17 (Code): Interact / Use defaults to E + left click; left click acts as Interact only while Auto Target has a target (else the game's own click).
+- 2026-12-17 (Code): Fixed the auto target flickering while a mouse button (right click) is held: the game's tick re-presses cleared it mid step; now hidden only during the press, then put back.

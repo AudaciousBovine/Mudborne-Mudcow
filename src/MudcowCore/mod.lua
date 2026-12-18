@@ -1989,6 +1989,7 @@ local function patchEvents()
 
   -- mouse
   local orig_mouse = game.event.mouse
+  local mouseRest
   game.event.mouse = function(mtype, x, y, btn, ...)
     if mtype == 'pressed' then PAD.keyboard() end
     if mtype == 'pressed' and btn == 1 and IA.held and IA.aimed then return IA.aimedPress(orig_mouse, mtype, x, y, btn, ...) end
@@ -1999,7 +2000,19 @@ local function patchEvents()
       blockEngineClick()
       return nil
     end
-    if mtype == 'pressed' then IA.hide() end
+    -- any other press: the auto target isn't the game's highlight for it, and
+    -- is put back after (the game re-presses a held button from its tick, mid
+    -- step: hiding it till the next pick made it flicker, 2026-12-17)
+    local o = IA.auto
+    if mtype == 'pressed' and o and game.g.highlighted_obj == o then
+      IA.hide()
+      return U.with(function()
+        if IA.auto == o and not o.destroyed and game.g.highlighted_obj == nil then game.g.highlighted_obj = o end
+      end, mouseRest, mtype, x, y, btn, ...)
+    end
+    return mouseRest(mtype, x, y, btn, ...)
+  end
+  mouseRest = function(mtype, x, y, btn, ...)
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the
     -- engine still clicks the menus' buttons after this
