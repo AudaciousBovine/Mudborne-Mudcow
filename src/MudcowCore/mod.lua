@@ -431,7 +431,7 @@ ACT.LIST = {
   a('subprev', 'menu', 'menu', 'Previous Subtab', '', '', 'triggerleft'),
   a('subnext', 'menu', 'menu', 'Next Subtab', '', '', 'triggerright'),
   -- gameplay
-  a('interact', 'gameplay', 'gameplay', 'Interact / Use', 'e', '', 'a'),
+  a('interact', 'gameplay', 'gameplay', 'Interact / Use', 'e', 'mouse1', 'a'),
   a('snap', 'gameplay', 'gameplay', 'Snap To Grid', 'lshift', '', 'triggerleft', HOLD),
   a('ribbit', 'gameplay', 'gameplay', 'Ribbit', 'r', '', 'rightstick'),
   a('tongue', 'gameplay', 'gameplay', 'Tongue', 'f', 'mouse2', 'x'),
@@ -1992,6 +1992,13 @@ local function patchEvents()
   game.event.mouse = function(mtype, x, y, btn, ...)
     if mtype == 'pressed' then PAD.keyboard() end
     if mtype == 'pressed' and btn == 1 and IA.held and IA.aimed then return IA.aimedPress(orig_mouse, mtype, x, y, btn, ...) end
+    -- left click as Interact's bind (her default, 2026-12-17): only while Auto
+    -- Target has a target (nothing hovered); otherwise the game's own click
+    if mtype == 'pressed' and btn == 1 and IA.auto and not IA.held and ACT.isKey('interact', 'mouse1')
+      and IA.press('mouse1') then
+      blockEngineClick()
+      return nil
+    end
     if mtype == 'pressed' then IA.hide() end
     if menuMouse(mtype, btn) then return nil end
     -- paused (pause menu and its windows): no clicks on the world; the

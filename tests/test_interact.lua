@@ -35,11 +35,28 @@ local function step() G.highlighted_obj = nil; game.ui.getTooltip(); Q.step(0.01
 G.mouse.x, G.mouse.y = 300, 108
 step()
 assert(G.highlighted_obj == tree, 'tree not auto targeted')
--- a real click doesn't act on it
+-- left click is Interact's second bind (her default, 2026-12-17): with a
+-- target it's an aimed press on it, like E
+local mdown = false
+local oisdown = love.mouse.isDown
+love.mouse.isDown = function(b) return b == 1 and mdown end
+seen = {}
+mdown = true
+game.event.mouse('pressed', 300, 108, 1)
+assert(seen[1] and seen[1].mouse == 'pressed' and seen[1].obj == tree and seen[1].mx == 148, 'left click did not act on the auto target')
+assert(seen[2] == nil, 'the real click went on too')
+mdown = false
+game.event.mouse('released', 300, 108, 1)
+step()
+-- without left click on Interact: the game's own click
+Q.act.setKey('interact', 2, '')
+step()
 seen = {}
 game.event.mouse('pressed', 300, 108, 1)
-assert(seen[1].mouse == 'pressed' and seen[1].obj == nil, 'a click acted on the auto target')
+assert(seen[1].mouse == 'pressed' and seen[1].obj == nil, 'a click acted on the auto target while unbound')
 game.event.mouse('released', 300, 108, 1)
+Q.act.setKey('interact', 2, nil)
+love.mouse.isDown = oisdown
 -- E: a left press aimed at the tree; Interact takes the key
 step()
 seen = {}
