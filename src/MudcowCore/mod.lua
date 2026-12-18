@@ -2711,6 +2711,10 @@ local function aimDir(p, st)
 end
 
 local AIMED = { hop = true, tongue = true }
+-- the frog stops and poses while charging these; Tongue charges while walking
+-- (her call, 2026-12-17: no pose until the character update brings one)
+local FROZEN = { hop = true, croak = true }
+HOP.FROZEN = FROZEN
 local POSE = { hop = 'sp_player_crouch', croak = 'sp_player_ribbet', tongue = 'sp_player_nom' }
 
 -- an action pressed (its handler): true when it took the press
@@ -2738,7 +2742,7 @@ end
 
 -- the frog stops charging: back to normal
 local function stopAiming(p, st)
-  if st and st.aiming and p then p.props.hopping = false end
+  if st and st.aiming and FROZEN[st.kind] and p then p.props.hopping = false end
 end
 
 -- how far and at what price a charged one goes after held seconds of
@@ -2838,7 +2842,7 @@ local function patchPlayer(p)
       HOP.flight, f = nil, nil
       self.props.hopping = false
     end
-    local aiming = HOP.state and HOP.state.aiming and HOP.state.kind
+    local aiming = HOP.state and HOP.state.aiming and FROZEN[HOP.state.kind] and HOP.state.kind
     if aiming or f then self.props.hopping = true end   -- no walking
     local r = orig(self, dt, ...)
     -- a charged tongue out: the frog keeps facing it (the game's step turns
@@ -2949,7 +2953,7 @@ function HOP.step()
       -- no hunger to pay and disable_if_no_resource: no charging
       if not (st.kind ~= 'hop' and c.disable_if_no_resource and hungry(p, c)) then st.aiming = true end
     end
-    if st.aiming and AIMED[st.kind] then
+    if st.aiming and AIMED[st.kind] and FROZEN[st.kind] then
       -- face the aim
       local ux = aimDir(p, st)
       if ux and ux ~= 0 then

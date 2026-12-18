@@ -553,8 +553,16 @@ do
   local gone = false
   local bug = _H.mkobj('critter3', 124, 110, {})
   bug.destroy = function() gone = true; bug.destroyed = true end
-  spr = hold('f', 0.3, 200, 150)
-  assert(spr == 'sp_player_nom', 'no tongue pose while charging')
+  -- charging: no pose of its own and walking allowed (her call, 2026-12-17)
+  P.sprite_id = 'sp_player_walk'
+  P.props.hopping = false
+  local hopping_while
+  kdown.f = true; press('f')
+  T = T + 0.3; Q.step(0.01); P.scripts.step(P, 0.01)
+  spr, hopping_while = P.sprite_id, P.props.hopping
+  G.mouse.x, G.mouse.y = 200, 150
+  kdown.f = false; Q.step(0.01)
+  assert(spr == 'sp_player_walk' and not hopping_while, 'tongue charge froze / posed the frog')
   assert(gone and P.props.nom and P.props.hp == 125, 'aimed tongue did not eat: ' .. P.props.hp)
   assert(H.shot and H.shot.ux == 1 and H.shot.uy == 0 and H.shot.len == 16, 'tongue not straight right')
   -- drawn stretched, level
