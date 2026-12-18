@@ -841,7 +841,8 @@ local function aimTarget(px, py, sx, sy)
   local p = game.g.player
   local eq = p:call('equipped').props.item
   tn.util.withObjs(function(o)
-    if o.disabled or not o.visible or o == p or o.oid == 'player' or o.oid == 'room' then return end
+    -- (a removed object stays in the active list until the game rebuilds it)
+    if o.destroyed or o.disabled or not o.visible or o == p or o.oid == 'player' or o.oid == 'room' then return end
     if o.layer ~= p.layer and o.oid ~= 'lift' then return end
     if (o.oid:find('decor') == 1 and o.oid ~= 'decor289' and o.oid ~= 'decor299' and o.oid ~= 'decor300'
       and o.oid ~= 'decor301' and o.oid ~= 'decor302' and o.oid ~= 'decor306' and o.oid ~= 'decor313') or o.oid:find('plants') then return end
@@ -5365,6 +5366,7 @@ M.act = ACT
 M.hop = KEYS.HOP
 M.back = function() return KEYS.back() end
 M.ia = KEYS.ia
+M.padAimTarget = function(...) return PAD.aimTarget(...) end
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end

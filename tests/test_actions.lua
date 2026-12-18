@@ -658,4 +658,15 @@ do
   IA.auto = nil
   G.mouse, G.camera, G.highlighted_obj = oldm, oldc, oldh
 end
+-- the aim search skips a removed object still in the active list
+do
+  local P = G.player
+  local px, py = P.x + 8, P.y + 8
+  local gone = _H.mkobj('tree1', px + 10, py - 8, {})
+  gone.bbox = { l = 0, t = 0, w = 16, h = 16 }
+  gone.visible, gone.layer, gone.destroyed = true, P.layer, true
+  local o = Q.padAimTarget(px, py, 1, 0)
+  assert(o ~= gone, 'aim picked a removed object')
+  gone.destroyed = nil; gone.visible = false
+end
 print('chopped target ok')

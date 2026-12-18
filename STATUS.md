@@ -97,3 +97,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-17 (Code): Save slots and New Game keep their Back as `back_button`; Core now finds it (`KEYS.backOf`), so they get the Back prompt and Q presses them.
 - 2026-12-17 (Code): Tongue charge no longer stops or poses the frog: walk while charging, released = the aimed tongue (`HOP.FROZEN` = hop, croak). A holding animation comes with the character update.
 - 2026-12-17 (Code): Fixed chopped trees lingering / flashing with Interact + Auto Target: the removed tree was put back as the game's highlighted object, which the game draws every frame.
+- 2026-12-17 (Code): Second tree flicker fix: the aim search (`PAD.aimTarget`, Auto Target and the right stick) skips destroyed objects still in the active list.
