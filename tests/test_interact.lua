@@ -7,7 +7,8 @@ game.event.mouse = function(mtype, x, y, btn)
   table.insert(seen, { mouse = mtype, btn = btn, obj = G.highlighted_obj, mx = G.mouse.x, my = G.mouse.y })
 end
 game.world.resetGame = function() end; game.world.saveSettings = function() end
-game.ui.getTooltip = function() end
+local tip_err   -- the "can't be reached" text the game sees while it builds the tooltip
+game.ui.getTooltip = function() tip_err = G.locale and G.locale.error_too_far end
 game.gamepad = { findJoysticks = function() end }
 game.event.gamepad = function() end
 game.world.pauseGame = function() end
@@ -26,7 +27,9 @@ local Q = loadMod(MODS .. '/MudcowCore/mod.lua', 'mods/MudcowCore')
 
 local down = {}
 love.keyboard.isDown = function(k) return down[k] == true end
-local function step() G.highlighted_obj = nil; Q.step(0.01) end
+-- a game step: its hover pick (none here), its tooltip (Core's pick runs
+-- there), then the mods' step
+local function step() G.highlighted_obj = nil; game.ui.getTooltip(); Q.step(0.01) end
 
 -- mouse far to the right, over nothing: the tree is the auto target
 G.mouse.x, G.mouse.y = 300, 108
@@ -55,12 +58,25 @@ assert(seen[1] and seen[1].mouse == 'released', 'no release')
 G.mouse.x = 0
 step()
 assert(G.highlighted_obj == nil, 'targeted behind the frog')
--- hover comes first: the game's own pick stays
+-- hover comes first: the game's own pick stays (in reach)
 local rock = _H.mkobj('rock1', 60, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
-G.mouse.x = 300
+G.mouse.x = 68
 G.highlighted_obj = rock
-Q.step(0.01)
+game.ui.getTooltip(); Q.step(0.01)
 assert(G.highlighted_obj == rock, 'hover lost')
+-- something far under the mouse isn't hovered: Auto Target takes over, and
+-- the game builds no "can't be reached" (her call, 2026-12-17)
+G.locale = G.locale or {}
+G.locale.error_too_far = "Can't reach"
+local far = _H.mkobj('rock1', 290, 100, { bbox = { l = 0, t = 0, w = 16, h = 16 } })
+G.mouse.x = 298
+G.highlighted_obj = far
+game.ui.getTooltip()
+assert(G.highlighted_obj == tree, 'far hover kept over the auto target')
+assert(tip_err == '', 'still "can\'t be reached" with Auto Target on')
+assert(G.locale.error_too_far == "Can't reach", 'text not put back')
+Q.step(0.01)
+far.destroyed, far.visible = true, false
 -- setting off: no auto target
 Q.cfg = nil
 local entry = game.g.mudcow.settings.MudcowCore

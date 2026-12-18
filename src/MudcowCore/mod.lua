@@ -1577,27 +1577,53 @@ function IA.inWorld()
     and not g.dev_photo_mode and g.highlighted_menu == nil and g.highlighted_ui == nil and not PAD.menuCtx()
 end
 
--- each step, after the game's hover pick: let go of a held Interact, and find
--- the auto target (highlighted the game's way)
+-- each step: let go of a held Interact (the pick is IA.pick, run from the
+-- tooltip hook)
 function IA.step()
   local g = game.g
   if IA.held and not tokenDown(IA.held) then
     IA.held, IA.aimed = nil, false
     if not love.mouse.isDown(1) then IA.mouse('released') end
   end
+  if g.highlighted_obj and g.highlighted_obj.destroyed then g.highlighted_obj = nil end
+end
+
+-- the game's "can't be reached" for what's under the mouse (cl_mouse error):
+-- too far from the frog, or on another layer
+local function outOfReach(o)
+  local g = game.g
+  local p = g.player
+  local oid = o.oid or ''
+  if oid == 'notification' or oid == 'sign' or oid:find('pillar') then return false end
+  local mx, my = g.mouse.x + g.camera.draw_x, g.mouse.y + g.camera.draw_y
+  local dx, dy = mx - (p.x + 8), my - (p.y + 11)
+  if dx * dx + dy * dy > 100 * 100 then return true end
+  return o.layer ~= p.layer and oid ~= 'lift' and oid ~= 'void'
+end
+
+-- Auto Target's pick, after the game's hover pick and before it builds the
+-- tooltip (so the tooltip is the target's): true when Auto Target is in
+-- charge this step. A far / other-layer thing under the mouse doesn't count
+-- as hovered then (her call, 2026-12-17), and there's no "can't be reached"
+function IA.pick()
+  local g = game.g
   IA.auto = nil
   if g.highlighted_obj and g.highlighted_obj.destroyed then g.highlighted_obj = nil end
-  if g.gamepad or not core_cfg.auto_target or not g.camera or not IA.inWorld() then return end
-  if g.highlighted_obj ~= nil or (love.mouse.isDown(1) and not IA.held) then return end
+  if g.gamepad or not core_cfg.auto_target or not g.camera or not IA.inWorld() then return false end
+  if g.highlighted_obj and outOfReach(g.highlighted_obj) then
+    g.highlighted_obj, tn.highlighted.obj = nil, nil
+  end
+  if g.highlighted_obj ~= nil or (love.mouse.isDown(1) and not IA.held) then return true end
   local p = g.player
   local eq = p:call('equipped').props.item or ''
-  if PAD.placing(p, eq) then return end
+  if PAD.placing(p, eq) then return true end
   local px, py = p.x + 8, p.y + 8
   local dx, dy = g.mouse.x + g.camera.draw_x - px, g.mouse.y + g.camera.draw_y - py
   local d = math.sqrt(dx * dx + dy * dy)
-  if d < 1 then return end
+  if d < 1 then return true end
   local o = PAD.aimTarget(px, py, dx / d, dy / d)
   if o then IA.auto, g.highlighted_obj = o, o end
+  return true
 end
 
 -- any other press: the auto target isn't the game's highlight
@@ -4271,10 +4297,15 @@ local function patchTooltip()
         def.category = 'mudcow_unknown'   -- its name: U.LOCALE
       end
     end
+    -- Auto Target (keyboard): its pick first; no "can't be reached" then
+    local loc = game.g.locale
+    local too_far = loc and loc.error_too_far
+    if not PAUSE.worldBlocked() and KEYS.ia.pick() and too_far then loc.error_too_far = '' end
     return U.with(function()
       game.g.joystick = real
       KEYS.in_tooltip = nil
       if a11y then a11y.expand_tooltips = was_expand end
+      if loc and too_far then loc.error_too_far = too_far end
     end, orig, ...)
   end
 end
