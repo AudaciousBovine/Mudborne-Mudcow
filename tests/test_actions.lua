@@ -667,6 +667,11 @@ do
   Q.padMode('pad')
   assert(Q.runAct('back') == true, 'gamepad Back did not close the inventory')
   Q.padMode('kb')
+  -- once the inventory is shut, a highlight left on the hotbar is let go
+  G.player.menu.is_open = false
+  G.highlighted_menu, G.highlighted_ui = G.player.menu, { getMenu = function() return G.player.menu end }
+  Q.runAct('inventory')
+  assert(G.highlighted_menu == nil and G.highlighted_ui == nil, 'hotbar highlight kept after the inventory closed')
   G.player.menu, G.game_state, G.paused, G.controller = om, st, pz, oc
 end
 print('gamepad aim ok')
@@ -691,37 +696,6 @@ do
   G.controller, G.game_state, G.gamepad, G.highlighted_ui = oc, st, gp, nil
 end
 print('new game highlight ok')
-
--- on a gamepad: Hop aims with the Movement stick, Tongue with the right
--- stick (at rest: the way the frog faces); Back closes the inventory
-do
-  local H = Q.hop
-  local ax = { leftx = 0.8, lefty = 0, rightx = 0, righty = 0 }
-  local oj = G.joystick
-  G.joystick = { getGamepadAxis = function(_, a) return ax[a] or 0 end }
-  local P = { scale_x = -1, x = 0, y = 0 }
-  local ux, uy = H.aimDir(P, { pad = true, kind = 'hop' })
-  assert(ux == 1 and uy == 0, 'hop not aimed with the left stick')
-  ax.leftx = 0
-  assert(H.aimDir(P, { pad = true, kind = 'hop' }) == nil, 'hop with the stick at rest not cancelled')
-  ux, uy = H.aimDir(P, { pad = true, kind = 'tongue' })
-  assert(ux == -1 and uy == 0, 'pad tongue at rest not the facing way')
-  ax.rightx = 0.9
-  assert(H.aimDir(P, { pad = true, kind = 'tongue' }) == 1, 'pad tongue not aimed with the right stick')
-  G.joystick = oj
-  -- Back with only the inventory open closes it
-  local om, st, pz = G.player.menu, G.game_state, G.paused
-  G.player.menu = { is_open = true }
-  G.game_state, G.paused, G.book, G.remap = 'GAME', false, nil, nil
-  local oc = G.controller
-  G.controller = { props = {} }
-  Q.padMode('kb')
-  assert(Q.runAct('back') == true, 'keyboard Back did not close the inventory')
-  Q.padMode('pad')
-  assert(Q.runAct('back') == true, 'gamepad Back did not close the inventory')
-  Q.padMode('kb')
-  G.player.menu, G.game_state, G.paused, G.controller = om, st, pz, oc
-end
 
 -- Interact on the auto target: a target the press removed (a chopped tree)
 -- isn't put back as the game's highlight (the game draws it, 2026-12-17)

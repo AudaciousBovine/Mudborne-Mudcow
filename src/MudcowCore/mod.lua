@@ -1673,6 +1673,21 @@ local function runGame(action)
     'mudcow_action', 'mudcow_action', false)
 end
 KEYS.runGame = runGame
+-- the game's Inventory toggle; once it's closed, a highlight left on the
+-- player's own menus (the hotbar) is let go, as the game's own B does (on a
+-- gamepad it kept the world's targeting off, 2026-12-17)
+local function toggleInventory()
+  runGame('INVENTORY')
+  local g, p = game.g, game.g.player
+  if not p or (p.menu and p.menu.is_open) then return end
+  local hm = g.highlighted_menu
+  local um = g.highlighted_ui and g.highlighted_ui.getMenu and g.highlighted_ui:getMenu()
+  local mine = { [p.menu or 0] = true, [p.utility or 0] = true, [p.minimenu or 0] = true, [p.utility_alt or 0] = true }
+  if (hm and mine[hm]) or (um and mine[um]) then
+    g.highlighted_menu, g.highlighted_ui = nil, nil
+  end
+end
+KEYS.toggleInventory = toggleInventory
 -- out in the game, not paused, no console
 local function playing()
   local g = game.g
@@ -1771,7 +1786,7 @@ KEYS.ACTS = {
     -- Back also closes the inventory (her call, 2026-12-17)
     local p = game.g.player
     if not open and playing() and p and p.menu and p.menu.is_open then
-      runGame('INVENTORY')
+      toggleInventory()
       return true
     end
     return false
@@ -1790,7 +1805,7 @@ KEYS.ACTS = {
   -- (step 3) the game's own actions
   inventory = function()
     if not playing() then return false end
-    runGame('INVENTORY')
+    toggleInventory()
     return true
   end,
   ribbit = function(token) return KEYS.HOP.press(token, 'croak') end,
