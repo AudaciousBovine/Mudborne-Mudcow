@@ -1763,8 +1763,15 @@ KEYS.ACTS = {
     if game.g.remap ~= nil then return false end
     if KEYS.back() then return true end
     local esc = primaryOf('ESCAPE')
-    if menuWindowOpen() and esc ~= '' and KEYS.orig_key then
+    local open = menuWindowOpen()
+    if open and esc ~= '' and KEYS.orig_key then
       gameKeyFor(KEYS.orig_key, { ESCAPE = true }, nil, esc, esc, false)
+      return true
+    end
+    -- on a gamepad Back also closes the inventory (her call, 2026-12-17)
+    local p = game.g.player
+    if not open and PAD.want == 'pad' and playing() and p and p.menu and p.menu.is_open then
+      runGame('INVENTORY')
       return true
     end
     return false
@@ -2799,16 +2806,23 @@ local function launch(p, tx, ty, crouch)
   p.props.ovx, p.props.ovy = 0, 0   -- no ice slide afterwards
 end
 
--- the direction on release after aiming: towards the mouse / the right
--- stick; nil = cancelled (the cursor on the frog, the stick at rest)
+-- the direction on release after aiming: towards the mouse, or on a gamepad
+-- the Movement stick for Hop (her call, 2026-12-17: the frog stands still
+-- while aiming) and the right stick for Tongue (it walks while charging);
+-- nil = cancelled (the cursor on the frog, Hop's stick at rest). A Tongue
+-- with the right stick at rest goes the way the frog faces
 local function aimDir(p, st)
   local g = game.g
   local dx, dy
   if st.pad then
     local j = g.joystick
     if not j then return nil end
-    dx, dy = j:getGamepadAxis('rightx'), j:getGamepadAxis('righty')
-    if math.sqrt(dx * dx + dy * dy) < 0.3 then return nil end
+    local s = st.kind == 'hop' and 'left' or 'right'
+    dx, dy = j:getGamepadAxis(s .. 'x'), j:getGamepadAxis(s .. 'y')
+    if math.sqrt(dx * dx + dy * dy) < 0.3 then
+      if st.kind == 'tongue' then return (p.scale_x or 1) < 0 and -1 or 1, 0 end
+      return nil
+    end
   else
     if not g.camera then return nil end
     dx = g.mouse.x + g.camera.draw_x - (p.x + 8)
@@ -2818,6 +2832,7 @@ local function aimDir(p, st)
   local d = math.sqrt(dx * dx + dy * dy)
   return dx / d, dy / d
 end
+HOP.aimDir = aimDir
 
 local AIMED = { hop = true, tongue = true }
 -- the frog stops and poses while charging these; Tongue charges while walking
@@ -5472,6 +5487,8 @@ end
 M.act = ACT
 M.hop = KEYS.HOP
 M.back = function() return KEYS.back() end
+M.runAct = function(id, ...) return KEYS.ACTS[id](...) end
+M.padMode = function(w) PAD.want = w end
 M.ia = KEYS.ia
 M.namingKey = function(k) return KEYS.namingKey(k) end
 M.patchSaveSettings = function() KEYS.patchSaveSettings() end
