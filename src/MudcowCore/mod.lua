@@ -975,6 +975,11 @@ function PAD.translate(orig, gtype, joystick, button, ...)
     for _, v in ipairs(sent) do orig('released', joystick, v, ...) end
     return nil
   end
+  -- the title screen: Proceed's button presses New Game's Wake Up
+  if game.g.game_state == 'HOME' and gtype == 'pressed' and button == ACT.pad('proceed') and KEYS.proceed() then
+    PAD.sent[button] = {}
+    return nil
+  end
   -- the title screen and the pause menu's windows: the game's own buttons
   if not playing() then return orig(gtype, joystick, button, ...) end
   -- Focus Book Bar held: the d-pad / A work the book bar
@@ -1948,8 +1953,14 @@ local function patchEvents()
     if SET.tabKey and SET.tabKey(k) then return nil end
     -- Back's system menus first (the title screen too); on the title screen
     -- Escape (Pause / Menu Close, locked) closes them the same way
-    if (ACT.isKey('back', k) or (k == 'escape' and game.g.game_state ~= 'GAME'))
+    -- (typing the frog's name on New Game: a key that types goes to the name)
+    local naming = KEYS.namingKey(k)
+    if not naming and (ACT.isKey('back', k) or (k == 'escape' and game.g.game_state ~= 'GAME'))
       and game.g.remap == nil and KEYS.back() then return nil end
+    -- Proceed on the title screen (New Game's Wake Up): the dispatcher below
+    -- only runs in game
+    if not naming and game.g.game_state ~= 'GAME' and game.g.remap == nil and ACT.isKey('proceed', k)
+      and KEYS.proceed() then return nil end
     local typing = (game.g.console or '') ~= '' or game.g.remap ~= nil or game.g.game_state ~= 'GAME'
       or (game.g.highlighted_menu and game.g.highlighted_menu.inst
           and (game.g.highlighted_menu.inst.oid == 'sign2' or game.g.highlighted_menu.inst.oid == 'postit'))
@@ -2435,6 +2446,16 @@ local function proceedButton()
   return found, fmenu
 end
 
+-- New Game's name box highlighted (the game types into it) and k types a
+-- character: the key is the name's, not Back's / Proceed's
+function KEYS.namingKey(k)
+  local c = game.g.controller and game.g.controller.props
+  local new = c and c.new
+  if game.g.game_state ~= 'HOME' or not (new and new.is_open and new.input) then return false end
+  if game.g.highlighted_ui ~= new.input then return false end
+  return #k == 1 or k == 'space'
+end
+
 -- press the open window's Proceed button (when it can be pressed); true when
 -- there is one, so the key / button does nothing else there
 function KEYS.proceed()
@@ -2503,6 +2524,8 @@ end
 local function markBacks()
   local c = game.g.controller and game.g.controller.props
   if not c then return end
+  -- New Game's Wake Up is its Proceed (her call, 2026-12-17)
+  if c.new and c.new.start and not c.new.start.mudcow_prompt then KEYS.markPrompt(c.new.start, 'proceed') end
   for _, name in ipairs({ 'controls', 'achievements', 'modding', 'a11y', 'settings', 'files', 'new' }) do
     local b = KEYS.backOf(c[name])
     if b and not b.mudcow_prompt then KEYS.markPrompt(b, 'back') end
@@ -2510,7 +2533,40 @@ local function markBacks()
   if c.controls and c.controls.reset then KEYS.adoptButton(c.controls.reset, 'slate') end
 end
 
+-- the game's own gamepad defaults (ev_load, 1.4.1): what the game's settings
+-- file gets instead of a trigger (the game alone reads a trigger as a button
+-- and crashes; her call, 2026-12-17: the file stays safe without Core)
+KEYS.GAME_PAD_DEFAULT = {
+  UP = 'leftyu', DOWN = 'leftyd', LEFT = 'leftxl', RIGHT = 'leftxr', INVENTORY = 'start',
+  TARGET = '', RESPAWN = '', BOOK1 = 'dpup', BOOK2 = 'dpleft', BOOK3 = 'dpdown', BOOK4 = 'dpright',
+  ESCAPE = 'b', SHIFT = 'leftshoulder', TRASH = '', ARROW_UP = 'rightyu', ARROW_DOWN = 'rightyd',
+  ARROW_LEFT = 'rightxl', ARROW_RIGHT = 'rightxr', SPACE = '',
+}
+local TRIGGER = { triggerleft = true, triggerright = true }
+function KEYS.patchSaveSettings()
+  local w = game.world
+  if not w or not w.saveSettings or w.mudcow_safe_save then return end
+  w.mudcow_safe_save = true
+  local orig = w.saveSettings
+  w.saveSettings = function(...)
+    local cfg = game.g.input and game.g.input.config
+    local swapped = {}
+    if cfg then
+      for key, map in pairs(cfg) do
+        if type(map) == 'table' and TRIGGER[map[2]] then
+          swapped[key] = map[2]
+          map[2] = KEYS.GAME_PAD_DEFAULT[key] or ''
+        end
+      end
+    end
+    return U.with(function()
+      for key, v in pairs(swapped) do cfg[key][2] = v end
+    end, orig, ...)
+  end
+end
+
 function KEYS.load()
+  KEYS.patchSaveSettings()
   -- (the old second binds, dual_binds.json, aren't read: her call, every
   -- bind back to the new defaults; the binds live in ACT)
   patchInput()
@@ -5417,6 +5473,8 @@ M.act = ACT
 M.hop = KEYS.HOP
 M.back = function() return KEYS.back() end
 M.ia = KEYS.ia
+M.namingKey = function(k) return KEYS.namingKey(k) end
+M.patchSaveSettings = function() KEYS.patchSaveSettings() end
 M.padAimTarget = function(...) return PAD.aimTarget(...) end
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end

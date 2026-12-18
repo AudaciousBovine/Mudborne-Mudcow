@@ -670,3 +670,39 @@ do
   gone.destroyed = nil; gone.visible = false
 end
 print('chopped target ok')
+
+-- the game's settings file never gets a trigger (the game alone crashes on
+-- one): swapped for its own default while it saves, then put back
+do
+  local seen
+  local w = game.world
+  local osave, oflag = w.saveSettings, w.mudcow_safe_save
+  w.mudcow_safe_save = nil
+  w.saveSettings = function() seen = { G.input.config.SHIFT[2], G.input.config.BOOK1[2] } end
+  Q.patchSaveSettings()
+  local s0, b0 = G.input.config.SHIFT[2], G.input.config.BOOK1 and G.input.config.BOOK1[2]
+  G.input.config.SHIFT[2] = 'triggerright'
+  G.input.config.BOOK1 = G.input.config.BOOK1 or { 'g', 'dpup' }
+  G.input.config.BOOK1[2] = 'dpup'
+  w.saveSettings()
+  assert(seen[1] == 'leftshoulder' and seen[2] == 'dpup', 'a trigger went into the settings file: ' .. tostring(seen[1]))
+  assert(G.input.config.SHIFT[2] == 'triggerright', 'trigger bind not put back')
+  G.input.config.SHIFT[2] = s0
+  if b0 then G.input.config.BOOK1[2] = b0 end
+  w.saveSettings, w.mudcow_safe_save = osave, oflag
+end
+print('settings file trigger-safe ok')
+
+-- New Game: while the name box is highlighted, keys that type go to the name
+do
+  local oldc, olds, oldu = G.controller, G.game_state, G.highlighted_ui
+  local input = {}
+  G.controller = { props = { new = { is_open = true, input = input } } }
+  G.game_state, G.highlighted_ui = 'HOME', input
+  assert(Q.namingKey('e') and Q.namingKey('q') and Q.namingKey('space'), 'letters not kept for the name')
+  assert(not Q.namingKey('escape') and not Q.namingKey('return'), 'escape / enter kept for the name')
+  G.highlighted_ui = nil
+  assert(not Q.namingKey('e'), 'name box not highlighted, yet E kept')
+  G.controller, G.game_state, G.highlighted_ui = oldc, olds, oldu
+end
+print('new game naming ok')
