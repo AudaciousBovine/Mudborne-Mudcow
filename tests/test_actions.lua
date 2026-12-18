@@ -622,6 +622,10 @@ do
   local wait = G.remap
   G.remap = nil
   assert(Q.back() == true and got == menu and menu.closed, 'Back did not click with the menu')
+  -- the save slots / New Game keep theirs as back_button
+  menu.closed, got = nil, nil
+  menu.back, menu.back_button = nil, b
+  assert(Q.back() == true and got == menu, 'Back did not press back_button')
   c.files, G.remap = old, wait
   G.controller = oldc
 end

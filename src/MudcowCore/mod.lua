@@ -2427,6 +2427,8 @@ end
 -- Back button (Core's Settings window, Keybinds, Achievements, Modding, the
 -- save slots, New Game), or resumes from the pause menu. True when it did
 local BACK_MENUS = { 'controls', 'achievements', 'modding', 'files', 'new' }
+-- a game menu's Back button: .back, or .back_button (the save slots, New Game)
+function KEYS.backOf(m) return m and (m.back or m.back_button) end
 function KEYS.back()
   if game.g.remap ~= nil or binding then return false end
   local function press(b)
@@ -2438,7 +2440,7 @@ function KEYS.back()
   local c = game.g.controller and game.g.controller.props
   for _, name in ipairs(BACK_MENUS) do
     local m = c and c[name]
-    if m and m.is_open and press(m.back) then return true end
+    if m and m.is_open and press(KEYS.backOf(m)) then return true end
   end
   -- the pause menu isn't Back's (her call): Close Menu/s or Resume closes it
   return false
@@ -2449,8 +2451,8 @@ local function markBacks()
   local c = game.g.controller and game.g.controller.props
   if not c then return end
   for _, name in ipairs({ 'controls', 'achievements', 'modding', 'a11y', 'settings', 'files', 'new' }) do
-    local m = c[name]
-    if m and m.back and not m.back.mudcow_prompt then KEYS.markPrompt(m.back, 'back') end
+    local b = KEYS.backOf(c[name])
+    if b and not b.mudcow_prompt then KEYS.markPrompt(b, 'back') end
   end
   if c.controls and c.controls.reset then KEYS.adoptButton(c.controls.reset, 'slate') end
 end
