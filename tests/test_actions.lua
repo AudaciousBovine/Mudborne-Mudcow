@@ -638,3 +638,24 @@ do
   G.controller = oldc
 end
 print('back with menu ok')
+
+-- Interact on the auto target: a target the press removed (a chopped tree)
+-- isn't put back as the game's highlight (the game draws it, 2026-12-17)
+do
+  local IA = Q.ia
+  local tree = { x = 50, y = 50, bbox = { l = 0, t = 0, w = 16, h = 16 } }
+  local oldm, oldc, oldh = G.mouse, G.camera, G.highlighted_obj
+  G.mouse = { x = 0, y = 0, call = function() end }
+  G.camera = { draw_x = 0, draw_y = 0 }
+  G.highlighted_obj = tree
+  IA.auto = tree
+  IA.aimedPress(function() tree.destroyed = true end)
+  assert(G.highlighted_obj == nil, 'removed target kept as the highlight')
+  -- and a stale one is dropped on the next step
+  G.highlighted_obj = tree
+  IA.step()
+  assert(G.highlighted_obj == nil, 'stale highlight kept')
+  IA.auto = nil
+  G.mouse, G.camera, G.highlighted_obj = oldm, oldc, oldh
+end
+print('chopped target ok')

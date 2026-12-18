@@ -96,3 +96,4 @@ Current state of the suite and what's next. Update this whenever a piece of work
 - 2026-12-17 (Code): Fixed a crash on Back (ui_button.lua:178, nil menu): Core clicked game buttons without their menu; now `U.clickUI` passes it like the engine (Back, Menu Help, Clear Choice, the book bar).
 - 2026-12-17 (Code): Save slots and New Game keep their Back as `back_button`; Core now finds it (`KEYS.backOf`), so they get the Back prompt and Q presses them.
 - 2026-12-17 (Code): Tongue charge no longer stops or poses the frog: walk while charging, released = the aimed tongue (`HOP.FROZEN` = hop, croak). A holding animation comes with the character update.
+- 2026-12-17 (Code): Fixed chopped trees lingering / flashing with Interact + Auto Target: the removed tree was put back as the game's highlighted object, which the game draws every frame.

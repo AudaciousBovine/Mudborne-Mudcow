@@ -1585,6 +1585,7 @@ function IA.step()
     if not love.mouse.isDown(1) then IA.mouse('released') end
   end
   IA.auto = nil
+  if g.highlighted_obj and g.highlighted_obj.destroyed then g.highlighted_obj = nil end
   if g.gamepad or not core_cfg.auto_target or not g.camera or not IA.inWorld() then return end
   if g.highlighted_obj ~= nil or (love.mouse.isDown(1) and not IA.held) then return end
   local p = g.player
@@ -1888,7 +1889,12 @@ function IA.aimedPress(fn, ...)
   m.y = math.floor(o.y + o.bbox.t + o.bbox.h / 2 - cam.draw_y)
   g.highlighted_obj = o
   m:call('error')
-  return U.with(function() m.x, m.y, g.highlighted_obj = ox, oy, prev end, fn, ...)
+  -- (a target the press removed, a chopped tree, isn't put back: the game
+  -- would keep drawing it highlighted)
+  return U.with(function()
+    m.x, m.y = ox, oy
+    g.highlighted_obj = (prev and not prev.destroyed) and prev or nil
+  end, fn, ...)
 end
 
 local function patchEvents()
@@ -5358,6 +5364,7 @@ end
 M.act = ACT
 M.hop = KEYS.HOP
 M.back = function() return KEYS.back() end
+M.ia = KEYS.ia
 M.padWait = function(id) PAD.wait = id end
 M.padBindOf = function(id) return PAD.bindOf(id) end
 M.padGlyph = function(b) return PAD.glyph(b) end
